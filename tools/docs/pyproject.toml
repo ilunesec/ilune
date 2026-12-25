@@ -3,8 +3,8 @@ name = "docs-tools"
 version = "0"
 requires-python = "==3.13.*"
 dependencies = [
-  "rumdl==0.3.4",
-  "zensical==0.1.1",
+  "rumdl==0.4.2",
+  "zensical==0.1.7",
 ]
 
 [tool.uv]
