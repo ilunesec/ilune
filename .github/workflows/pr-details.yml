@@ -1,0 +1,77 @@
+name: Pull request details
+
+# The checks that read the pull request itself, so they also run when it is edited. An edit can give
+# it a new title, or a new base branch, which changes the commits checked. Both checks are quick, so
+# they run on every edit rather than being skipped, which would report them as passed. They are kept
+# out of pr.yml, where an edit would cancel the secret scan.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+# Nothing by default: each job grants only what it needs.
+permissions: {}
+
+concurrency:
+  group: pr-details-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# Linux jobs run where the repository variable LINUX_RUNNER says. Dependabot's pull requests always
+# use ubuntu-latest (see pr.yml).
+jobs:
+  # Rebase-merging keeps the commits, but the title is what a squash or a release
+  # note shows.
+  title:
+    name: Title
+    permissions:
+      contents: read # check out the repository
+    runs-on: >-
+      ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]'
+      && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the title is a Conventional Commits subject
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: tools/check-commit-message.sh --title "${TITLE}"
+
+  # Every commit is signed off and has a Conventional Commits subject, checked by
+  # the same script as the commit-msg hook. --strict also refuses fixup! and
+  # squash! commits, which the hook lets through locally. Merge commits are not
+  # checked, so a branch can be brought up to date by merging main into it.
+  commits:
+    name: Commit messages
+    permissions:
+      contents: read # check out the repository and its history
+    runs-on: >-
+      ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]'
+      && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check every commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          failed=0
+          # Listed first: inside the for list, a failed listing would pass as no commits.
+          commits=$(git rev-list --no-merges "${BASE_SHA}..${HEAD_SHA}") || {
+            echo "::error::Could not list the commits in ${BASE_SHA}..${HEAD_SHA}; re-run" \
+              "the check, and if it fails again, push the branch again."
+            exit 1
+          }
+          for commit in ${commits}; do
+            git show -s --format=%B "${commit}" > "${RUNNER_TEMP}/message"
+            if ! tools/check-commit-message.sh --strict "${RUNNER_TEMP}/message"; then
+              echo "::error::Commit ${commit}: see the message above."
+              failed=1
+            fi
+          done
+          exit "${failed}"

@@ -1,0 +1,71 @@
+name: Links
+
+# lychee checks the links in the Markdown files, with the settings in lychee.toml: links to other
+# files and to headings in this repository, and links to outside sites. A pull request checks the
+# Markdown it changes, or every file if it changes lychee.toml or this workflow. It also checks the
+# links within the repository in every file, offline, which takes seconds. A renamed heading or a
+# moved file breaks links in pages that the pull request does not change. A weekly run on main
+# checks every file, for outside pages that have moved or gone.
+#
+# lychee runs from its own image, pinned by digest as tools/check-docker.sh pins its tools, so every
+# run uses the same verified build. Dependabot does not see the pin. Update the tag and digest by
+# hand, and keep each release at least 7 days old.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+# Nothing by default: each job grants only what it needs.
+permissions: {}
+
+concurrency:
+  group: links-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  links:
+    name: Links
+    permissions:
+      contents: read # check out the repository
+    # As in ci.yml: Ilune's own runner unless LINUX_RUNNER is unset, and Dependabot's pull
+    # requests always on ubuntu-latest. A weekly run that waits more than a day for Ilune's own
+    # runner fails.
+    runs-on: >-
+      ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]'
+      && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 10
+    env:
+      LYCHEE: lycheeverse/lychee:0.24.2@sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d
+    steps:
+      # The pull request's merge commit and its first parent, the base branch, are enough.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: files
+        name: Find the Markdown to check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          list="$RUNNER_TEMP/link-files"
+          if [[ "$EVENT" == pull_request ]] &&
+            git diff --quiet HEAD^1 HEAD -- lychee.toml .github/workflows/links.yml; then
+            git diff --name-only --diff-filter=d -z HEAD^1 HEAD -- '*.md' >"$list"
+          else
+            git ls-files -z '*.md' >"$list"
+          fi
+          if [[ -s "$list" ]]; then echo "any=true" >>"$GITHUB_OUTPUT"; fi
+      # lychee.toml maps links to this repository's files on github.com to /src.
+      - if: github.event_name == 'pull_request'
+        name: Check the links within the repository in every file
+        run: |
+          set -o pipefail
+          git ls-files -z '*.md' |
+            xargs -0 docker run --rm -v "$PWD:/src:ro" -w /src "$LYCHEE" --no-progress --offline
+      - if: steps.files.outputs.any == 'true'
+        name: Check every link
+        run: |
+          xargs -0 docker run --rm -v "$PWD:/src:ro" -w /src "$LYCHEE" --no-progress \
+            <"$RUNNER_TEMP/link-files"

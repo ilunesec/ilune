@@ -1,0 +1,55 @@
+name: Set up Go with a per-job cache
+description: >-
+  Installs the Go version go.mod names and restores the job's module and build
+  cache. Each job keeps its own cache, so every job's compiled tools and packages
+  are kept, not only those of whichever job saved first. Save the cache at the end
+  of the job with actions/cache/save and this action's outputs, when `key` is not
+  empty; only pushes to main save, and pull requests restore the cache main last
+  saved on a GitHub-hosted runner. Only GitHub-hosted runners use the cache: a
+  self-hosted runner keeps its Go caches on its own disk, where restoring a cache
+  took longer than the work it saved, so there `key` and `paths` are empty.
+
+outputs:
+  key:
+    description: The key to save the cache under; empty on a self-hosted runner.
+    value: ${{ steps.key.outputs.key }}
+  paths:
+    description: The module and build cache folders, one per line.
+    value: ${{ steps.paths.outputs.paths }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version-file: go.mod
+        cache: false
+    - name: Locate the Go caches
+      if: runner.environment == 'github-hosted'
+      id: paths
+      shell: bash
+      run: |
+        {
+          echo "paths<<EOF"
+          go env GOMODCACHE
+          go env GOCACHE
+          echo "EOF"
+        } >> "$GITHUB_OUTPUT"
+    # A new key on every run lets main save a fresh cache each time. restore-keys take the newest
+    # cache for the same dependencies, then any cache of the job.
+    - name: Name the cache
+      if: runner.environment == 'github-hosted'
+      id: key
+      shell: bash
+      env:
+        PREFIX: go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum', 'tools/go.sum') }}
+        RUN: ${{ github.run_id }}
+      run: echo "key=${PREFIX}-${RUN}" >> "$GITHUB_OUTPUT"
+    - if: steps.key.outputs.key != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.paths.outputs.paths }}
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: |
+          go-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum', 'tools/go.sum') }}-
+          go-${{ runner.os }}-${{ github.job }}-

@@ -1,0 +1,25 @@
+{
+  "host": [
+    { "id": "myorg:host:ci/deployer", "owner": "myorg:policy:ci", "policy": "myorg:policy:ci",
+      "created_at": "2026-01-01T00:00:00.000+00:00", "permissions": [],
+      "annotations": [{ "name": "authn-jwt/github/repository", "value": "SECRET-VALUE-MUST-NEVER-APPEAR" }] },
+    { "id": "myorg:host:apps/billing", "owner": "myorg:policy:apps", "policy": "myorg:policy:apps",
+      "permissions": [], "annotations": [] }
+  ],
+  "variable": [
+    { "id": "myorg:variable:apps/db-password", "owner": "myorg:policy:apps", "policy": "myorg:policy:apps",
+      "created_at": "2026-01-02T00:00:00.000+00:00",
+      "permissions": [
+        { "privilege": "execute", "role": "myorg:host:apps/billing", "policy": "myorg:policy:apps" },
+        { "privilege": "read", "role": "myorg:host:apps/billing", "policy": "myorg:policy:apps" },
+        { "privilege": "execute", "role": "myorg:user:ada", "policy": "myorg:policy:apps" },
+        { "privilege": "read", "role": "myorg:layer:apps", "policy": "myorg:policy:apps" }
+      ],
+      "annotations": [{ "name": "note", "value": "SECRET-VALUE-MUST-NEVER-APPEAR" }],
+      "secrets": [{ "version": 1 }, { "version": 2, "expires_at": "2027-01-01T00:00:00.000+00:00" }] },
+    { "id": "myorg:variable:ci/registry-token", "owner": "myorg:policy:ci", "policy": "myorg:policy:ci",
+      "created_at": "2026-03-01T00:00:00.000+00:00",
+      "permissions": [{ "privilege": "read", "role": "myorg:host:ci/deployer", "policy": "myorg:policy:ci" }],
+      "secrets": [] }
+  ]
+}

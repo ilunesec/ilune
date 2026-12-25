@@ -1,0 +1,33 @@
+{
+  "pages": [
+    {
+      "secrets": [
+        { "name": "projects/123456789/secrets/db-password", "createTime": "2026-01-01T00:00:00.5Z",
+          "expireTime": "2027-01-01T00:00:00Z", "replication": { "automatic": {} },
+          "rotation": { "nextRotationTime": "2026-11-01T00:00:00Z", "rotationPeriod": "2592000s" },
+          "labels": { "owner": "SECRET-VALUE-MUST-NEVER-APPEAR" },
+          "annotations": { "note": "SECRET-VALUE-MUST-NEVER-APPEAR" } }
+      ],
+      "nextPageToken": "page-2"
+    },
+    {
+      "secrets": [
+        { "name": "projects/123456789/secrets/api-key", "createTime": "2026-02-01T00:00:00Z",
+          "replication": { "userManaged": { "replicas": [{ "location": "europe-west1" }] } } }
+      ]
+    }
+  ],
+  "policies": {
+    "projects/123456789/secrets/db-password": {
+      "version": 1,
+      "bindings": [
+        { "role": "roles/secretmanager.secretAccessor",
+          "members": ["serviceAccount:app@acme-prod.iam.gserviceaccount.com", "user:ada@example.test"] },
+        { "role": "roles/secretmanager.viewer",
+          "members": ["serviceAccount:audit@acme-prod.iam.gserviceaccount.com", "group:ops@example.test"],
+          "condition": { "title": "office hours", "expression": "request.time.getHours(\"UTC\") < 18" } }
+      ]
+    },
+    "projects/123456789/secrets/api-key": { "version": 1, "etag": "BwX" }
+  }
+}

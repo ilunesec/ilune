@@ -1,0 +1,9 @@
+# For development only, because this user's password is public. Only the development override,
+# deploy/compose.dev.yaml, mounts this file. deploy/dex/config.yaml adds it to Dex's settings when
+# the file is there.
+staticPasswords:
+  - email: admin@example.test
+    # bcrypt of "ilune-dev-password"
+    hash: "$2a$10$6el/WlAmtC8W3vRfGO8yG.B7FPqAIXdyI7xe9mBT3b6DydrCyW0n."
+    username: admin
+    userID: 4f3c8a54-7a65-4b55-9a0e-7a1d3e6f2b10

@@ -1,0 +1,27 @@
+{
+  "/secrets": [
+    { "records": [
+        { "id": 101, "name": "prod-db", "folderId": 7, "folderPath": "\\Prod\\Databases",
+          "secretTemplateName": "SQL Server Account", "active": true,
+          "createDate": "2026-01-01T00:00:00Z", "daysUntilExpiration": 10,
+          "autoChangeEnabled": true, "isOutOfSync": false,
+          "extendedFields": [{ "fieldName": "Password", "fieldValue": "SECRET-VALUE-MUST-NEVER-APPEAR" }] } ],
+      "hasNext": true, "nextSkip": 1 },
+    { "records": [
+        { "id": 102, "name": "old-ftp", "folderId": 8, "folderPath": "\\Legacy",
+          "secretTemplateName": "Password", "active": false, "createDate": "2024-01-01T00:00:00Z",
+          "isOutOfSync": true } ],
+      "hasNext": false, "nextSkip": 2 }
+  ],
+  "/users": [
+    { "records": [
+        { "id": 5, "userName": "app-billing", "enabled": true, "isApplicationAccount": true,
+          "created": "2026-02-01T00:00:00Z", "lastLogin": "2026-10-20T08:00:00Z",
+          "emailAddress": "SECRET-VALUE-MUST-NEVER-APPEAR@example.test" },
+        { "id": 6, "userName": "ada", "enabled": true, "isApplicationAccount": false,
+          "lastLogin": "2026-10-20T09:00:00Z" },
+        { "id": 7, "userName": "app-retired", "enabled": false, "isApplicationAccount": true,
+          "created": "2025-02-01T00:00:00Z" } ],
+      "hasNext": false }
+  ]
+}

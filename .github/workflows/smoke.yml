@@ -1,0 +1,75 @@
+name: Smoke test
+
+# Builds ilune and the ilune-server image, starts the Compose stack with a Vault development server
+# beside it, scans the Vault with ilune scan --upload and checks the run through the API. The steps
+# are in tools/smoke/run.sh, which also runs on a developer's machine. It runs when what the
+# binaries or the stack are made from changes, and on every push to main. The binaries embed the
+# migrations, the API contract and the record schema. connectors/vault/SETUP.md is on the list
+# because the script gives the scanner the policy it shows. A change to web/ alone is left to the
+# push to main, because the scan does not use the web UI.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - internal/store/migrations/**
+      - api/openapi.yaml
+      - record/schema/**
+      - tools/go.mod
+      - .github/actions/setup-go/**
+      - deploy/**
+      - .dockerignore
+      - tools/smoke/**
+      - connectors/vault/SETUP.md
+      - .github/workflows/smoke.yml
+
+permissions: {}
+
+env:
+  GOTELEMETRY: "off"
+
+# A new commit replaces a pull request's run. On main each commit has a separate group, so no run is
+# cancelled or replaced by a later push.
+concurrency:
+  group: smoke-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  smoke:
+    name: Smoke test
+    # As in ci.yml: Ilune's own runner unless LINUX_RUNNER is unset, and Dependabot's pull
+    # requests always on ubuntu-latest.
+    runs-on: >-
+      ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]'
+      && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 30
+    permissions:
+      contents: read # to check out the repository
+    # Every run uses run.sh's default project name, ilune-smoke. So a run first removes any stack
+    # that an interrupted run left on the self-hosted runner.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      # The Dockerfile's cache mounts need BuildKit, and the self-hosted runner's Docker has
+      # neither buildx nor Compose.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
+        with:
+          version: v5.7.0
+          cache-binary: false
+      # shfmt is pinned in tools/go.mod.
+      - name: Lint the script
+        run: |
+          shellcheck tools/smoke/run.sh
+          go tool -modfile=tools/go.mod shfmt -i 2 -d tools/smoke/run.sh
+      - name: Smoke test
+        run: tools/smoke/run.sh
+      # The script removes the stack itself. This catches a run that was cancelled before it could.
+      - name: Remove the stack
+        if: always()
+        run: docker compose -p ilune-smoke down --volumes --remove-orphans --rmi local

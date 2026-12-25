@@ -1,0 +1,349 @@
+/* The Scanners tab and the page of one run. */
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  margin: 0 0 14px;
+  color: var(--ink-2);
+}
+
+.facts strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.dt.scanners .chip {
+  margin-left: 8px;
+}
+
+.dt.scanners .marks {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+
+.dt tr.expand > td {
+  background: var(--paper);
+  padding: 14px 18px 18px;
+}
+
+.scn-list {
+  display: grid;
+  gap: 2px;
+  max-width: 920px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scn-src {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.4fr) minmax(140px, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.scn-src:has(> input) {
+  grid-template-columns: auto minmax(220px, 1.4fr) minmax(140px, 1fr) minmax(0, 1fr);
+}
+
+.scn-src input {
+  accent-color: var(--active);
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+}
+
+.scn-src input:focus-visible {
+  outline: 2px solid var(--active);
+  outline-offset: 2px;
+}
+
+.reach {
+  margin: 10px 0 8px;
+  max-width: 72ch;
+}
+
+.run-page .page-head {
+  margin-top: 8px;
+}
+
+.run-page .lede {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.run-page .lede .src {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.run-summary {
+  max-width: 72ch;
+  margin: 12px 0 0;
+}
+
+.run-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 14px 40px;
+  margin-top: 22px;
+  max-width: 1200px;
+}
+
+.run-facts .sub-h {
+  margin: 0 0 2px;
+}
+
+.run-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 48px;
+  max-width: 1000px;
+}
+
+.run-cols .sub-h + .perm {
+  padding-top: 0;
+}
+
+.run-cols b {
+  font-variant-numeric: tabular-nums;
+}
+
+.run-cols .perm a,
+.run-cols .perm code {
+  overflow-wrap: anywhere;
+}
+
+/* The tab's health facts sit beside Refresh. The page never refreshes itself. */
+.tab-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px 16px;
+  margin: 0 0 14px;
+}
+
+.tab-tools > :first-child {
+  margin: 0;
+  flex: 1 1 30rem;
+}
+
+@media (max-width: 700px) {
+  .scn-src {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .scn-src:has(> input) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .scn-src:has(> input) > :not(input) {
+    grid-column: 2;
+  }
+
+  .run-cols {
+    grid-template-columns: 1fr;
+  }
+
+  /* The table scrolls sideways on a phone. A scanner's sources stay in view while it does. */
+  .dt tr.expand > td > * {
+    position: sticky;
+    left: 0;
+    max-width: calc(100vw - 2 * var(--page-pad) - 36px);
+  }
+}
+
+/* Add a scanner, Edit and Replace token: a panel on the paper, below the heading or the tabs. */
+.add-scn {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 14px 18px 18px;
+  margin: 0 0 14px;
+}
+
+.scanner-page .add-scn,
+.scanner-page .confirm-panel {
+  margin-top: 14px;
+}
+
+.add-scn .sub-h {
+  margin-bottom: 6px;
+}
+
+.add-scn .intro {
+  margin: 0 0 10px;
+  max-width: 72ch;
+}
+
+.add-scn .actions {
+  margin-top: 12px;
+}
+
+.add-scn .form-error {
+  margin-top: 8px;
+}
+
+/* Fields in a row share one height and align to the top. */
+.form.form-row {
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  max-width: 760px;
+  align-items: start;
+}
+
+.form.form-row select {
+  height: 38px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  padding: 0 8px;
+}
+
+.form.form-row input {
+  height: 38px;
+  box-sizing: border-box;
+  font: inherit;
+  font-weight: 400;
+}
+
+.form.form-row select:focus-visible {
+  outline: 2px solid transparent;
+  border-color: var(--active);
+  box-shadow: 0 0 0 1px var(--active);
+}
+
+.scn-allow {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  margin: 14px 0 0;
+  padding: 8px 14px 12px;
+  max-width: 760px;
+}
+
+.scn-allow legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+
+.scn-allow > p {
+  margin: 0 0 8px;
+  max-width: 72ch;
+}
+
+.checks {
+  display: grid;
+  gap: 2px;
+}
+
+.checks label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+
+.checks input {
+  accent-color: var(--active);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: none;
+}
+
+.checks input:focus-visible {
+  outline: 2px solid var(--active);
+  outline-offset: 2px;
+}
+
+/* A token Ilune has just created, shown once in a highlighted box. */
+.once {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  border: 1.5px solid var(--active);
+  background: var(--active-wash);
+  padding: 14px 16px;
+  max-width: 820px;
+}
+
+.once > * {
+  max-width: 100%;
+}
+
+.once .code {
+  width: 100%;
+  margin: 0;
+}
+
+.once pre.secret {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.scanner-page h1 .chip {
+  font-size: 13px;
+}
+
+.add-scn .once ~ .sub-h {
+  margin-top: 16px;
+}
+
+.add-scn .once ~ p {
+  margin: 12px 0 0;
+  max-width: 72ch;
+}
+
+/* History: the source filter beside Refresh, and the runs of every source. */
+.history-filter {
+  font-weight: 600;
+}
+
+.history-filter select {
+  font: inherit;
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  height: 38px;
+  padding: 0 8px;
+  max-width: 100%;
+}
+
+.history-filter select:focus-visible {
+  outline: 2px solid transparent;
+  border-color: var(--active);
+  box-shadow: 0 0 0 1px var(--active);
+}
+
+.btn.older {
+  margin-top: 12px;
+}
+
+.dt.history .src {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* History's blocks span the page, as on a source's page. Their prose stays narrow enough to
+ * read. */
+.history-tab .block {
+  max-width: none;
+}
+
+.history-tab .block p {
+  max-width: 75ch;
+}

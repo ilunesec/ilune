@@ -1,0 +1,140 @@
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { SHOWN_ONCE } from "@/access/queries";
+import { unwrap } from "@/api/client";
+import type { components } from "@/api/schema";
+import { useServices } from "@/app/context";
+
+export type Run = components["schemas"]["Run"];
+
+/** Run states that will not change again. */
+export const FINISHED: ReadonlySet<string> = new Set([
+  "complete",
+  "complete_with_warnings",
+  "partial",
+  "failed",
+  "cancelled",
+]);
+
+/** An unknown run answers 404. */
+export function useRun(id: string) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: ["runs", "one", id],
+    queryFn: async () => unwrap(await api.GET("/runs/{id}", { params: { path: { id } } })),
+  });
+}
+
+/** Asks one scanner to scan some of its sources, or all of them when none are named. */
+export function useRequestScannerScans(scannerId: string) {
+  const { api } = useServices();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (sources: string[] | undefined) =>
+      unwrap(
+        await api.POST("/scanners/{id}/scans", {
+          params: { path: { id: scannerId } },
+          body: {
+            override_deletion_threshold: false,
+            ...(sources === undefined ? {} : { sources }),
+          },
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["scanners"] }),
+  });
+}
+
+type NewScanner = components["schemas"]["NewScanner"];
+type Scanner = components["schemas"]["Scanner"];
+export type ScannerSettings = components["schemas"]["ScannerSettings"];
+
+/** Returns the scanner even if retired. An unknown one answers 404. */
+export function useScanner(id: string) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: ["scanners", "one", id],
+    queryFn: async () => unwrap(await api.GET("/scanners/{id}", { params: { path: { id } } })),
+  });
+}
+
+/** The response contains the scanner's first token. */
+export function useAddScanner() {
+  const { api } = useServices();
+  const client = useQueryClient();
+  return useMutation({
+    ...SHOWN_ONCE,
+    mutationFn: async (body: NewScanner) => unwrap(await api.POST("/scanners", { body })),
+    onSuccess: () => {
+      void refreshScanners(client);
+    },
+  });
+}
+
+/** The response contains the new token. The earlier tokens expire within a day. */
+export function useReplaceScannerToken(id: string) {
+  const { api } = useServices();
+  const client = useQueryClient();
+  return useMutation({
+    ...SHOWN_ONCE,
+    mutationFn: async (days: number) =>
+      unwrap(
+        await api.POST("/scanners/{id}/token", {
+          params: { path: { id } },
+          body: { expires_in_days: days },
+        }),
+      ),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["scanners"] });
+      void client.invalidateQueries({ queryKey: ["tokens"] });
+      // The health counts the tokens that expire soon.
+      void client.invalidateQueries({ queryKey: ["health"] });
+    },
+  });
+}
+
+export function useUpdateScanner(id: string) {
+  const { api } = useServices();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: ScannerSettings) =>
+      unwrap(await api.PUT("/scanners/{id}", { params: { path: { id } }, body })),
+    onSuccess: async (saved) => {
+      // A read already in progress could return the old settings.
+      await client.cancelQueries({ queryKey: ["scanners", "one", id], exact: true });
+      client.setQueryData(["scanners", "one", id], saved);
+      void refreshScanners(client);
+    },
+  });
+}
+
+/**
+ * Reloads what a change to a scanner can affect: the scanners, the health, the tokens (adding or
+ * retiring a scanner creates or revokes one) and the sources, whose next scheduled scan depends
+ * on which active scanner may scan them.
+ */
+function refreshScanners(client: QueryClient) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: ["scanners"] }),
+    client.invalidateQueries({ queryKey: ["health"] }),
+    client.invalidateQueries({ queryKey: ["sources"] }),
+    client.invalidateQueries({ queryKey: ["tokens"] }),
+  ]);
+}
+
+/** Retiring revokes the scanner's tokens and cancels its waiting scan requests. */
+export function useRetireScanner(id: string) {
+  const { api } = useServices();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      unwrap(await api.DELETE("/scanners/{id}", { params: { path: { id } } })),
+    // Show the scanner as retired, without its actions, as soon as Retire ends, even if the reload
+    // fails. The reload then brings the time Ilune recorded.
+    onSuccess: () => {
+      client.setQueryData<Scanner>(["scanners", "one", id], (scanner) =>
+        scanner === undefined ? scanner : { ...scanner, retired_at: new Date().toISOString() },
+      );
+      void refreshScanners(client);
+    },
+  });
+}

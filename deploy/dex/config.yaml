@@ -1,0 +1,123 @@
+# Dex, the bundled sign-in provider. The Dex image renders this file with gomplate before it starts
+# Dex, so the template expressions below read the environment. Dex starts with no accounts, and
+# ilune-server create-account adds the first one (docs/get-started/install.md). The development
+# override, deploy/compose.dev.yaml, mounts deploy/dex/dev-user.yaml, which has a test user with a
+# public password.
+#
+# ILUNE_WEB_URL and ILUNE_DEX_URL are the addresses that browsers use. Compose sets them from
+# deploy/.env. Dex does not start if a value:
+#   - has a path or a trailing slash. Dex serves on the path of its issuer, the control plane
+#     reaches it at /dex, and a slash would double the one in the issuer.
+#   - is written differently from the origin that a browser sends, so it would match no allowed
+#     origin. That is so for capitals, user information, a leading zero, the default port of the
+#     scheme, an IPv4 address that is not four decimal numbers (browsers read 127.1 as
+#     127.0.0.1), and an IPv6 address other than [::1] (browsers shorten other spellings).
+#
+# The check allows only a few characters, which also keeps a value from adding lines to this file.
+{{- $web := getenv "ILUNE_WEB_URL" }}
+{{- $dex := getenv "ILUNE_DEX_URL" }}
+{{- $examples := dict "ILUNE_WEB_URL" "http://localhost:8080"
+      "ILUNE_DEX_URL" "http://localhost:15556" }}
+{{- $byte := `(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])` }}
+{{- $ipv4 := printf `^(%s\.){3}%s$` $byte $byte }}
+{{- range $name, $value := dict "ILUNE_WEB_URL" $web "ILUNE_DEX_URL" $dex }}
+{{- $host := regexp.Replace `^https?://(.*?)(:[0-9]*)?$` "$1" $value }}
+{{- $numeric := regexp.Match `(^|\.)([0-9]+|0x[0-9a-f]*)$` $host }}
+{{- if or (not (regexp.Match `^https?://([a-z0-9.-]+|\[[0-9a-f:.]+\])(:[1-9][0-9]*)?$` $value))
+      (regexp.Match `^(http://.*:80|https://.*:443)$` $value)
+      (and $numeric (not (regexp.Match $ipv4 $host)))
+      (and (strings.HasPrefix "[" $host) (ne $host "[::1]")) }}
+{{- $form := print "a port only when it is not the scheme's default, in lower case, with no path"
+      " and with an IP address as four decimal numbers or [::1]" }}
+{{- fail (printf "%s is %q; set it to a scheme and a host, with %s, such as %s"
+      $name $value $form (index $examples $name)) }}
+{{- end }}
+{{- end }}
+issuer: {{ $dex }}/dex
+
+# Local accounts live in Dex's own database and role, which the control plane
+# cannot connect to (deploy/postgres/init.sh). Dex expands $DEX_DB_PASSWORD here.
+storage:
+  type: postgres
+  config:
+    host: postgres
+    port: 5432
+    database: dex
+    user: dex
+    password: $DEX_DB_PASSWORD
+    ssl:
+      # The Compose network is private to this deployment.
+      mode: disable
+
+web:
+  http: 0.0.0.0:15556
+  # The web UI reads discovery and redeems its code in the browser, so Dex must allow these origins:
+  # the development server's, then the control plane's.
+  allowedOrigins:
+    - http://127.0.0.1:5173
+    - {{ $web }}
+
+# Dex's one-time codes need sessions. Sessions need DEX_SESSIONS_ENABLED=true, which Compose sets.
+sessions:
+  absoluteLifetime: 24h
+  validIfNotUsedFor: 1h
+
+# A time-based one-time code for local accounts. Dex never asks for it with a provider that it
+# forwards to, which has its own. ILUNE_REQUIRE_TOTP=true requires it at every sign-in. A user
+# enrolls by scanning a QR code the first time. Dex has no recovery codes yet, so an administrator
+# resets a lost device.
+mfa:
+  authenticators:
+    - id: totp
+      type: TOTP
+      config:
+        issuer: Ilune
+      connectorTypes: [local]
+  defaultMFAChain: {{ if eq (getenv "ILUNE_REQUIRE_TOTP" "false") "true" }}[totp]{{ else }}[]{{ end }}
+
+# The sign-in pages carry Ilune's name, mark and colours, so people know where they are
+# signing in. The theme and the templates it replaces are mounted from deploy/dex/web over
+# the image's own web files, which the other pages still use.
+frontend:
+  issuer: Ilune
+  dir: /srv/dex/web
+  theme: ilune
+
+oauth2:
+  skipApprovalScreen: true
+{{- if ne (getenv "ILUNE_REQUIRE_TOTP" "false") "true" }}
+  # Lets scripts, and the curl examples in the guides, sign in to a local account without a
+  # browser. The password grant never asks for a one-time code, so requiring one turns it off.
+  passwordConnector: local
+  grantTypes: [authorization_code, refresh_token, password]
+{{- else }}
+  grantTypes: [authorization_code, refresh_token]
+{{- end }}
+
+staticClients:
+  # The web UI is a public client that uses the authorisation code flow with PKCE.
+  - id: ilune-web
+    name: Ilune
+    public: true
+    redirectURIs:
+      - http://127.0.0.1:5173/auth/callback
+      - {{ $web }}/auth/callback
+    # Where Dex may send the browser after sign-out. It refuses any other address.
+    postLogoutRedirectURIs:
+      - http://127.0.0.1:5173/signed-out
+      - {{ $web }}/signed-out
+
+enablePasswordDB: true
+# Only the development override, compose.dev.yaml, mounts this file, for its development user.
+{{- if file.Exists "/etc/dex/dev-user.yaml" }}
+{{ file.Read "/etc/dex/dev-user.yaml" }}
+{{- end }}
+
+# The control plane manages local accounts through this admin API. It is reachable only on the
+# Compose network. Both sides prove who they are with certificates from a CA used for this link only
+# (ilune-server dex-certs).
+grpc:
+  addr: 0.0.0.0:5557
+  tlsCert: /etc/dex/grpc/dex.crt
+  tlsKey: /etc/dex/grpc/dex.key
+  tlsClientCA: /etc/dex/grpc/ca.crt

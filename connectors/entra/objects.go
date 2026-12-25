@@ -1,0 +1,232 @@
+package entra
+
+import (
+	"encoding/base64"
+	"encoding/hex"
+	"strings"
+	"time"
+
+	"github.com/ilunesec/ilune/record"
+)
+
+// These types hold only the Graph fields that Ilune reads. They have no field
+// for a secret value, such as secretText, or for a password hint, which is the
+// start of the secret. Both are dropped when the response is decoded.
+
+type passwordCredential struct {
+	KeyID         string     `json:"keyId"`
+	StartDateTime *time.Time `json:"startDateTime"`
+	EndDateTime   *time.Time `json:"endDateTime"`
+}
+
+type keyCredential struct {
+	KeyID               string     `json:"keyId"`
+	Type                string     `json:"type"`
+	Usage               string     `json:"usage"`
+	CustomKeyIdentifier string     `json:"customKeyIdentifier"`
+	StartDateTime       *time.Time `json:"startDateTime"`
+	EndDateTime         *time.Time `json:"endDateTime"`
+}
+
+// Graph sets @odata.type in a list only for derived types, such as agent
+// identity blueprints.
+
+type application struct {
+	ODataType           string               `json:"@odata.type"`
+	ID                  string               `json:"id"`
+	AppID               string               `json:"appId"`
+	DisplayName         string               `json:"displayName"`
+	CreatedDateTime     *time.Time           `json:"createdDateTime"`
+	SignInAudience      string               `json:"signInAudience"`
+	PublisherDomain     string               `json:"publisherDomain"`
+	IsDisabled          *bool                `json:"isDisabled"`
+	PasswordCredentials []passwordCredential `json:"passwordCredentials"`
+	KeyCredentials      []keyCredential      `json:"keyCredentials"`
+}
+
+type servicePrincipal struct {
+	ODataType              string               `json:"@odata.type"`
+	ID                     string               `json:"id"`
+	AppID                  string               `json:"appId"`
+	DisplayName            string               `json:"displayName"`
+	ServicePrincipalType   string               `json:"servicePrincipalType"`
+	AccountEnabled         *bool                `json:"accountEnabled"`
+	AppOwnerOrganizationID string               `json:"appOwnerOrganizationId"`
+	PasswordCredentials    []passwordCredential `json:"passwordCredentials"`
+	KeyCredentials         []keyCredential      `json:"keyCredentials"`
+}
+
+type agentIdentity struct {
+	ID                       string     `json:"id"`
+	DisplayName              string     `json:"displayName"`
+	AccountEnabled           *bool      `json:"accountEnabled"`
+	CreatedDateTime          *time.Time `json:"createdDateTime"`
+	AgentIdentityBlueprintID string     `json:"agentIdentityBlueprintId"`
+}
+
+type agentUser struct {
+	ID               string     `json:"id"`
+	DisplayName      string     `json:"displayName"`
+	AccountEnabled   *bool      `json:"accountEnabled"`
+	CreatedDateTime  *time.Time `json:"createdDateTime"`
+	IdentityParentID string     `json:"identityParentId"`
+}
+
+type appRole struct {
+	ID    string `json:"id"`
+	Value string `json:"value"`
+}
+
+// resource holds what is needed to name the permissions granted on a service
+// principal.
+type resource struct {
+	AppID       string    `json:"appId"`
+	DisplayName string    `json:"displayName"`
+	AppRoles    []appRole `json:"appRoles"`
+}
+
+type owner struct {
+	ODataType         string `json:"@odata.type"`
+	ID                string `json:"id"`
+	DisplayName       string `json:"displayName"`
+	UserPrincipalName string `json:"userPrincipalName"`
+	// Graph returns AccountEnabled only with User.Read.All or
+	// Directory.Read.All.
+	AccountEnabled *bool `json:"accountEnabled"`
+}
+
+type federatedCredential struct {
+	ID        string   `json:"id"`
+	Issuer    string   `json:"issuer"`
+	Subject   string   `json:"subject"`
+	Audiences []string `json:"audiences"`
+}
+
+type appRoleAssignment struct {
+	ID                  string `json:"id"`
+	AppRoleID           string `json:"appRoleId"`
+	ResourceID          string `json:"resourceId"`
+	ResourceDisplayName string `json:"resourceDisplayName"`
+}
+
+type roleDefinition struct {
+	ID           string `json:"id"`
+	DisplayName  string `json:"displayName"`
+	IsPrivileged bool   `json:"isPrivileged"`
+}
+
+type roleAssignment struct {
+	ID               string `json:"id"`
+	PrincipalID      string `json:"principalId"`
+	RoleDefinitionID string `json:"roleDefinitionId"`
+	DirectoryScopeID string `json:"directoryScopeId"`
+}
+
+type permissionGrant struct {
+	ID          string `json:"id"`
+	ClientID    string `json:"clientId"`
+	ResourceID  string `json:"resourceId"`
+	ConsentType string `json:"consentType"`
+	PrincipalID string `json:"principalId"`
+	Scope       string `json:"scope"`
+}
+
+type signInActivity struct {
+	LastSignInDateTime *time.Time `json:"lastSignInDateTime"`
+}
+
+type servicePrincipalActivity struct {
+	AppID              string          `json:"appId"`
+	LastSignInActivity *signInActivity `json:"lastSignInActivity"`
+}
+
+type credentialActivity struct {
+	AppID                    string          `json:"appId"`
+	KeyID                    string          `json:"keyId"`
+	CredentialOrigin         string          `json:"credentialOrigin"`
+	ServicePrincipalObjectID string          `json:"servicePrincipalObjectId"`
+	SignInActivity           *signInActivity `json:"signInActivity"`
+}
+
+const (
+	odataUser                 = "#microsoft.graph.user"
+	odataGroup                = "#microsoft.graph.group"
+	typeApplication           = "Application"
+	typeManagedIdentity       = "ManagedIdentity"
+	keyTypeCertificate        = "AsymmetricX509Cert"
+	consentPrincipal          = "Principal"
+	originServicePrincipal    = "servicePrincipal"
+	defaultAccessRoleID       = "00000000-0000-0000-0000-000000000000"
+	microsoftGraphAppID       = "00000003-0000-0000-c000-000000000000"
+	adSynchronizationAppID    = "6bf85cfa-ac8a-4be5-b5de-425a0d0dc016"
+	rootDirectoryScope        = "/"
+	directoryScopeDisplayName = "directory"
+)
+
+// microsoftTenants are the tenants that own Microsoft's own applications, which
+// are marked as part of the platform.
+var microsoftTenants = []string{
+	"f8cdef31-a31e-4b4a-93e4-5f571e91255a", // Microsoft Services
+	"72f988bf-86f1-41af-91ab-2d7cd011db47", // Microsoft
+}
+
+// credentialState says whether a credential can be used at the time of the
+// scan. One that has not started yet is inactive, even if it has no end date.
+func credentialState(start, end *time.Time, now time.Time) record.CredentialState {
+	if start != nil && now.Before(*start) {
+		return record.CredentialInactive
+	}
+	if end == nil {
+		return record.CredentialStateUnknown
+	}
+	if now.After(*end) {
+		return record.CredentialInactive
+	}
+	return record.CredentialActive
+}
+
+func expiry(end *time.Time) string {
+	if end == nil {
+		return record.ExpiryUnknown
+	}
+	return end.UTC().Format(time.RFC3339)
+}
+
+const (
+	sha1ThumbprintBytes   = 20
+	sha256ThumbprintBytes = 32
+)
+
+// thumbprint turns customKeyIdentifier into the usual hexadecimal thumbprint.
+// The field can hold any bytes, so it returns "" unless they are as long as a
+// SHA-1 or SHA-256 digest.
+func thumbprint(customKeyIdentifier string) string {
+	raw, err := base64.StdEncoding.DecodeString(customKeyIdentifier)
+	if err != nil || (len(raw) != sha1ThumbprintBytes && len(raw) != sha256ThumbprintBytes) {
+		return ""
+	}
+	return strings.ToUpper(hex.EncodeToString(raw))
+}
+
+// certificateThumbprint returns "" for a key that is not a certificate, because
+// its customKeyIdentifier is not a thumbprint.
+func certificateThumbprint(key keyCredential) string {
+	if key.Type != keyTypeCertificate {
+		return ""
+	}
+	return thumbprint(key.CustomKeyIdentifier)
+}
+
+func credentialKind(key keyCredential) record.CredentialKind {
+	if key.Type == keyTypeCertificate {
+		return record.CredentialCertificate
+	}
+	return record.CredentialKey
+}
+
+func validFrom(start *time.Time) map[string]any {
+	if start == nil {
+		return nil
+	}
+	return map[string]any{"valid_from": start.UTC().Format(time.RFC3339)}
+}

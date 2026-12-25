@@ -1,0 +1,46 @@
+Source logos
+
+Each file is copied unchanged from its source. Most come from theSVG
+(https://github.com/glincker/thesvg, commit 5c8bf9e866c44d3361b443d70e503734f3d3f298,
+public/icons/<slug>/<variant>.svg); their licence is the label theSVG records for the icon in
+src/data/icons.json. A licence covers the file; the names and logos remain trademarks of their
+owners. Ilune uses them only to identify the services it connects to. Ilune is not affiliated with,
+sponsored by or endorsed by these owners.
+
+theSVG's own MIT license is in LICENSE-theSVG.txt. web/src/shell/SourceMark.tsx decides which
+integration shows which file, and shows Ilune's neutral mark for any integration without one. The
+google, okta and oidc rows are sign-in providers on the User management page, not sources.
+
+file                            source                         licence    integration
+microsoft-entra-id.svg          Wikimedia Commons (below)      public-domain entra
+microsoft-azure.svg             microsoft-azure / default      trademark  azure
+amazon-web-services-light.svg   amazon-web-services / light    trademark  aws
+amazon-web-services-dark.svg    amazon-web-services / dark     trademark  aws
+google-cloud.svg                google-cloud / default         CC0-1.0    gcp
+github-light.svg                github / light                 CC0-1.0    github
+github-dark.svg                 github / dark                  CC0-1.0    github
+gitlab.svg                      gitlab / default               CC0-1.0    gitlab
+kubernetes.svg                  kubernetes / default           CC0-1.0    kubernetes
+vault-light.svg                 vault / mono                   CC0-1.0    vault
+vault-dark.svg                  vault / default                CC0-1.0    vault
+delinea.svg                     delinea-badge / default        CC0-1.0    delinea_secret_server
+google.svg                      google / default               CC0-1.0    google
+okta.svg                        okta / default                 CC0-1.0    okta
+openid.svg                      openid / default               CC0-1.0    oidc
+
+A row marked trademark has no open licence. theSVG labels those files MIT, but their owners set
+other terms:
+  AWS     https://aws.amazon.com/trademark-guidelines/
+  Azure   https://learn.microsoft.com/azure/architecture/icons/
+To stop showing a logo, remove its `logo` and import in web/src/shell/SourceMark.tsx, its
+file and its row here.
+
+The Entra ID file is Microsoft's Entra ID icon, copied unchanged from the Wikimedia Commons
+page File:Microsoft_Entra_ID_color_icon.svg (version of 22 February 2024; Commons names its
+source as Microsoft's Entra architecture icons). Commons marks it PD-textlogo: simple shapes,
+not protected by copyright. It remains Microsoft's trademark.
+
+theSVG's Okta icon is black in every variant, so the dark theme inverts it to white with a
+stylesheet filter; the file itself is unchanged.
+
+No source has an icon for Akeyless or CyberArk Conjur; they show Ilune's neutral mark.

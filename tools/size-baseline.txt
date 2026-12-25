@@ -1,0 +1,5 @@
+# Written by tools/check-size.sh --update. A change here is a change in code size:
+# say why in the pull request.
+suppressions 80
+file connectors/entra/units.go 647
+file internal/server/inventory.go 708

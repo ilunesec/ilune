@@ -1,0 +1,3610 @@
+openapi: 3.0.3
+info:
+  title: Ilune control plane API
+  version: "1"
+  description: |
+    Every operation needs a bearer token: an OIDC token from the configured
+    identity provider, or an Ilune API token. Errors use RFC 9457 problem details.
+
+    Each operation names the least role that may call it in `x-ilune-role`:
+    `viewer`, `operator` or `administrator`, or `signed-in` for any caller,
+    including a signed-in person who has no role yet.
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+
+paths:
+  # checkov:skip=CKV_OPENAPI_21: the arrays under paths are all responses. The paged lists,
+  # /users and /people, carry their page limit (maxPage, 500), and /objects/{id}/history its
+  # fixed 100. The others the server returns whole, with no page size (sources, scanners,
+  # tokens and the like), so a maxItems would promise a limit it does not keep. Lists paged
+  # by cursor return a *Page object, not an array under paths. Every array a request can
+  # carry has its limit (Ping.sources, ScannerSettings.sources, ScannerScanRequest.sources,
+  # the sign-in hosted_domains and orgs).
+  /me:
+    get:
+      operationId: getMe
+      x-ilune-role: signed-in
+      summary: Who the caller is, and whether they have access
+      responses:
+        "200":
+          description: The caller
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Problem" }
+    patch:
+      operationId: renameMe
+      x-ilune-role: signed-in
+      summary: Change one's own display name
+      description: |
+        For a person with a local account. Ilune keeps the name it
+        stores over the one in a sign-in's ID token, so the next sign-in keeps
+        the new name. A person who signs in through another provider changes
+        it there: 409. An API token cannot call it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MeChange" }
+      responses:
+        "200":
+          description: The caller, with the new name
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /me/password:
+    post:
+      operationId: changeMyPassword
+      x-ilune-role: signed-in
+      summary: Change one's own password
+      description: |
+        For a person with a local account. The provider checks the
+        current password first; a wrong one is refused with 400 and audited,
+        and after five wrong ones in 15 minutes, on this route or mfa-reset,
+        further attempts are refused with 429 and Retry-After until the
+        window moves on, as is an attempt while another of the person's is
+        being checked. If Dex changes the password but cannot end the
+        sessions, the change is recorded and the answer is 500 saying so.
+        The new one needs at least 15 characters and at most 72 bytes, the
+        part bcrypt reads. Changing it ends the person's sessions at the
+        provider. A person who signs in through another provider: 409. An API
+        token cannot call it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordChange" }
+      responses:
+        "204": { description: Changed }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+
+  /me/mfa-reset:
+    post:
+      operationId: resetMyMfa
+      x-ilune-role: signed-in
+      summary: Clear one's own one-time code, to enrol a new device
+      description: |
+        For a person with a local account, once the provider confirms
+        the current password, with the same limit on wrong ones as
+        POST /me/password; the next sign-in enrols a new device. A person
+        who signs in through another provider: 409. An API token cannot call
+        it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordConfirmation" }
+      responses:
+        "204": { description: Cleared }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+
+  /bootstrap/claim:
+    post:
+      operationId: claimBootstrap
+      x-ilune-role: signed-in
+      summary: Become the first administrator by presenting the bootstrap token
+      description: |
+        Only a user signed in through OIDC can claim. The token works once, and
+        only while the workspace has no administrator.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BootstrapClaim" }
+      responses:
+        "204": { description: The caller is now an administrator }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /tokens:
+    get:
+      operationId: listTokens
+      x-ilune-role: viewer
+      summary: List API tokens
+      description: |
+        An administrator sees every token; anyone else sees the tokens they
+        created. Called with an API token, "they" is the token's creator.
+      responses:
+        "200":
+          description: Tokens, newest first. Token values are never returned again.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/APIToken" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createToken
+      x-ilune-role: operator
+      summary: Create an API token
+      description: |
+        The token acts with the requested role, or the caller's role when
+        none is given; a role above the caller's is refused. Only a signed-in
+        Operator or Administrator can create one; a Viewer cannot, and an API
+        token cannot create another. A Viewer can still list and revoke tokens
+        they created before. A pipeline that uploads scans uses a scanner's
+        token instead (POST /scanners).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewAPIToken" }
+      responses:
+        "201":
+          description: The token. Its value is shown only in this response.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedAPIToken" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /tokens/{id}:
+    delete:
+      operationId: revokeToken
+      x-ilune-role: viewer
+      summary: Revoke an API token
+      description: |
+        Anyone can revoke a token they created; an administrator can revoke
+        any token. Another person's token, or one above the caller's role
+        (such as an Administrator token revoked with a Viewer token of the
+        same creator), is reported as not found. Revoking
+        a scanner's last usable token retires the scanner.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204": { description: Revoked }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /scanners:
+    get:
+      operationId: listScanners
+      x-ilune-role: viewer
+      summary: List scanners
+      description: |
+        Scanners, newest first. The control plane never scans,
+        so every scanner is an `ilune` with its own token, including one that
+        runs beside the control plane.
+      responses:
+        "200":
+          description: The scanners
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Scanner" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: addScanner
+      x-ilune-role: operator
+      summary: Add a scanner and create its token
+      description: |
+        Only a signed-in Operator or Administrator can add one; a name another
+        active scanner has is a conflict. The token acts
+        as an Operator, may only ping and upload to the scanner's sources, and
+        is shown only in this response.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewScanner" }
+      responses:
+        "201":
+          description: The scanner and its token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedScanner" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /scanners/{id}:
+    get:
+      operationId: getScanner
+      x-ilune-role: viewer
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      summary: Get a scanner
+      responses:
+        "200":
+          description: The scanner
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scanner" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updateScanner
+      x-ilune-role: operator
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      summary: Change a scanner's name, environment, interval and sources
+      description: |
+        Replaces the settings with those given. Requests for sources taken
+        off the list are cancelled. A retired scanner cannot be changed and
+        is reported as not found; a name another active scanner has is a
+        conflict.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScannerSettings" }
+      responses:
+        "200":
+          description: The scanner
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scanner" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: retireScanner
+      x-ilune-role: operator
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      summary: Retire a scanner
+      description: |
+        Revokes its tokens and cancels its pending scans. Its runs and history
+        stay.
+      responses:
+        "204": { description: Retired }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /scanners/{id}/token:
+    post:
+      operationId: replaceScannerToken
+      x-ilune-role: operator
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      summary: Give a scanner a new token
+      description: |
+        The scanner's earlier tokens keep working for 24 hours at most, so
+        the pipeline's secret can be updated without a refused run. Only a
+        signed-in Operator or Administrator can.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewScannerToken" }
+      responses:
+        "201":
+          description: The new token. Its value is shown only in this response.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedAPIToken" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /scanners/{id}/scans:
+    post:
+      operationId: requestScannerScans
+      x-ilune-role: operator
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      summary: Ask a scanner to scan its sources
+      description: |
+        The control plane cannot reach a scanner, so the request waits:
+        the reply to the scanner's next ping or upload carries it. Each ping
+        reply that carries it is a try, since a scanner pings once per run;
+        an upload of the source ends it (any upload whose run did not fail or
+        get cancelled, or this scanner's own upload), and after three tries
+        without one it fails. Asking again for a source with a request
+        open keeps that request, with the newest override. Sources past their
+        end date are left out, and naming one is refused with 409. To scan a
+        source by every scanner that may scan it, use POST /sources/{id}/scans.
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScannerScanRequest" }
+      responses:
+        "202":
+          description: The scanner, with its pending requests
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scanner" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /ping:
+    post:
+      operationId: ping
+      x-ilune-role: operator
+      summary: Report a scanner to the control plane
+      description: |
+        Only a scanner token can ping. The scanner sends its version, its host
+        name and every source in its file, by name and integration; never
+        settings or credentials. A named source on the scanner's list
+        is configured in it; one that is not is shown as not allowed, and
+        nothing is created; a listed source the ping does not name is not
+        detected. The reply carries the scans waiting for the
+        scanner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Ping" }
+      responses:
+        "200":
+          description: What Ilune made of the ping
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PingReply" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /users:
+    get:
+      operationId: listUsers
+      x-ilune-role: administrator
+      summary: List people with a role, and pending people
+      description: |
+        The people who have signed in or been granted a role. A person who
+        signed in without a role is pending and listed first, so an
+        administrator can grant them one. The list has no further
+        pages: it holds the first limit people (100 by default, at most 500),
+        so it is partial when more exist.
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: People, pending first, then by name
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 500
+                items: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+    post:
+      operationId: createLocalAccount
+      x-ilune-role: administrator
+      summary: Create a local account in the bundled sign-in provider
+      description: |
+        Ilune generates the password and returns it only in this response; it
+        sends the provider only a hash and keeps nothing. With
+        a role, the person can use Ilune at their first sign-in. Answers 409
+        when local accounts are not configured or the email is taken.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewLocalAccount" }
+      responses:
+        "201":
+          description: The account. Its password is shown only in this response.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreatedLocalAccount" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteUser
+      x-ilune-role: administrator
+      summary: Delete a person from Ilune, and their local account if they have one
+      description: |
+        Removes their role and revokes their API tokens. Someone from another
+        provider who signs in again is listed as pending. An administrator
+        cannot delete themselves, and the last administrator cannot be deleted.
+      parameters:
+        - { $ref: "#/components/parameters/UserIssuer" }
+        - { $ref: "#/components/parameters/UserSubject" }
+      responses:
+        "204": { description: Deleted }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /users/password:
+    post:
+      operationId: resetLocalPassword
+      x-ilune-role: administrator
+      summary: Give a local account a new password
+      description: |
+        Ends the account's sessions, enables it if it was disabled, and returns
+        the new password only in this response. Answers 409 for a person from
+        another provider.
+      parameters:
+        - { $ref: "#/components/parameters/UserIssuer" }
+        - { $ref: "#/components/parameters/UserSubject" }
+      responses:
+        "200":
+          description: The new password. It is shown only in this response.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NewPassword" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /users/mfa-reset:
+    post:
+      operationId: resetLocalMfa
+      x-ilune-role: administrator
+      summary: Clear a local account's one-time code, for a lost device
+      description: |
+        The person enrolls a new device at their next sign-in. Answers 409 for
+        a person from another provider.
+      parameters:
+        - { $ref: "#/components/parameters/UserIssuer" }
+        - { $ref: "#/components/parameters/UserSubject" }
+      responses:
+        "204": { description: Cleared }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /users/disable:
+    post:
+      operationId: disableLocalAccount
+      x-ilune-role: administrator
+      summary: Disable a local account
+      description: |
+        The provider cannot disable an account, so Ilune removes the person's
+        role (revoking their API tokens), records them as disabled, replaces
+        their password with one nobody knows and ends their sessions. A
+        password reset enables the account again; to remove it, delete it.
+        Answers 409 for a person from another provider.
+      parameters:
+        - { $ref: "#/components/parameters/UserIssuer" }
+        - { $ref: "#/components/parameters/UserSubject" }
+      responses:
+        "204": { description: Disabled }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /users/role:
+    put:
+      operationId: setUserRole
+      x-ilune-role: administrator
+      summary: Grant a person a role, or change it
+      description: |
+        The person need not have signed in yet. Lowering a role revokes the
+        person's API tokens above the new role. An administrator
+        cannot change their own role, and the last administrator cannot be
+        lowered.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RoleGrant" }
+      responses:
+        "204": { description: Granted }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: removeUserRole
+      x-ilune-role: administrator
+      summary: Take a person's role away
+      description: |
+        The person becomes pending and every API token they created is revoked.
+        An administrator cannot remove their own role, and the last
+        administrator's role cannot be removed.
+      parameters:
+        - { $ref: "#/components/parameters/UserIssuer" }
+        - { $ref: "#/components/parameters/UserSubject" }
+      responses:
+        "204": { description: Removed }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /sign-in/providers:
+    get:
+      operationId: listSignInProviders
+      x-ilune-role: administrator
+      summary: List the ways people sign in
+      description: |
+        Local accounts and each sign-in provider of the bundled Dex, by name,
+        with how many people have signed in through each.
+        A provider's client secret is never returned. When `managed` is false,
+        the control plane trusts an identity provider directly and sign-in is
+        managed outside Ilune.
+      responses:
+        "200":
+          description: Sign-in methods
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignInProviders" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createSignInProvider
+      x-ilune-role: administrator
+      summary: Add a sign-in provider
+      description: |
+        Dex starts offering it at once. People who sign in through it are
+        pending until an administrator grants them a role. The client secret
+        is relayed to Dex and never stored by Ilune, logged or returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignInProviderSettings" }
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignInProvider" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /sign-in/providers/{id}:
+    put:
+      operationId: updateSignInProvider
+      x-ilune-role: administrator
+      parameters:
+        - { $ref: "#/components/parameters/SignInProviderId" }
+      summary: Change a sign-in provider
+      description: |
+        Replaces the provider's settings. Its type cannot change. Without a
+        `client_secret`, the provider keeps the secret Dex holds, unless
+        `issuer`, `tenant_id` or `client_id` changes: then the secret is
+        required, so it is never sent to another issuer or tenant. Local
+        accounts and providers configured in Dex's own file cannot be changed
+        here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignInProviderSettings" }
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignInProvider" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteSignInProvider
+      x-ilune-role: administrator
+      parameters:
+        - { $ref: "#/components/parameters/SignInProviderId" }
+      summary: Remove a sign-in provider
+      description: |
+        Their roles stay, but they can no longer sign in this way. Dex also ends
+        the sessions opened through it if DEX_API_SESSIONS_IDENTITIES_CRUD is on;
+        otherwise they last until they expire, and the audit event records
+        sessions_ended false.
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /audit:
+    get:
+      operationId: listAudit
+      x-ilune-role: administrator
+      summary: List audit events, newest first
+      parameters:
+        - name: before_id
+          in: query
+          description: Return events older than this one. Omit for the newest page.
+          schema: { type: integer, format: int64, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        "200":
+          description: A page of events
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /integrations:
+    get:
+      operationId: listIntegrations
+      x-ilune-role: viewer
+      summary: List the integrations this control plane can scan with
+      responses:
+        "200":
+          description: Integrations, by ID
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Integration" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /sources:
+    get:
+      operationId: listSources
+      x-ilune-role: viewer
+      description: |
+        A scanner token sees only the sources on its scanner's list. With
+        deleted, the sources deleted but not yet purged instead, newest first:
+        Administrators only.
+      summary: List sources
+      parameters:
+        - name: deleted
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Sources, by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Source" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createSource
+      x-ilune-role: operator
+      summary: Create a source
+      description: |
+        A source holds non-secret settings and the name of a credential
+        profile only. Credentials stay on the machine that scans.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewSource" }
+      responses:
+        "201":
+          description: The source
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Source" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /sources/{id}:
+    get:
+      operationId: getSource
+      x-ilune-role: viewer
+      summary: Get a source
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: The source
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Source" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: updateSource
+      x-ilune-role: operator
+      summary: Change a source's environment, end date and whether it is enabled
+      description: |
+        Replaces these settings with those given: an end date left out is
+        cleared. A disabled source is not scheduled, and its scan requests and
+        uploads are refused, so its inventory shows as not refreshing;
+        disabling it cancels its open scan requests. The name and the
+        integration's settings cannot change: scanners find a source by them.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SourceSettings" }
+      responses:
+        "200":
+          description: The source
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Source" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: deleteSource
+      x-ilune-role: administrator
+      summary: Delete a source
+      description: |
+        Hides the source's records, history, runs and events from every query
+        at once, cancels its open scan requests, and refuses its uploads.
+        They are kept until an Administrator purges the source; a
+        deleted source cannot be restored. Its name can be used again. Refused
+        with 409 while an upload of the source is still being stored: try again
+        once it finishes.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /sources/{id}/purge:
+    post:
+      operationId: purgeSource
+      x-ilune-role: administrator
+      summary: Purge a deleted source
+      description: |
+        Removes a deleted source's records, history, runs and events for good.
+        The purge runs in the background, in batches; the source stays
+        in the deleted list, with purge_requested_at, until it is done. Asking
+        again changes nothing. Audited when asked and when done.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "202":
+          description: The deleted source, with the purge requested
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Source" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /sources/{id}/scanner-entry:
+    get:
+      operationId: getScannerEntry
+      x-ilune-role: operator
+      summary: The source's entry for a scanner's ilune.yaml
+      description: |
+        The entry to paste under sources in a scanner's ilune.yaml: the
+        source's name, integration, settings and environment, the hosts its
+        integration reads, and a credential of the given type. Ilune never holds
+        the credential, so the settings it cannot know are placeholders such as
+        "<application (client) ID>", which ilune validate warns about and a scan
+        refuses until they are replaced; a secret is named by an environment
+        variable of the source's own, never written. Refused with 400 for a
+        credential type the integration does not take, or none given when the
+        integration recommends none (only Entra and Azure do); the problem lists
+        the types it takes. Refused with 409 when the source's settings give no
+        host, or cannot be written into the file as they are.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - name: credential_type
+          in: query
+          description: >-
+            The credential type; by default, the one the integration recommends, if any.
+          schema: { type: string, pattern: "^[a-z][a-z0-9_]*$", maxLength: 64 }
+      responses:
+        "200":
+          description: The entry
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScannerEntry" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /sources/{id}/scans:
+    post:
+      operationId: requestScan
+      x-ilune-role: operator
+      summary: Request a scan of a source
+      description: |
+        The control plane never scans: it opens a scan request for
+        each active scanner that may scan the source, and the reply to each
+        scanner's next ping or upload carries it. The first upload of
+        the source, by anyone, closes them all, unless its run failed or was
+        cancelled: then only the uploading scanner's request closes. Refused
+        when the source is past its end date, while it has an open
+        request or a run that has not finished, when it is disabled,
+        and when no scanner may scan it; the problem says which.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScanRequest" }
+      responses:
+        "202":
+          description: The requests opened, one for each scanner that may scan the source
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ScannerScanRequestState" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /sources/{id}/schedule:
+    put:
+      operationId: setSchedule
+      x-ilune-role: operator
+      summary: Set a source's scan schedule
+      description: |
+        A source is scanned every 24 hours unless its schedule is turned off or
+        given another interval, at least one hour, measured from its previous
+        scheduled request. A due source gets a scan request for each active
+        scanner that may scan it.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScheduleRequest" }
+      responses:
+        "200":
+          description: The source
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Source" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /sources/{id}/uploads:
+    post:
+      operationId: uploadScan
+      x-ilune-role: operator
+      summary: Upload a scan file made by the CLI
+      description: |
+        The file is a record stream as written by `ilune scan`. It must come from
+        the source's integration and system, and must not be older than the
+        source's latest run. An upload to a disabled source is refused
+        with 409. While as many uploads as the control plane
+        takes at once are being ingested, another waits up to 30 seconds and is
+        then refused with 503 and Retry-After; nothing is stored.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - name: override_deletion_threshold
+          in: query
+          description: >-
+            Reconcile even when the deletion threshold would hold it. With a scanner token, this
+            applies only when an open scan request of the source for that scanner, which an
+            Operator made, asked for the override; otherwise it is ignored.
+          schema: { type: boolean, default: false }
+      requestBody:
+        required: true
+        content:
+          application/x-ndjson:
+            schema: { type: string, format: binary }
+      responses:
+        "201":
+          description: |
+            The run the upload created. For a scanner token, also the scans
+            waiting for its scanner.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+
+  /runs:
+    get:
+      operationId: listRuns
+      x-ilune-role: viewer
+      summary: List scan runs, newest first
+      parameters:
+        - name: source_id
+          in: query
+          schema: { type: string, format: uuid }
+        - { $ref: "#/components/parameters/Limit" }
+        - name: after
+          in: query
+          description: >-
+            The next_after value of the previous page of this list. Omit for the newest page.
+          schema: { type: string, maxLength: 32768 }
+      responses:
+        "200":
+          description: A page of runs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /runs/{id}:
+    get:
+      operationId: getRun
+      x-ilune-role: viewer
+      summary: Get a scan run with its per-unit coverage
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: The run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /scan-requests/{id}/cancel:
+    post:
+      operationId: cancelScanRequest
+      x-ilune-role: operator
+      summary: Cancel a requested or scheduled scan
+      description: |
+        Cancels an open scan request, so no scanner is asked for it again.
+        A request that has already closed, by an upload, failure or
+        an earlier cancellation, is left as it ended.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: The request, cancelled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ScannerScanRequestState" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /health:
+    get:
+      operationId: getHealth
+      x-ilune-role: viewer
+      summary: Health of the database, the worker and each source
+      description: The scan page's health.
+      responses:
+        "200":
+          description: Health
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /records:
+    get:
+      operationId: listRecords
+      x-ilune-role: viewer
+      summary: Query the inventory
+      description: Pages of more than 500 records are recorded in the audit log.
+      parameters:
+        - name: type
+          in: query
+          schema: { $ref: "#/components/schemas/RecordType" }
+        - name: kind
+          in: query
+          description: An identity kind, credential kind or relationship type.
+          schema: { type: string }
+        - name: presence
+          in: query
+          schema: { type: string, enum: [present, absent] }
+        - name: source_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: q
+          in: query
+          description: Matches display names, ignoring case.
+          schema: { type: string, maxLength: 200 }
+        - name: origin
+          in: query
+          description: Identities defined by this kind of owner.
+          schema: { type: string, enum: [internal, third_party, platform, unknown] }
+        - name: privileged
+          in: query
+          description: Only grants flagged privileged.
+          schema: { type: boolean }
+        - name: expiring_before
+          in: query
+          description: Only credentials and secret entries whose expiry is a time before this one.
+          schema: { type: string, format: date-time }
+        - name: no_owner
+          in: query
+          description: Only identities with no present owned_by relationship.
+          schema: { type: boolean }
+        - name: last_used_before
+          in: query
+          description: Only usage records last used before this time, or with no use in the window.
+          schema: { type: string, format: date-time }
+        - name: key
+          in: query
+          description: Only records with exactly this key.
+          schema: { type: string }
+        - name: holder
+          in: query
+          description: Only credentials held by the record with this key.
+          schema: { type: string }
+        - name: include_total
+          in: query
+          description: Also count every record that matches, ignoring paging.
+          schema: { type: boolean }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 100 }
+        - name: after
+          in: query
+          description: The next_after value of the previous page of this list.
+          schema: { type: string, maxLength: 32768 }
+      responses:
+        "200":
+          description: A page of records, ordered by key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecordPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /identities:
+    get:
+      operationId: listIdentities
+      x-ilune-role: viewer
+      summary: List identities with their owners, credentials, grants, use and issues
+      description: >-
+        One row per identity record or secret-store entry, summarising the records that point at
+        it and its open findings, including those of the credentials it holds. Filters in different groups all
+        apply; the values of one repeated filter are alternatives. Pages hold at most 500
+        identities, the largest page that needs no audit event.
+      parameters:
+        - $ref: "#/components/parameters/IdentityFilterSource"
+        - $ref: "#/components/parameters/IdentityFilterRecordType"
+        - $ref: "#/components/parameters/IdentityFilterKind"
+        - $ref: "#/components/parameters/IdentityFilterOrigin"
+        - $ref: "#/components/parameters/IdentityFilterSearch"
+        - $ref: "#/components/parameters/IdentityFilterPresence"
+        - $ref: "#/components/parameters/IdentityFilterUnverified"
+        - $ref: "#/components/parameters/IdentityFilterSeverity"
+        - $ref: "#/components/parameters/IdentityFilterCheck"
+        - $ref: "#/components/parameters/IdentityFilterOwnerState"
+        - $ref: "#/components/parameters/IdentityFilterOwner"
+        - $ref: "#/components/parameters/IdentityFilterUse"
+        - $ref: "#/components/parameters/IdentityFilterPrivileged"
+        - $ref: "#/components/parameters/IdentityFilterExpiringBefore"
+        - $ref: "#/components/parameters/IdentityFilterGrant"
+        - name: sort
+          in: query
+          description: >-
+            attention: worst open severity, then number of open issues. source: integration, then
+            source name. owner: owner state (gone, none, disabled, has, not recorded), then
+            the first owner's name. last_used: the last recorded use, with no use in the
+            source's window as the oldest; identities without a usage record come last in either
+            order. Ties go by display name, key and source.
+          schema:
+            type: string
+            enum: [attention, name, source, type, owner, last_used]
+            default: attention
+        - name: order
+          in: query
+          description: Defaults to desc for attention and last_used, and to asc otherwise.
+          schema: { type: string, enum: [asc, desc] }
+        - name: include_total
+          in: query
+          description: Also count every identity that matches, ignoring paging.
+          schema: { type: boolean }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - name: after
+          in: query
+          description: >-
+            The next_after value of the previous page of this list, requested with the same sort
+            and order.
+          schema: { type: string, maxLength: 32768 }
+      responses:
+        "200":
+          description: A page of identities, in the requested order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentityPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /identities/facets:
+    get:
+      operationId: getIdentityFacets
+      x-ilune-role: viewer
+      summary: Count matching identities by each filter's values
+      description: >-
+        Takes the filters of GET /identities. Each group counts the identities that match every
+        other filter, ignoring the group's own, so a count says how many identities choosing that
+        value would add. The total applies every filter.
+      parameters:
+        - $ref: "#/components/parameters/IdentityFilterSource"
+        - $ref: "#/components/parameters/IdentityFilterRecordType"
+        - $ref: "#/components/parameters/IdentityFilterKind"
+        - $ref: "#/components/parameters/IdentityFilterOrigin"
+        - $ref: "#/components/parameters/IdentityFilterSearch"
+        - $ref: "#/components/parameters/IdentityFilterPresence"
+        - $ref: "#/components/parameters/IdentityFilterUnverified"
+        - $ref: "#/components/parameters/IdentityFilterSeverity"
+        - $ref: "#/components/parameters/IdentityFilterCheck"
+        - $ref: "#/components/parameters/IdentityFilterOwnerState"
+        - $ref: "#/components/parameters/IdentityFilterOwner"
+        - $ref: "#/components/parameters/IdentityFilterUse"
+        - $ref: "#/components/parameters/IdentityFilterPrivileged"
+        - $ref: "#/components/parameters/IdentityFilterExpiringBefore"
+        - $ref: "#/components/parameters/IdentityFilterGrant"
+      responses:
+        "200":
+          description: Counts per filter value
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentityFacets" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /identities/daily-counts:
+    get:
+      operationId: listDailyCounts
+      x-ilune-role: viewer
+      summary: Identity counts per source and day, for trends and week-on-week changes
+      description: >-
+        One row per source and UTC day, oldest first. Today's row is recorded after each
+        evaluation. The first evaluation of a source under this version rebuilds a row for
+        every earlier day since its first scan, up to 89 days, from history (backfilled); there,
+        privileged, agents and external use the identities' values at that time. After that, a
+        day on which a source was not evaluated has no row: use the latest earlier day's.
+      parameters:
+        - name: days
+          in: query
+          description: How many days back from today, today included.
+          schema: { type: integer, minimum: 1, maximum: 90, default: 90 }
+      responses:
+        "200":
+          description: Counts, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DailyCounts" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /identities/{id}:
+    get:
+      operationId: getIdentity
+      x-ilune-role: viewer
+      summary: One identity or secret-store entry, with its credentials, effective access and open issues
+      description: >-
+        The object's identity or secret-store entry records, one per source that holds one,
+        summarised as in GET /identities whether present or absent; the credentials they hold,
+        each with its last use; for an entry, the grants that give access to it; and the open
+        findings of the object and of those credentials.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: The identity
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentityDetail" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /identities/summary:
+    get:
+      operationId: summariseIdentities
+      x-ilune-role: viewer
+      summary: Count present identities by kind and origin
+      parameters:
+        - name: source_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Counts of present identities
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentitySummaryCounts" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /identities/breakdown:
+    get:
+      operationId: getIdentityBreakdown
+      x-ilune-role: viewer
+      summary: Identities by how they sign in and by age, credentials by age, and the top owners
+      description: >-
+        Counts across every source of the workspace, as stored after each source's latest
+        scan. Each count group (`authentication`, `identity_age`, `credential_age`) says how
+        many of its records come from an area the latest scan did not read completely
+        (`unverified`): for those, the source may now hold more or less.
+      responses:
+        "200":
+          description: The breakdown
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentityBreakdown" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /objects/{id}:
+    get:
+      operationId: getObject
+      x-ilune-role: viewer
+      summary: Get everything known about one object
+      description: |
+        An object is one key across all sources. The response holds
+        its records from every source and the relationships to and from it.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: The object
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ObjectDetail" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /objects/{id}/history:
+    get:
+      operationId: getObjectHistory
+      x-ilune-role: viewer
+      summary: The content versions of an object's records, newest first
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Up to 100 versions
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 100
+                items: { $ref: "#/components/schemas/Version" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /findings:
+    get:
+      operationId: listFindings
+      x-ilune-role: viewer
+      summary: List findings, most recently seen first
+      description: |
+        Findings are the results of the named checks, each with a fixed
+        severity and the records that triggered it. They are derived from the
+        records after each run and never edited by hand.
+      parameters:
+        - name: check
+          in: query
+          schema: { $ref: "#/components/schemas/CheckId" }
+        - name: severity
+          in: query
+          schema: { type: string, enum: [high, medium, low] }
+        - name: state
+          in: query
+          description: open or resolved; both when omitted.
+          schema: { type: string, enum: [open, resolved] }
+        - name: object_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: first_seen_after
+          in: query
+          description: Only findings first seen at or after this time, such as a scan's start.
+          schema: { type: string, format: date-time }
+        - { $ref: "#/components/parameters/Limit" }
+        - name: after
+          in: query
+          description: The next_after value of the previous page. Omit for the first page.
+          schema: { type: string }
+      responses:
+        "200":
+          description: A page of findings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FindingPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /findings/summary:
+    get:
+      operationId: getFindingSummary
+      x-ilune-role: viewer
+      summary: Count open findings by check and severity
+      responses:
+        "200":
+          description: Open findings per check
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/FindingCount" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /people:
+    get:
+      operationId: listPeople
+      x-ilune-role: viewer
+      summary: List the people the sources name as owners, with what they own
+      description: |
+        The people an owner can be assigned from: those a source has named as
+        an owner or sponsor of an NHI. Ilune does not inventory people.
+        People whose account is disabled or deleted come first, because what
+        they own needs a new owner; then by name. The list has no further
+        pages: it holds the first limit people (100 by default, at most 500),
+        so it is partial when more exist.
+      parameters:
+        - name: q
+          in: query
+          description: Part of a name, contact or key, ignoring case.
+          schema: { type: string, maxLength: 200 }
+        - name: key
+          in: query
+          description: One person, by key.
+          schema: { type: string, minLength: 1, maxLength: 1024 }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: People, those who left first, then by name
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 500
+                items: { $ref: "#/components/schemas/Person" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /objects/{id}/owners:
+    get:
+      operationId: listOwners
+      x-ilune-role: viewer
+      summary: An NHI's owners, from its sources and assigned by hand
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      responses:
+        "200":
+          description: Owners
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Owner" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: assignOwner
+      x-ilune-role: operator
+      summary: Assign an owner to an NHI
+      description: |
+        Adds an owner beside any the sources record, chosen from GET /people.
+        It is kept apart from source records, audited, and the NHI's findings
+        are evaluated again. Assigning someone who is already an assigned owner of the
+        NHI answers with its owners and records nothing.
+        Answers 409 and changes nothing if this control plane does not have the integration of
+        one of the NHI's sources, because it cannot evaluate the findings again.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OwnerRequest" }
+      responses:
+        "200":
+          description: The NHI's owners
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Owner" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+    delete:
+      operationId: removeOwner
+      x-ilune-role: operator
+      summary: Remove an owner assigned by hand
+      description: |
+        The NHI's findings are evaluated again. Answers 409 and changes nothing if this control
+        plane does not have the integration of one of the NHI's sources.
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - name: key
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The NHI's owners
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Owner" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+
+  /reports:
+    get:
+      operationId: listReports
+      x-ilune-role: viewer
+      summary: List the pre-built reports
+      responses:
+        "200":
+          description: Reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [name, title]
+                  properties:
+                    name: { $ref: "#/components/schemas/ReportName" }
+                    title: { type: string }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+
+  /reports/{name}:
+    get:
+      operationId: getReport
+      x-ilune-role: viewer
+      summary: View a report
+      description: |
+        A report as a table. The changes report covers since to until,
+        the last seven days unless given; the others show the inventory now.
+      parameters:
+        - { $ref: "#/components/parameters/ReportName" }
+        - { $ref: "#/components/parameters/Since" }
+        - { $ref: "#/components/parameters/Until" }
+        - { $ref: "#/components/parameters/WindowDays" }
+      responses:
+        "200":
+          description: The report
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Report" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /reports/{name}/download:
+    get:
+      operationId: downloadReport
+      x-ilune-role: viewer
+      summary: Download a report as CSV
+      description: |
+        The same table as CSV. A cell that a spreadsheet could read as a
+        formula is prefixed with a single quote. Each download is
+        recorded in the audit log; if that write fails, the server logs
+        the failure and still returns the report. The response headers
+        say when the report was built and whether every source's latest
+        scan was complete; the JSON view names each source and why.
+      parameters:
+        - { $ref: "#/components/parameters/ReportName" }
+        - { $ref: "#/components/parameters/Since" }
+        - { $ref: "#/components/parameters/Until" }
+        - { $ref: "#/components/parameters/WindowDays" }
+      responses:
+        "200":
+          description: The report as CSV
+          headers:
+            Ilune-Report-Built-At:
+              description: When the control plane built the report, as an RFC 3339 time.
+              schema: { type: string }
+            Ilune-Report-Coverage:
+              description: >-
+                complete only when every source is complete, as the report's coverage
+                says; incomplete when any source is not, or there are no sources.
+              schema: { type: string, enum: [complete, incomplete] }
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+  /events:
+    get:
+      operationId: listEvents
+      x-ilune-role: viewer
+      summary: List change events, newest first
+      parameters:
+        - name: source_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: run_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: event
+          in: query
+          schema: { type: string, enum: [appeared, changed, absent, reappeared] }
+        - name: object_id
+          in: query
+          description: Only the events of this object's records. An unknown object is not found.
+          schema: { type: string, format: uuid }
+        - { $ref: "#/components/parameters/Limit" }
+        - name: before_id
+          in: query
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200":
+          description: A page of events
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventPage" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+
+  parameters:
+    SignInProviderId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserIssuer:
+      name: issuer
+      in: query
+      required: true
+      description: The person's OIDC issuer.
+      schema: { type: string, minLength: 1 }
+    UserSubject:
+      name: subject
+      in: query
+      required: true
+      description: The person's OIDC subject.
+      schema: { type: string, minLength: 1 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+    ReportName:
+      name: name
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/ReportName" }
+    IdentityFilterSource:
+      name: source_id
+      in: query
+      schema:
+        type: array
+        maxItems: 100
+        items: { type: string, format: uuid }
+    IdentityFilterRecordType:
+      name: record_type
+      in: query
+      description: >-
+        Identities, secret-store entries such as Key Vault secrets, keys and certificates, or
+        both. Defaults to both.
+      schema:
+        type: array
+        items: { $ref: "#/components/schemas/IdentityRecordType" }
+    IdentityFilterKind:
+      name: kind
+      in: query
+      description: An identity kind, such as entra.application.
+      schema: { type: string }
+    IdentityFilterOrigin:
+      name: origin
+      in: query
+      schema: { type: string, enum: [internal, third_party, platform, unknown] }
+    IdentityFilterSearch:
+      name: q
+      in: query
+      description: Matches display names and owners' names, ignoring case.
+      schema: { type: string, maxLength: 200 }
+    IdentityFilterPresence:
+      name: presence
+      in: query
+      description: Present at the last scan of its area, or absent from the source. Defaults to present.
+      schema:
+        type: array
+        items: { type: string, enum: [present, absent] }
+    IdentityFilterUnverified:
+      name: unverified
+      in: query
+      description: Only identities from a coverage unit that was not complete in the latest run.
+      schema: { type: boolean }
+    IdentityFilterSeverity:
+      name: severity
+      in: query
+      description: The worst severity among the identity's open issues; none when it has no open issue.
+      schema:
+        type: array
+        items: { $ref: "#/components/schemas/IdentitySeverity" }
+    IdentityFilterCheck:
+      name: check
+      in: query
+      description: Identities with an open issue from any of these checks.
+      schema:
+        type: array
+        items: { $ref: "#/components/schemas/CheckId" }
+    IdentityFilterOwnerState:
+      name: owner_state
+      in: query
+      description: >-
+        gone, disabled and none follow the owner_gone, owner_disabled and no_owner issues. has: at
+        least one present or assigned owner, and none of those issues. not_recorded: the source
+        does not record owners for this kind of identity, or it is absent.
+      schema:
+        type: array
+        items: { $ref: "#/components/schemas/IdentityOwnerState" }
+    IdentityFilterOwner:
+      name: owner
+      in: query
+      description: Identities this person owns, in the source or by assignment; a person's key.
+      schema: { type: string, minLength: 1, maxLength: 1024 }
+    IdentityFilterUse:
+      name: use
+      in: query
+      description: >-
+        recent: a recorded use in the 90 days before the scan that last read it. stale: an open
+        stale issue. not_measured:
+        neither, because the source does not report use or its record cannot show 90 days without
+        use; such identities are never counted as stale.
+      schema:
+        type: array
+        items: { $ref: "#/components/schemas/IdentityUse" }
+    IdentityFilterPrivileged:
+      name: privileged
+      in: query
+      description: Only identities holding a present grant flagged privileged.
+      schema: { type: boolean }
+    IdentityFilterExpiringBefore:
+      name: expiring_before
+      in: query
+      description: >-
+        Only identities holding a present credential, and secret-store entries, whose expiry is
+        before this time.
+      schema: { type: string, format: date-time }
+    IdentityFilterGrant:
+      name: grant
+      in: query
+      description: >-
+        Only identities holding a present grant of this definition: the key of a has_permission
+        relationship's grant attribute, such as an app role, directory role or Azure role.
+        Grants recorded without one, such as Entra delegated permissions, never match.
+      schema: { type: string, minLength: 1, maxLength: 1024 }
+    Since:
+      name: since
+      in: query
+      schema: { type: string, format: date-time }
+    Until:
+      name: until
+      in: query
+      schema: { type: string, format: date-time }
+    WindowDays:
+      name: window_days
+      in: query
+      description: >-
+        For the credential expiry report: how many days ahead it looks for expiry, by the
+        control plane's clock; 90 when absent. Keys not rotated in 90 days, and what never
+        expires, are listed whatever the window. Other reports ignore it.
+      schema: { type: integer, enum: [30, 60, 90] }
+
+  responses:
+    Problem:
+      description: An error, as RFC 9457 problem details
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    Problem:
+      type: object
+      required: [title, status]
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        run_id:
+          type: string
+          format: uuid
+          description: For a refused scan, the source's run that has not finished.
+
+    Me:
+      type: object
+      required: [kind, name]
+      properties:
+        kind: { type: string, enum: [user, api_token] }
+        name: { type: string }
+        issuer: { type: string }
+        subject: { type: string }
+        role:
+          $ref: "#/components/schemas/Role"
+          description: |
+            The caller's role. Absent for a signed-in user who has not been
+            granted one yet (pending). For an API token, the role it acts with.
+        scope:
+          $ref: "#/components/schemas/TokenScope"
+          description: For an API token, its scope; a scanner token can only ping and upload to its sources.
+        scanner_id:
+          type: string
+          format: uuid
+          description: For a scanner token, its scanner.
+        sources:
+          type: array
+          items: { type: string, format: uuid }
+          description: For a scanner token, the sources on its scanner's list.
+        bootstrap_open:
+          type: boolean
+          description: |
+            For a pending person only: true while the workspace has no
+            administrator, so the bootstrap token can still be claimed.
+            Absent otherwise.
+        local:
+          type: boolean
+          description: >-
+            For a signed-in person: whether they sign in with a local account of the bundled
+            provider, with an email and password, rather than through single sign-on. Absent
+            for an API token.
+        sign_in_provider:
+          type: object
+          description: >-
+            For a person who signs in through a single sign-on provider of the bundled
+            provider: that provider. Absent for a local account, an API token, and a person
+            whose identity provider is not the bundled one.
+          required: [id]
+          properties:
+            id:
+              type: string
+              description: The provider's ID, as GET /sign-in/providers lists it.
+            name:
+              type: string
+              description: >-
+                The provider's button text. Ilune reads the names at most every 30 seconds, and
+                again after a provider is added, changed or removed through Ilune. Absent when
+                the last read failed or took over two seconds (Ilune tries again after five),
+                when Ilune has not read the names since the provider was added, or when the
+                provider has been removed.
+
+    Role:
+      type: string
+      enum: [viewer, operator, administrator]
+      description: |
+        Viewer reads; Operator also manages sources, scans, uploads and
+        owners; Administrator also manages users, roles and the audit log.
+
+    BootstrapClaim:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, minLength: 1 }
+
+    MeChange:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: At most 100 bytes in UTF-8, as a new local account's username.
+
+    PasswordChange:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password: { type: string, minLength: 1, maxLength: 1024 }
+        new_password:
+          type: string
+          minLength: 15
+          maxLength: 72
+          description: At least 15 characters and at most 72 bytes; no other rules.
+
+    PasswordConfirmation:
+      type: object
+      required: [current_password]
+      properties:
+        current_password: { type: string, minLength: 1, maxLength: 1024 }
+
+    NewAPIToken:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        expires_in_days: { type: integer, minimum: 1, maximum: 90, default: 90 }
+        role:
+          $ref: "#/components/schemas/Role"
+          description: |
+            The role the token acts with: the caller's role when absent. It
+            may not be above the caller's role.
+        scope:
+          type: string
+          enum: [role]
+          description: |
+            Only `role`. Scanner tokens are made by adding a scanner (POST
+            /scanners); a request for any other scope is refused.
+
+    TokenScope:
+      type: string
+      enum: [role, scanner]
+      description: |
+        `role` acts with the role. `scanner` is a scanner's token: it
+        acts as an Operator, and may only ping, list its scanner's sources and
+        upload to them.
+
+    APIToken:
+      type: object
+      required: [id, name, created_by, role, scope, created_at, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        created_by: { type: string }
+        role:
+          $ref: "#/components/schemas/Role"
+          description: |
+            The role the token acts with, chosen when it was created and never
+            above its creator's role. The token is revoked if its creator's
+            role is lowered below this or removed.
+        scope: { $ref: "#/components/schemas/TokenScope" }
+        scanner_id:
+          type: string
+          format: uuid
+          description: For a scanner token, its scanner.
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time }
+        last_used_at:
+          type: string
+          format: date-time
+          description: When the token was last used, accurate to five minutes.
+
+    Environment:
+      type: string
+      enum: [production, pre-production, staging, testing, development]
+
+    ScannerSettings:
+      type: object
+      required: [name, environment, sources]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        environment: { $ref: "#/components/schemas/Environment" }
+        expected_interval_hours:
+          type: integer
+          minimum: 1
+          maximum: 2160
+          description: The scanner is late once its last contact is older than this.
+        sources:
+          type: array
+          maxItems: 100
+          items: { type: string, minLength: 1, maxLength: 200 }
+          description: |
+            The sources it may scan and upload to, each by name or ID. Ilune
+            stores their IDs, so renaming a source does not change the list.
+
+    NewScanner:
+      allOf:
+        - $ref: "#/components/schemas/ScannerSettings"
+        - $ref: "#/components/schemas/NewScannerToken"
+
+    NewScannerToken:
+      type: object
+      properties:
+        expires_in_days: { type: integer, minimum: 1, maximum: 90, default: 90 }
+
+    CreatedScanner:
+      type: object
+      required: [scanner, token]
+      properties:
+        scanner: { $ref: "#/components/schemas/Scanner" }
+        token: { $ref: "#/components/schemas/CreatedAPIToken" }
+
+    Scanner:
+      type: object
+      required: [id, name, late, sources, not_allowed, scan_requests]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        environment: { $ref: "#/components/schemas/Environment" }
+        expected_interval_hours: { type: integer }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        retired_at: { type: string, format: date-time }
+        last_contact_at:
+          type: string
+          format: date-time
+          description: The latest ping or upload.
+        reported_version:
+          type: string
+          description: The version the scanner reported, unverified.
+        reported_host:
+          type: string
+          description: The host name the scanner reported, unverified.
+        token_expires_at:
+          type: string
+          format: date-time
+          description: When its latest usable token expires; absent when it has none.
+        late:
+          type: boolean
+          description: |
+            Late once its last contact is older than its expected interval.
+        sources:
+          type: array
+          items: { $ref: "#/components/schemas/ScannerSource" }
+        not_allowed:
+          type: array
+          items: { $ref: "#/components/schemas/ReportedSource" }
+          description: Sources the latest ping named that are not on the list.
+        scan_requests:
+          type: array
+          items: { $ref: "#/components/schemas/ScannerScanRequestState" }
+          description: Pending requests, and those that ended in the last seven days.
+
+    ScannerSource:
+      type: object
+      required: [id, name, integration, state]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        integration: { type: string }
+        state:
+          type: string
+          enum: [configured, not_detected]
+          description: Whether the latest ping named the source.
+        reported_at: { type: string, format: date-time }
+
+    ReportedSource:
+      type: object
+      required: [name, integration]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        integration: { type: string, minLength: 1, maxLength: 100 }
+
+    ScannerScanRequest:
+      type: object
+      properties:
+        sources:
+          type: array
+          maxItems: 100
+          items: { type: string, minLength: 1, maxLength: 200 }
+          description: Sources on the scanner's list, by name or ID; all of them when absent.
+        override_deletion_threshold:
+          type: boolean
+          default: false
+          description: Reconcile even when the deletion threshold would hold it.
+
+    ScannerScanRequestState:
+      type: object
+      required: [id, scanner_id, source_id, source_name, trigger, requested_by, requested_at, tries,
+                 state]
+      properties:
+        id: { type: string, format: uuid }
+        scanner_id: { type: string, format: uuid }
+        source_id: { type: string, format: uuid }
+        source_name: { type: string }
+        trigger:
+          type: string
+          enum: [on_demand, scheduled]
+          description: A person's request, or the source's schedule.
+        requested_by: { type: string }
+        requested_at: { type: string, format: date-time }
+        tries:
+          type: integer
+          description: How many ping replies have carried it; it fails after three.
+        state: { type: string, enum: [pending, uploaded, failed, cancelled] }
+        closed_at: { type: string, format: date-time }
+
+    Ping:
+      type: object
+      required: [version, host, sources]
+      properties:
+        version:
+          type: string
+          maxLength: 100
+          pattern: "^[!-~]*$"
+          description: Printable ASCII without spaces.
+        host:
+          type: string
+          maxLength: 255
+          pattern: "^[!-~]*$"
+          description: Printable ASCII without spaces, as an upload's origin.hostname.
+        sources:
+          type: array
+          maxItems: 500
+          items: { $ref: "#/components/schemas/ReportedSource" }
+          description: Every source in the scanner's file.
+        run:
+          type: boolean
+          default: false
+          description: |
+            Set by `ilune run`, which scans what the reply requests: only such a
+            ping counts a try of each open scan request. `ilune ping`
+            leaves it out, so checking a scanner never fails a request.
+
+    PingReply:
+      type: object
+      required: [scanner, configured, not_allowed, not_detected, scan_requests]
+      properties:
+        scanner: { type: string, description: The scanner's name in Ilune. }
+        configured:
+          type: array
+          items: { type: string }
+          description: Sources the ping named that are on the list.
+        not_allowed:
+          type: array
+          items: { $ref: "#/components/schemas/ReportedSource" }
+          description: Sources the ping named that are not on the list; nothing was created.
+        not_detected:
+          type: array
+          items: { type: string }
+          description: Sources on the list the ping did not name.
+        scan_requests:
+          type: array
+          items: { $ref: "#/components/schemas/PendingScan" }
+
+    PendingScan:
+      type: object
+      required: [source, override_deletion_threshold]
+      properties:
+        source: { type: string, description: The source's name in Ilune. }
+        override_deletion_threshold: { type: boolean }
+
+    CreatedAPIToken:
+      allOf:
+        - $ref: "#/components/schemas/APIToken"
+        - type: object
+          required: [token]
+          properties:
+            token:
+              type: string
+              description: The token value. Store it now; it cannot be shown again.
+
+    SignInProviders:
+      type: object
+      required: [managed, providers]
+      properties:
+        managed:
+          type: boolean
+          description: Whether Ilune manages sign-in through the bundled Dex.
+        redirect_uri:
+          type: string
+          description: >-
+            The redirect URI to register with every provider: Dex's issuer URL plus /callback.
+            Absent when sign-in is managed outside Ilune.
+        totp_required:
+          type: boolean
+          description: >-
+            Whether local accounts must give a one-time code at every sign-in, as this server
+            is configured (ILUNE_REQUIRE_TOTP); Dex must be given the same value, which the
+            Compose file does. Single sign-on providers ask for their own second factor.
+            Absent when sign-in is managed outside Ilune.
+        providers:
+          type: array
+          items: { $ref: "#/components/schemas/SignInProvider" }
+
+    SignInSettingsType:
+      type: string
+      enum: [entra, google, github, oidc]
+      description: >-
+        entra is Microsoft Entra ID, pinned to one tenant. google is Google Workspace, limited to
+        its domains. github is GitHub, limited to members of its organizations. oidc is any other
+        OpenID Connect provider, such as Okta; it may have no client secret and sign in as a
+        public client with PKCE.
+
+    SignInProvider:
+      type: object
+      required: [id, type, name, read_only, people]
+      properties:
+        id:
+          type: string
+          description: Part of the subject of everyone who signs in through it; it never changes.
+        type:
+          type: string
+          enum: [local, entra, google, github, oidc, other]
+          description: >-
+            local is Ilune's local accounts. other is a provider configured in Dex's own file
+            whose type Ilune does not manage.
+        name: { type: string, description: The text on the provider's sign-in button. }
+        read_only:
+          type: boolean
+          description: >-
+            True for local accounts and providers configured in Dex's own file, which cannot be
+            changed here.
+        people:
+          type: integer
+          description: People who have signed in through it.
+        client_id: { type: string }
+        has_secret:
+          type: boolean
+          description: Whether Dex holds a client secret for it. The secret is never returned.
+        tenant_id: { type: string }
+        hosted_domains:
+          type: array
+          items: { type: string }
+        orgs:
+          type: array
+          items: { type: string }
+        issuer: { type: string }
+        stale_redirect_uri:
+          type: string
+          description: >-
+            Present when the provider was saved with a redirect URI other than redirect_uri,
+            as happens when the stack's address changes: the one Dex still holds for it.
+            Sign-in through it fails at the provider until redirect_uri is registered there
+            and the provider is saved again here.
+
+    SignInProviderSettings:
+      type: object
+      required: [type, name, client_id]
+      properties:
+        type: { $ref: "#/components/schemas/SignInSettingsType" }
+        name: { type: string, description: "The text on the sign-in button, up to 64 characters." }
+        client_id: { type: string }
+        client_secret:
+          type: string
+          writeOnly: true
+          description: >-
+            Required for entra, google and github; optional for oidc. Relayed to Dex, never
+            stored by Ilune, logged or returned. When changing a provider, leave it out to keep
+            the secret Dex holds.
+        tenant_id:
+          type: string
+          description: >-
+            entra only, required: the tenant ID or one of its domain names. common,
+            organizations and consumers are refused.
+        hosted_domains:
+          type: array
+          maxItems: 20
+          items: { type: string }
+          description: google only, required. Only accounts in these Workspace domains sign in.
+        orgs:
+          type: array
+          maxItems: 20
+          items: { type: string }
+          description: github only, required. Only members of these organizations sign in.
+        issuer:
+          type: string
+          description: oidc only, required. The provider's https issuer URL.
+
+    RoleGrant:
+      type: object
+      required: [issuer, subject, role]
+      properties:
+        issuer: { type: string, minLength: 1 }
+        subject: { type: string, minLength: 1 }
+        name:
+          type: string
+          maxLength: 200
+          description: A name to show until the person signs in with their own.
+        role: { $ref: "#/components/schemas/Role" }
+
+    User:
+      type: object
+      required: [issuer, subject, name, local]
+      properties:
+        issuer: { type: string }
+        subject: { type: string }
+        name: { type: string }
+        role:
+          $ref: "#/components/schemas/Role"
+          description: Absent while the person is pending.
+        granted_by: { type: string }
+        granted_at: { type: string, format: date-time }
+        first_seen_at:
+          type: string
+          format: date-time
+          description: When the person first signed in. Absent if they never have.
+        last_seen_at:
+          type: string
+          format: date-time
+          description: When the person last signed in, accurate to five minutes.
+        local:
+          type: boolean
+          description: Whether the person signs in with a local account of the bundled provider.
+        disabled_at:
+          type: string
+          format: date-time
+          description: |
+            When the local account was disabled. Absent for an enabled account.
+            A disabled account cannot sign in until its password is reset.
+        disabled_by:
+          type: object
+          description: >-
+            Who disabled the local account, from the audit log. Absent for an enabled account,
+            and when the audit log does not record who disabled it, as for an account disabled
+            before Ilune recorded it.
+          required: [actor]
+          properties:
+            actor:
+              type: string
+              description: The audit log's actor, such as user:<issuer>#<subject>.
+            name:
+              type: string
+              description: The person's name, when the actor is a person Ilune knows.
+        sign_in_provider:
+          type: object
+          description: >-
+            For a person who signs in through a single sign-on provider of the bundled
+            provider: that provider. Absent for a local account and a person whose identity
+            provider is not the bundled one.
+          required: [id]
+          properties:
+            id:
+              type: string
+              description: The provider's ID, as GET /sign-in/providers lists it.
+            name:
+              type: string
+              description: >-
+                The provider's button text, as GET /me gives it. Absent when Ilune could not
+                read the providers just then, or the provider has been removed.
+        mfa_enrolled:
+          type: boolean
+          description: >-
+            For a local account: whether it has set up an authenticator app for one-time
+            codes. Absent for a person who signs in otherwise, and when Ilune could not ask Dex
+            just then, so not set up and unknown differ.
+        mfa_enrolled_at:
+          type: string
+          format: date-time
+          description: >-
+            When Dex made the earliest authenticator the local account confirmed. Absent when
+            mfa_enrolled is not true, or Dex did not record it.
+
+    NewLocalAccount:
+      type: object
+      required: [email, username]
+      properties:
+        email: { type: string, format: email, minLength: 3, maxLength: 254 }
+        username: { type: string, minLength: 1, maxLength: 100 }
+        role: { $ref: "#/components/schemas/Role" }
+
+    CreatedLocalAccount:
+      type: object
+      required: [issuer, subject, email, username, password]
+      properties:
+        issuer: { type: string }
+        subject: { type: string }
+        email: { type: string }
+        username: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        password:
+          type: string
+          description: The account's password. Pass it on now; it cannot be shown again.
+
+    NewPassword:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+          description: The new password. Pass it on now; it cannot be shown again.
+
+    AuditEvent:
+      type: object
+      required: [id, occurred_at, actor, action, target, outcome, detail]
+      properties:
+        id: { type: integer, format: int64 }
+        occurred_at: { type: string, format: date-time }
+        actor: { type: string }
+        action: { type: string }
+        target: { type: string }
+        outcome: { type: string, enum: [succeeded, denied, failed] }
+        detail: { type: object, additionalProperties: true }
+
+    AuditPage:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/AuditEvent" }
+        next_before_id:
+          type: integer
+          format: int64
+          description: Pass as before_id to get the next page. Absent on the last page.
+
+    RecordType:
+      type: string
+      enum: [identity, credential, secret_entry, relationship, usage]
+
+    NewSource:
+      type: object
+      required: [name, integration, config]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        integration: { type: string }
+        config:
+          type: object
+          additionalProperties: { type: string }
+          description: >-
+            The integration's non-secret settings, such as tenant_id. For an entra or azure
+            source, tenant_id must be the tenant's ID, a GUID, not its domain name. For an azure
+            source, each item of subscriptions, a comma-separated list, must be a subscription
+            ID, a GUID; leave it empty to scan every subscription.
+        environment: { $ref: "#/components/schemas/Environment" }
+        ends_on:
+          type: string
+          format: date
+          description: Scans are no longer requested or expected after this date.
+        scanner_id:
+          type: string
+          format: uuid
+          description: >-
+            An active scanner to add the source to, in the same transaction, so its uploads
+            of the source are accepted.
+
+    SourceSettings:
+      type: object
+      required: [enabled]
+      properties:
+        environment: { $ref: "#/components/schemas/Environment" }
+        ends_on:
+          type: string
+          format: date
+          description: >-
+            Scans are no longer requested or expected after this date. Left out, the
+            source has no end date.
+        enabled:
+          type: boolean
+          description: A disabled source is not scheduled, and its scans and uploads are refused.
+
+    Source:
+      type: object
+      required: [id, name, integration, config, enabled, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        integration: { type: string }
+        config:
+          type: object
+          additionalProperties: { type: string }
+        environment: { $ref: "#/components/schemas/Environment" }
+        ends_on: { type: string, format: date }
+        enabled: { type: boolean }
+        created_at: { type: string, format: date-time }
+        created_by:
+          type: string
+          description: Who created it, as the audit log names them; absent for older sources.
+        deleted_at:
+          type: string
+          format: date-time
+          description: Only in the deleted list.
+        deleted_by: { type: string, description: Only in the deleted list. }
+        purge_requested_at:
+          type: string
+          format: date-time
+          description: When an Administrator asked to purge it; it is purged in the background.
+        purge_requested_by: { type: string }
+        schedule: { $ref: "#/components/schemas/Schedule" }
+
+    ScannerEntry:
+      type: object
+      required: [credential_type, credential_types, entry]
+      properties:
+        credential_type: { type: string, description: The credential type the entry uses. }
+        credential_types:
+          type: array
+          description: Every credential type the integration takes, sorted.
+          items: { type: string }
+        entry:
+          type: string
+          description: The entry as YAML, its key first, to paste under sources.
+
+    Schedule:
+      type: object
+      required: [enabled, interval_hours]
+      properties:
+        enabled: { type: boolean }
+        interval_hours: { type: integer, minimum: 1 }
+        next_scan_at:
+          type: string
+          format: date-time
+          description: >-
+            When the next scheduled scan is due; a time in the past means at the next check.
+            Absent when the source is not scheduled: its schedule or the source is
+            off, its end date has passed, or no active scanner may scan it.
+
+    ScheduleRequest:
+      type: object
+      required: [enabled, interval_hours]
+      properties:
+        enabled: { type: boolean }
+        interval_hours: { type: integer, minimum: 1, maximum: 8760 }
+
+    ScanRequest:
+      type: object
+      properties:
+        override_deletion_threshold:
+          type: boolean
+          default: false
+          description: Reconcile even when the deletion threshold would hold it.
+
+    Health:
+      type: object
+      required: [database, scheduler, sources, api_tokens]
+      properties:
+        database: { $ref: "#/components/schemas/DatabaseHealth" }
+        scheduler: { $ref: "#/components/schemas/SchedulerHealth" }
+        sources:
+          type: array
+          items: { $ref: "#/components/schemas/SourceHealth" }
+        api_tokens: { $ref: "#/components/schemas/APITokenHealth" }
+        build: { $ref: "#/components/schemas/BuildHealth" }
+
+    BuildHealth:
+      type: object
+      required: [version]
+      description: |
+        The control plane's own build, as stamped when it was built. A build that was not stamped,
+        such as a plain go build, has the version dev and neither a commit nor a commit date.
+      properties:
+        version:
+          type: string
+          description: The release version, or git describe's output for a build from a checkout.
+        commit:
+          type: string
+          description: The commit the build was made from.
+        commit_date:
+          type: string
+          description: The commit's date, as RFC 3339.
+
+    APITokenHealth:
+      type: object
+      required: [expiring, expired_in_use]
+      description: |
+        Ilune's own API tokens, as counts only; GET /tokens names them.
+      properties:
+        expiring:
+          type: integer
+          format: int64
+          description: Unrevoked tokens that expire within 30 days, the expiring window.
+        expired_in_use:
+          type: integer
+          format: int64
+          description: |
+            Expired tokens presented in the last 30 days: something, such as a
+            pipeline, still uses them. The audit log names each one
+            (api_token.expired_presented).
+
+    DatabaseHealth:
+      type: object
+      required: [reachable]
+      properties:
+        reachable: { type: boolean }
+        schema_version: { type: integer, format: int64 }
+        size_bytes: { type: integer, format: int64 }
+        connections_in_use: { type: integer }
+        connections_max: { type: integer }
+
+    SchedulerHealth:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [running, not_responding, never_started]
+          description: >-
+            not_responding when the last heartbeat is more than a minute old: the scheduler or the
+            control plane has stopped, so no scheduled scans are being requested.
+        last_heartbeat_at: { type: string, format: date-time }
+        next_scheduled_scan_at:
+          type: string
+          format: date-time
+          description: When the next scheduled scan request is due.
+
+    SourceHealth:
+      type: object
+      required: [id, name, integration, units_not_complete, held_units, expired_credentials,
+                 expiring_credentials, areas]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        integration: { type: string }
+        latest_run:
+          type: object
+          required: [id, state]
+          properties:
+            id: { type: string, format: uuid }
+            state: { type: string }
+            finished_at: { type: string, format: date-time }
+        problem:
+          type: string
+          description: Why the latest run's last attempt failed, such as a credential the source refused.
+        units_not_complete:
+          type: array
+          description: The latest run's units that were not complete, with their reason codes.
+          items: { $ref: "#/components/schemas/UnitCoverage" }
+        expired_credentials:
+          type: integer
+          format: int64
+          description: Open credential_expired findings from this source's records.
+        expiring_credentials:
+          type: integer
+          format: int64
+          description: Open credential_expiring findings from this source's records.
+        held_units:
+          type: array
+          description: >-
+            Units whose reconciliation the deletion threshold held in the latest run, and fan-out
+            instances whose retirement it held in any run that no later run has retired or listed
+            again; request a scan with override_deletion_threshold to apply it.
+          items: { type: string }
+        areas:
+          type: array
+          description: >-
+            Each area a scan has covered, as it stood the last time a scan covered it, which
+            need not be the latest run: a scan may read only some areas. An area no scan has
+            covered is not listed, so it has not been read.
+          items: { $ref: "#/components/schemas/SourceArea" }
+
+    SourceArea:
+      type: object
+      required: [area, read, reasons]
+      properties:
+        area:
+          type: string
+          description: The unit kind, such as applications or secrets.
+        read:
+          type: boolean
+          description: >-
+            Whether every current instance of the area, such as each Azure subscription's, was
+            complete the last time a scan covered it. An instance a complete discovery no longer
+            lists is left out once it is retired (see unseen and unseen_held on Run).
+        read_at:
+          type: string
+          format: date-time
+          description: >-
+            When the oldest of those complete reads finished; absent when the area is not read.
+        run_id:
+          type: string
+          format: uuid
+          description: The run of that oldest complete read; absent when the area is not read.
+        reasons:
+          type: array
+          description: >-
+            Every distinct reason an instance was not complete, from its latest run;
+            empty when the area is read or no reason was given.
+          items: { type: string }
+
+    UnitCoverage:
+      type: object
+      required: [unit, status, reconciliation, absent]
+      properties:
+        unit: { type: string }
+        status: { type: string, enum: [complete, partial, failed, skipped] }
+        reason: { type: string }
+        cause:
+          type: string
+          enum: [connection_refused, dns, tls_untrusted, timeout]
+          description: >-
+            Why the source could not be reached, given only with the reason unreachable when the
+            scanner could tell: the connection was refused, the hostname did not resolve, the
+            source's TLS certificate was not trusted, or the connection timed out.
+        reconciliation:
+          type: string
+          enum: [applied, held_by_deletion_threshold, unit_not_complete, run_not_reconcilable]
+        absent:
+          type: integer
+          description: Records marked absent, or that would have been when the deletion threshold held them.
+
+    Run:
+      type: object
+      required: [id, source_id, sequence, trigger, actor, state, created_at, coverage]
+      properties:
+        id: { type: string, format: uuid }
+        source_id: { type: string, format: uuid }
+        sequence: { type: integer, format: int64 }
+        trigger:
+          type: string
+          enum: [scheduled, on_demand, upload]
+          description: >-
+            Why the scanner uploaded it: the source's schedule, a person's request, or neither
+            (upload), such as a pipeline that scans on its own.
+        scan_request_id:
+          type: string
+          format: uuid
+          description: The scan request this upload fulfilled; absent for an unrequested upload.
+        actor: { type: string }
+        actor_name:
+          type: string
+          description: >-
+            The name of the API token or person the actor names, such as the scanner token's name.
+            Absent for the control plane itself and for a person who never gave a name.
+        origin: { $ref: "#/components/schemas/RunOrigin" }
+        state:
+          type: string
+          enum: [running, complete, complete_with_warnings, partial, failed, cancelled]
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        coverage:
+          type: array
+          items: { $ref: "#/components/schemas/UnitCoverage" }
+        statistics: { $ref: "#/components/schemas/RunStatistics" }
+        warnings:
+          type: array
+          items: { $ref: "#/components/schemas/RunWarning" }
+          description: >-
+            Only from GET /runs/{id} and in the answer to an upload. The first 1,000 warning
+            lines the run's stream carried, in order; statistics.warnings counts them all.
+        scan_requests:
+          type: array
+          items: { $ref: "#/components/schemas/PendingScan" }
+          description: >-
+            Only in the answer to a scanner token's upload. The scans waiting for its scanner,
+            which it runs before it exits.
+        unseen:
+          type: array
+          items: { type: string }
+          description: >-
+            Only in the answer to an upload. Fan-out instances, such as one subscription's units,
+            that this run's complete discovery no longer lists. Their records are kept as they
+            were, not marked absent: the instance may be deleted or Ilune may have lost access to
+            it. The exception is those listed in unseen_absent. When the run could be reconciled,
+            they are retired from area coverage, except those listed in unseen_held.
+        unseen_absent:
+          type: array
+          items: { type: string }
+          description: >-
+            Only in the answer to an upload. The unseen instances retired with their records marked
+            absent, because their connector says an instance of their kind leaves its discovery's
+            listing only when it is deleted, such as an Azure vault. Not stored with the run.
+        unseen_held:
+          type: array
+          items: { type: string }
+          description: >-
+            Only in the answer to an upload. The unseen instances whose retirement the deletion
+            threshold held: retiring them would have removed every instance of their kind, or at
+            least 20 and more than a quarter of them. They still count in their areas. Empty when
+            the upload overrides the deletion threshold, and not stored with the run. Until a later
+            run retires an instance or lists it again, held_units in GET /health and in a report's
+            coverage name it.
+
+    RunOrigin:
+      type: object
+      description: >-
+        Where an uploaded scan came from. Absent for uploads made before Ilune recorded it.
+      properties:
+        seen: { $ref: "#/components/schemas/RunSeen" }
+        reported: { $ref: "#/components/schemas/RunReported" }
+
+    RunSeen:
+      type: object
+      description: Recorded by the control plane when the file arrived.
+      properties:
+        address:
+          type: string
+          description: >-
+            The uploader's IP address: the connection's peer, or behind a trusted reverse proxy
+            (ILUNE_TRUSTED_PROXIES) the address that proxy forwarded for.
+        client: { type: string, description: The request's User-Agent. }
+
+    RunReported:
+      type: object
+      description: From the scan file's header. The scanner wrote it and Ilune cannot verify it.
+      properties:
+        host: { type: string, description: The scanning machine's host name. }
+        ci_job_url: { type: string, description: A link to the CI job that ran the scan. }
+
+    RunStatistics:
+      type: object
+      description: What a finished run received and changed. Absent until it finishes.
+      required: [records, appeared, changed, absent, reappeared, warnings]
+      properties:
+        records:
+          type: object
+          description: >-
+            Data records received, by type. A stream that failed verification stored none of
+            them.
+          required: [identity, credential, secret_entry, relationship, usage]
+          properties:
+            identity: { type: integer }
+            credential: { type: integer }
+            secret_entry: { type: integer }
+            relationship: { type: integer }
+            usage: { type: integer }
+        appeared: { type: integer, description: Records the run added to a unit seen before. }
+        changed: { type: integer, description: Records whose content changed. }
+        absent: { type: integer, description: Records reconciliation marked absent. }
+        reappeared: { type: integer, description: Absent records seen again. }
+        warnings: { type: integer, description: The sum of the warning lines' counts. }
+
+    RunWarning:
+      type: object
+      required: [code, message, count]
+      properties:
+        code: { type: string }
+        unit: { type: string, description: "The coverage unit instance it concerns, if any." }
+        message: { type: string }
+        count: { type: integer, minimum: 1 }
+
+    FindingPage:
+      type: object
+      required: [findings]
+      properties:
+        findings:
+          type: array
+          items: { $ref: "#/components/schemas/Finding" }
+        next_after:
+          type: string
+          description: Pass as after to get the next page. Absent on the last page.
+
+    CheckId:
+      type: string
+      enum: [credential_expired, credential_expiring, secret_no_expiry, stale,
+             privileged_stale, no_owner, owner_gone, owner_disabled, key_not_rotated,
+             sas_no_expiry_policy, external_privileged, key_too_small, weak_signature_algorithm,
+             certificate_not_auto_renewed, key_exportable]
+
+    Finding:
+      type: object
+      required: [id, check, severity, object_id, object_key, source_id, unit, records,
+                 detail, first_seen, last_seen]
+      properties:
+        id: { type: string, format: uuid }
+        check: { $ref: "#/components/schemas/CheckId" }
+        severity: { type: string, enum: [high, medium, low] }
+        object_id: { type: string, format: uuid }
+        object_key: { type: string }
+        source_id: { type: string, format: uuid }
+        unit: { type: string }
+        records:
+          type: array
+          description: The records that triggered it.
+          items:
+            type: object
+            required: [record_type, key]
+            properties:
+              record_type: { type: string }
+              key: { type: string }
+        detail:
+          type: object
+          description: What the check saw, such as the expiry or the last use.
+          additionalProperties: true
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        resolved_at: { type: string, format: date-time }
+        resolved_reason: { type: string, enum: [no_longer_matches, object_absent] }
+
+    FindingCount:
+      type: object
+      required: [check, severity, open]
+      properties:
+        check: { $ref: "#/components/schemas/CheckId" }
+        severity: { type: string, enum: [high, medium, low] }
+        open: { type: integer, format: int64 }
+
+    Person:
+      type: object
+      required: [key, display_name, contact, owns]
+      properties:
+        key: { type: string }
+        display_name: { type: string }
+        contact: { type: string }
+        account_state: { type: string, enum: [enabled, disabled, deleted] }
+        owns:
+          type: object
+          description: >-
+            The present identities the person owns, in a source or by assignment, counted as the
+            identity list counts them (GET /identities?owner=key).
+          required: [identities, sole, high, medium, privileged]
+          properties:
+            identities: { type: integer, format: int64 }
+            sole:
+              type: integer
+              format: int64
+              description: Identities with no other owner.
+            high:
+              type: integer
+              format: int64
+              description: Identities whose worst open issue is high.
+            medium:
+              type: integer
+              format: int64
+              description: Identities whose worst open issue is medium.
+            privileged:
+              type: integer
+              format: int64
+              description: Identities holding a present grant flagged privileged.
+
+    Owner:
+      type: object
+      required: [key, display_name, contact, method]
+      properties:
+        key: { type: string }
+        display_name: { type: string }
+        contact: { type: string }
+        account_state: { type: string, enum: [enabled, disabled, deleted] }
+        ref_kind: { type: string, description: "What the source names: human, group or identity." }
+        method:
+          type: string
+          enum: [source, manual]
+          description: Whether a source records the owner or an Operator assigned them.
+        assigned_by: { type: string }
+        assigned_at: { type: string, format: date-time }
+
+    OwnerRequest:
+      type: object
+      required: [key]
+      properties:
+        key: { type: string, description: A person's key from GET /people. }
+
+    ReportName:
+      type: string
+      enum: [credential_expiry, stale_and_orphaned, privileged, changes_and_coverage]
+
+    Report:
+      type: object
+      required: [name, title, columns, rows]
+      properties:
+        name: { $ref: "#/components/schemas/ReportName" }
+        title: { type: string }
+        columns:
+          type: array
+          items: { type: string }
+        rows:
+          type: array
+          items:
+            type: array
+            items: { type: string }
+        row_refs:
+          type: array
+          description: >-
+            For each row, in the same order, the source and object it is about. The CSV keeps
+            its columns and leaves these out.
+          items: { $ref: "#/components/schemas/ReportRowRef" }
+        built_at:
+          type: string
+          format: date-time
+          description: When the control plane built the report.
+        coverage:
+          type: array
+          description: >-
+            Each source, with what its latest scan read, from the same database snapshot as
+            the rows. For a source that is not complete, rows may be missing or show what was
+            there when last read.
+          items: { $ref: "#/components/schemas/ReportCoverage" }
+
+    ReportRowRef:
+      type: object
+      required: [source_id]
+      properties:
+        source_id:
+          type: string
+          format: uuid
+          description: The row's source.
+        object_id:
+          type: string
+          format: uuid
+          description: >-
+            The object whose page (GET /identities/{id}) shows the row: the identity or entry
+            it names, or a credential's holder. Absent when Ilune holds no such record, for a
+            change to another kind of record, and for a coverage row.
+
+    ReportCoverage:
+      type: object
+      required: [source_id, source, integration, complete, areas_known, areas_not_read,
+                 held_units]
+      properties:
+        source_id: { type: string, format: uuid }
+        source: { type: string, description: The source's name. }
+        integration: { type: string }
+        complete:
+          type: boolean
+          description: >-
+            True only when the latest scan finished in a state that says what it read, every
+            area of the integration was read, and no removal or retirement was held. A source
+            never scanned, a failed or unfinished scan, or areas this control plane cannot list
+            make it false.
+        latest_run:
+          type: object
+          description: The source's latest scan; absent when it was never scanned.
+          required: [id, state]
+          properties:
+            id: { type: string, format: uuid }
+            state: { type: string }
+            finished_at: { type: string, format: date-time }
+        areas_known:
+          type: boolean
+          description: >-
+            False when this control plane has no connector for the integration, so it cannot
+            list the areas a scan should read.
+        areas_not_read:
+          type: array
+          description: >-
+            Areas of the integration, or that a scan covered, that were not read completely the
+            last time a scan covered them, including areas no scan has covered.
+          items: { type: string }
+        held_units:
+          type: array
+          description: >-
+            Units whose removals the deletion threshold held the last time a scan covered them,
+            and fan-out instances whose retirement it held that no later scan has retired or
+            listed again: what is gone from the source still shows as present.
+          items: { type: string }
+
+    RunPage:
+      type: object
+      required: [runs]
+      properties:
+        runs:
+          type: array
+          items: { $ref: "#/components/schemas/Run" }
+        next_after:
+          type: string
+          description: Pass as after to get the next page. Absent on the last page.
+
+    Record:
+      type: object
+      required: [object_id, source_id, type, key, kind, unit, presence, unverified, version,
+                 last_seen_at, content]
+      properties:
+        object_id: { type: string, format: uuid }
+        source_id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/RecordType" }
+        key: { type: string }
+        kind: { type: string }
+        unit: { type: string }
+        presence: { type: string, enum: [present, absent] }
+        unverified:
+          type: boolean
+          description: True when the record's coverage unit was not complete in the source's latest run.
+        version: { type: integer }
+        last_seen_at: { type: string, format: date-time }
+        content:
+          type: object
+          additionalProperties: true
+          description: The normalised record, as defined by the record schema.
+
+    RecordPage:
+      type: object
+      required: [records]
+      properties:
+        records:
+          type: array
+          items: { $ref: "#/components/schemas/Record" }
+        next_after:
+          type: string
+          description: Pass as after to get the next page. Absent on the last page.
+        total:
+          type: integer
+          format: int64
+          description: Every matching record, when include_total was set.
+
+    IdentitySeverity:
+      type: string
+      enum: [high, medium, low, none]
+
+    IdentityOwnerState:
+      type: string
+      enum: [has, none, gone, disabled, not_recorded]
+
+    IdentityUse:
+      type: string
+      enum: [recent, stale, not_measured]
+
+    IdentityRecordType:
+      type: string
+      enum: [identity, secret_entry]
+
+    EntryFacts:
+      type: object
+      description: >-
+        A secret-store entry's store, expiry and state, what it holds, and the public
+        description of a key or certificate where the store reports one. Present on entries only.
+      required: [store, expiry, state]
+      properties:
+        store: { $ref: "#/components/schemas/Ref" }
+        expiry:
+          type: string
+          description: An RFC 3339 time, none when the entry never expires, or unknown.
+        state: { type: string, enum: [active, inactive, unknown] }
+        class:
+          type: string
+          enum: [secret, key, certificate]
+          description: What the entry holds. Absent for an entry recorded before Ilune kept it.
+        key_info: { $ref: "#/components/schemas/EntryKey" }
+        certificate: { $ref: "#/components/schemas/EntryCertificate" }
+
+    EntryKey:
+      type: object
+      description: >-
+        A key's, or a certificate's key's, public properties. size is in bits; curve is a JOSE
+        curve name, such as P-256. An absent flag means the store does not say.
+      required: [algorithm]
+      properties:
+        algorithm: { type: string, enum: [rsa, ec, symmetric] }
+        size: { type: integer }
+        curve: { type: string }
+        hardware_backed: { type: boolean }
+        exportable: { type: boolean }
+
+    EntryCertificate:
+      type: object
+      description: >-
+        A certificate's public properties. subject and issuer are distinguished names;
+        signature_algorithm is named as Go's crypto/x509 names it, such as SHA256-RSA.
+      properties:
+        subject: { type: string }
+        alt_names: { type: array, items: { type: string } }
+        issuer: { type: string }
+        signature_algorithm: { type: string }
+        renewable: { type: boolean, description: Whether the store itself can renew the certificate. }
+        auto_renew: { type: boolean }
+
+    IdentitySummary:
+      type: object
+      required: [object_id, source_id, record_type, key, kind, category, display_name,
+                 origin, agent, presence, unverified, last_seen_at, owners, owner_state,
+                 credentials, grants, usage, use, issues]
+      properties:
+        object_id: { type: string, format: uuid }
+        source_id: { type: string, format: uuid }
+        record_type: { $ref: "#/components/schemas/IdentityRecordType" }
+        key: { type: string }
+        kind: { type: string }
+        category:
+          type: string
+          description: The identity's category; secret_entry for a secret-store entry.
+        display_name: { type: string }
+        origin:
+          type: string
+          description: The identity's origin; unknown for a secret-store entry.
+        agent: { type: boolean }
+        entry: { $ref: "#/components/schemas/EntryFacts" }
+        presence: { type: string, enum: [present, absent] }
+        unverified:
+          type: boolean
+          description: True when the identity's coverage unit was not complete in the source's latest run.
+        first_seen_at:
+          type: string
+          format: date-time
+          description: >-
+            When the scan that first recorded the identity in this source started. Absent
+            when that scan is no longer recorded.
+        last_seen_at: { type: string, format: date-time }
+        owners:
+          type: array
+          description: The targets of the identity's present owned_by relationships.
+          items: { $ref: "#/components/schemas/Ref" }
+        owner_state: { $ref: "#/components/schemas/IdentityOwnerState" }
+        credentials:
+          type: object
+          required: [count]
+          properties:
+            count:
+              type: integer
+              description: Present credentials the identity holds.
+            nearest_expiry:
+              type: string
+              format: date-time
+              description: The earliest dated expiry among them. Absent when none has a date.
+        grants:
+          type: object
+          required: [count, privileged]
+          properties:
+            count:
+              type: integer
+              description: Present has_permission relationships from the identity.
+            privileged:
+              type: integer
+              description: How many of them are flagged privileged.
+        usage:
+          type: object
+          required: [known]
+          properties:
+            known:
+              type: boolean
+              description: Whether Ilune holds a usage record for the identity.
+            last_used_at:
+              type: string
+              format: date-time
+              description: The last use seen. Absent when none was seen in the provider's window.
+        use: { $ref: "#/components/schemas/IdentityUse" }
+        issues:
+          type: object
+          description: The open findings of the identity and of the credentials it holds.
+          required: [severity, count, new, checks]
+          properties:
+            severity: { $ref: "#/components/schemas/IdentitySeverity" }
+            count:
+              type: integer
+              description: Open findings; two expired credentials are two.
+            new:
+              type: integer
+              description: >-
+                Of those, the findings first seen since the control plane received or started the
+                source's latest evaluated scan.
+            checks:
+              type: array
+              description: The checks with an open finding, worst severity first.
+              items: { $ref: "#/components/schemas/CheckId" }
+
+    Ref:
+      type: object
+      required: [key]
+      properties:
+        key: { type: string }
+        display_name: { type: string }
+        ref_kind: { type: string, description: "What the source names: human, group or identity." }
+
+    IdentityPage:
+      type: object
+      required: [identities]
+      properties:
+        identities:
+          type: array
+          items: { $ref: "#/components/schemas/IdentitySummary" }
+        next_after:
+          type: string
+          description: Pass as after to get the next page. Absent on the last page.
+        total:
+          type: integer
+          format: int64
+          description: Every matching identity, when include_total was set.
+
+    IdentityFacets:
+      type: object
+      required: [total, record_type, source_id, presence, unverified, severity, check,
+                 owner_state, use]
+      description: Each map holds a count for every value with at least one identity.
+      properties:
+        total:
+          type: integer
+          format: int64
+          description: Identities matching every filter.
+        record_type:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        source_id:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        presence:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        unverified:
+          type: integer
+          format: int64
+          description: Unverified identities matching every other filter.
+        severity:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        check:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        owner_state:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        use:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+
+    DailyCounts:
+      type: object
+      required: [source_id, day, identities, high, medium, low, privileged, agents, external,
+                 backfilled]
+      properties:
+        source_id: { type: string, format: uuid }
+        day: { type: string, format: date, description: A UTC day. }
+        identities: { type: integer, description: Present identities. }
+        high: { type: integer, description: Identities whose worst open issue is high. }
+        medium: { type: integer, description: Identities whose worst open issue is medium. }
+        low: { type: integer, description: Identities whose worst open issue is low. }
+        privileged: { type: integer, description: Identities holding privileged access. }
+        agents: { type: integer, description: AI agent identities. }
+        external: { type: integer, description: Identities from another organisation. }
+        backfilled:
+          type: boolean
+          description: >-
+            Rebuilt from history; privileged, agents and external use the identities' values when
+            it was rebuilt.
+
+    IdentitySummaryCounts:
+      type: object
+      required: [total, unverified, by_kind, by_origin]
+      properties:
+        total:
+          type: integer
+          format: int64
+          description: Present identities.
+        unverified:
+          type: integer
+          format: int64
+          description: How many of them come from a coverage unit that was not complete in the latest run.
+        by_kind:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        by_origin:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+
+    IdentityBreakdown:
+      type: object
+      required: [authentication, identity_age, credential_age, top_owners]
+      properties:
+        authentication: { $ref: "#/components/schemas/AuthenticationCounts" }
+        identity_age:
+          description: >-
+            Present identities by how long ago their source says each was created.
+          allOf: [{ $ref: "#/components/schemas/IdentityAgeCounts" }]
+        credential_age:
+          description: >-
+            Present credentials (secrets, keys, certificates and tokens) by how long ago their
+            source says each was created or, where it gives no creation time, became valid:
+            Microsoft Entra ID gives only that. Rotating a credential creates a new one, so its age is
+            how long it has gone without rotation. A federated credential stores nothing, so it
+            has no age and is not counted.
+          allOf: [{ $ref: "#/components/schemas/CredentialAgeCounts" }]
+        top_owners:
+          type: array
+          maxItems: 10
+          description: >-
+            The 10 people who own the most present identities, in a source or by assignment,
+            most first, then by name, from the people GET /people lists: those a source still
+            names as an owner. Each counts as there. Empty when no source names a person as an
+            owner.
+          items: { $ref: "#/components/schemas/Person" }
+
+    AuthenticationCounts:
+      type: object
+      description: >-
+        Present identities by how they sign in, from the records each holds in its own source.
+        Every present identity is in exactly one of the five counts.
+      required:
+        [stored_only, stored_and_federated, federated_only, platform_managed, none_recorded,
+         unverified]
+      properties:
+        stored_only:
+          type: integer
+          format: int64
+          description: >-
+            Holds at least one present credential (a secret, key, certificate or token stored
+            outside the source) and no present federation.
+        stored_and_federated:
+          type: integer
+          format: int64
+          description: Holds at least one present credential and at least one present federation.
+        federated_only:
+          type: integer
+          format: int64
+          description: >-
+            Has at least one present federation (relationship `federated_with`) and no present
+            credential: it signs in with another identity provider's tokens.
+        platform_managed:
+          type: integer
+          format: int64
+          description: >-
+            Has neither, and is of a kind whose credentials the platform issues and rotates
+            itself, so there is nothing to store: a Microsoft Entra managed identity.
+        none_recorded:
+          type: integer
+          format: int64
+          description: >-
+            Has neither, and is not platform-managed. The source records no credential for it:
+            it may have none, use its application's, or its source may not report them.
+        unverified:
+          type: integer
+          format: int64
+          description: >-
+            How many of these identities come from an area the latest scan did not read
+            completely.
+
+    IdentityAgeCounts:
+      type: object
+      description: >-
+        A year is a calendar year. A record whose source gives no creation time is counted as
+        unknown, never in an age bucket.
+      required:
+        [under_90_days, from_90_days_to_1_year, from_1_to_3_years, over_3_years, unknown,
+         unverified]
+      properties:
+        under_90_days: { type: integer, format: int64 }
+        from_90_days_to_1_year: { type: integer, format: int64 }
+        from_1_to_3_years: { type: integer, format: int64 }
+        over_3_years: { type: integer, format: int64 }
+        unknown:
+          type: integer
+          format: int64
+          description: The source did not say when these were created.
+        unverified:
+          type: integer
+          format: int64
+          description: How many of these come from an area the latest scan did not read completely.
+
+    CredentialAgeCounts:
+      type: object
+      description: >-
+        A year is a calendar year. A credential whose source gives neither a creation time nor
+        the time it became valid is counted as unknown, never in an age bucket.
+      required: [under_90_days, from_90_days_to_1_year, over_1_year, unknown, unverified]
+      properties:
+        under_90_days: { type: integer, format: int64 }
+        from_90_days_to_1_year: { type: integer, format: int64 }
+        over_1_year: { type: integer, format: int64 }
+        unknown:
+          type: integer
+          format: int64
+          description: The source said neither when these were created nor when they became valid.
+        unverified:
+          type: integer
+          format: int64
+          description: How many of these come from an area the latest scan did not read completely.
+
+    IdentityDetail:
+      type: object
+      required: [object_id, key, summaries, credentials, findings]
+      properties:
+        object_id: { type: string, format: uuid }
+        key: { type: string }
+        summaries:
+          type: array
+          description: One row per source holding an identity record for the object.
+          items: { $ref: "#/components/schemas/IdentitySummary" }
+        credentials:
+          type: array
+          description: The credentials those records hold, present first, then by key.
+          items: { $ref: "#/components/schemas/HeldCredential" }
+        effective_access:
+          type: array
+          description: >-
+            For a secret-store entry, the present grants that give their grantee access to it, by
+            grant key: those on one of the entry's access scopes that give access to the entry's
+            class, as its connector judged them. Access means reading a secret's value, using a
+            key, or reading a certificate's private key. Empty when no such grant exists, and for
+            an entry no source still records. Absent for an identity, and for an entry whose
+            effective access Ilune did not work out because its record lists no access scopes or no
+            class, such as one from an integration that does not record scopes yet or one stored
+            before Ilune kept them; for such an entry, absence says nothing of who has access.
+          items: { $ref: "#/components/schemas/EntryAccess" }
+        inherited_access_unread:
+          type: boolean
+          description: >-
+            For a secret-store entry, true when the latest scan of the record whose scopes decide
+            effective_access could not read the role assignments above the entry's store, so it
+            may leave out access given there; false when it read them. Absent for an identity,
+            for an entry no source still records, and for an entry recorded without access
+            scopes or a class, whose record says nothing of what was read.
+        earlier_access_scopes:
+          type: array
+          description: >-
+            For a secret-store entry, the access scopes that record keeps from an earlier read
+            because its latest scan could not read them; they may no longer reach the entry.
+            Empty when inherited_access_unread is true but no earlier read listed more scopes,
+            such as on the entry's first scan. Absent where inherited_access_unread is.
+          items: { type: string }
+        findings:
+          type: array
+          description: Open findings of the identity and of its credentials, worst first.
+          items: { $ref: "#/components/schemas/Finding" }
+
+    EntryAccess:
+      type: object
+      required: [grant, grantee]
+      properties:
+        grant:
+          description: The has_permission relationship.
+          allOf: [{ $ref: "#/components/schemas/Record" }]
+        grantee:
+          type: object
+          description: The grantee.
+          required: [key]
+          properties:
+            key: { type: string }
+            object_id:
+              type: string
+              format: uuid
+              description: The grantee's object. Absent when Ilune has no record of it.
+            kind:
+              type: string
+              description: The kind of its latest identity record. Absent when there is none.
+            display_name:
+              type: string
+              description: That record's display name. Absent when there is none.
+        earlier_read:
+          type: boolean
+          description: >-
+            True when the grant reaches the entry through one of earlier_access_scopes, so this
+            access is known from an earlier read, not the latest scan.
+
+    HeldCredential:
+      type: object
+      required: [record, usage]
+      properties:
+        record: { $ref: "#/components/schemas/Record" }
+        usage:
+          type: object
+          required: [known]
+          properties:
+            known:
+              type: boolean
+              description: Whether Ilune holds a usage record for the credential.
+            last_used_at:
+              type: string
+              format: date-time
+              description: The last use seen. Absent when none was seen in the provider's window.
+
+    ObjectDetail:
+      type: object
+      required: [object_id, key, records, outgoing, incoming]
+      properties:
+        object_id: { type: string, format: uuid }
+        key: { type: string }
+        records:
+          type: array
+          description: The object's records, from every source that saw it.
+          items: { $ref: "#/components/schemas/Record" }
+        outgoing:
+          type: array
+          description: Relationships from this object.
+          items: { $ref: "#/components/schemas/Record" }
+        incoming:
+          type: array
+          description: Relationships to this object.
+          items: { $ref: "#/components/schemas/Record" }
+
+    Version:
+      type: object
+      required: [source_id, type, version, run_id, recorded_at, content]
+      properties:
+        source_id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/RecordType" }
+        version: { type: integer }
+        run_id: { type: string, format: uuid }
+        recorded_at: { type: string, format: date-time }
+        content: { type: object, additionalProperties: true }
+
+    ChangeEvent:
+      type: object
+      required: [id, source_id, run_id, type, key, event, changed_fields, occurred_at]
+      properties:
+        id: { type: integer, format: int64 }
+        source_id: { type: string, format: uuid }
+        run_id: { type: string, format: uuid }
+        object_id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/RecordType" }
+        key: { type: string }
+        event: { type: string, enum: [appeared, changed, absent, reappeared] }
+        changed_fields:
+          type: array
+          items: { type: string }
+        occurred_at: { type: string, format: date-time }
+
+    EventPage:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/ChangeEvent" }
+        next_before_id:
+          type: integer
+          format: int64
+          description: Pass as before_id to get the next page. Absent on the last page.
+
+    Integration:
+      type: object
+      required: [id, display_name, version, settings, units]
+      properties:
+        id: { type: string }
+        display_name: { type: string }
+        version: { type: string }
+        settings:
+          type: array
+          items: { $ref: "#/components/schemas/IntegrationSetting" }
+        units:
+          type: array
+          items: { $ref: "#/components/schemas/IntegrationUnit" }
+
+    IntegrationSetting:
+      type: object
+      required: [name, help, required]
+      properties:
+        name: { type: string }
+        help: { type: string }
+        required: { type: boolean }
+        default: { type: string }
+
+    IntegrationUnit:
+      type: object
+      required: [id, instance, required, permissions, produces]
+      properties:
+        id: { type: string }
+        instance: { type: string }
+        required: { type: boolean }
+        permissions:
+          type: array
+          items: { type: string }
+        produces:
+          type: array
+          description: The record types this area reads, so a client knows what an incomplete area leaves out.
+          items: { $ref: "#/components/schemas/RecordType" }

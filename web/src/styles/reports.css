@@ -1,0 +1,158 @@
+/* Reports: the list, then the report being viewed. Tables take the page's full width. */
+.reports .block {
+  max-width: none;
+}
+
+.reports .report-list td:first-child {
+  max-width: 60ch;
+}
+
+.reports .report-list td:first-child .muted {
+  margin-top: 2px;
+}
+
+.report-actions {
+  white-space: nowrap;
+}
+
+.report-actions .linkbtn:disabled {
+  color: var(--ink-2);
+  cursor: progress;
+  text-decoration: none;
+}
+
+.report-marks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.report-gaps p {
+  margin: 0;
+}
+
+.report-gaps ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.report-gaps li {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.report-gaps li + li {
+  margin-top: 4px;
+}
+
+/* A long source name wraps rather than widening the note past a narrow screen. */
+.report-gaps .src {
+  align-self: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.report-view-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.report-view-head h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--structure);
+  font-weight: 700;
+}
+
+.report-view:focus-visible {
+  outline: 2px solid var(--active);
+  outline-offset: 6px;
+}
+
+.report-view .count {
+  font-weight: 400;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-picker select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  padding: 6px 8px;
+}
+
+.report-picker select:focus-visible {
+  outline: 2px solid transparent;
+  border-color: var(--active);
+  box-shadow: 0 0 0 1px var(--active);
+}
+
+.report-section {
+  margin-top: 26px;
+}
+
+.report-section h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+/* What was not read or not measured is stippled, as everywhere in Ilune. */
+.report-section.unread h3 {
+  padding-bottom: 6px;
+  background-image: repeating-linear-gradient(90deg, var(--stipple) 0 2px, transparent 2px 7px);
+  background-size: 100% 2px;
+  background-repeat: no-repeat;
+  background-position: left bottom;
+}
+
+.window-note {
+  margin: 0 0 10px;
+}
+
+.report-section > p {
+  margin: 0 0 8px;
+  max-width: 75ch;
+}
+
+.report-table time,
+.report-table td:has(> time) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Keys and holders are long technical IDs. They are smaller and break anywhere, so names keep
+ * room. */
+.report-table td {
+  max-width: 36ch;
+}
+
+.report-table code {
+  font-size: 12.5px;
+  word-break: break-all;
+}
+
+.report-key.sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+
+.report-table .st {
+  white-space: nowrap;
+}
+
+.report-table td.empty {
+  padding: 22px 10px;
+  color: var(--ink-2);
+}

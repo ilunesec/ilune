@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"type\":\"relationship\",\"key\":\"entra-fic:2222/4444\",\"unit\":\"applications/tenant\",\"rel\":\"federated_with\",\"from\":{\"keY\":\"a00000000:0000\"},\"to\":{\"keY\":\"a00000000000000000:0000000000000000000000000000000000000\",\"ref_kind\":\"external_subject\"}}")

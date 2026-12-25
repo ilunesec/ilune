@@ -1,0 +1,415 @@
+{
+  "collections": {
+    "/v1.0/applications": [
+      [
+        {
+          "id": "app-obj-billing",
+          "appId": "app-billing",
+          "displayName": "billing-export",
+          "createdDateTime": "2025-03-01T00:00:00Z",
+          "signInAudience": "AzureADMyOrg",
+          "publisherDomain": "example.test",
+          "isDisabled": false,
+          "passwordCredentials": [
+            {
+              "keyId": "pw-1",
+              "hint": "a1B",
+              "secretText": "SECRET-VALUE-MUST-NEVER-APPEAR",
+              "displayName": "free text that is not collected",
+              "startDateTime": "2026-01-01T00:00:00Z",
+              "endDateTime": "2027-01-01T00:00:00Z"
+            }
+          ],
+          "keyCredentials": [
+            {
+              "keyId": "cert-1",
+              "type": "AsymmetricX509Cert",
+              "usage": "Verify",
+              "customKeyIdentifier": "AQIDBAUGBwgJCgsMDQ4PEBESExQ=",
+              "startDateTime": "2025-06-01T00:00:00Z",
+              "endDateTime": "2026-06-01T00:00:00Z"
+            }
+          ]
+        },
+        {
+          "@odata.type": "#microsoft.graph.agentIdentityBlueprint",
+          "id": "app-obj-blueprint",
+          "appId": "app-blueprint",
+          "displayName": "agent blueprint"
+        }
+      ],
+      [
+        {
+          "id": "app-obj-privileged",
+          "appId": "app-privileged",
+          "displayName": "privileged-tool",
+          "isDisabled": true,
+          "passwordCredentials": [],
+          "keyCredentials": []
+        }
+      ]
+    ],
+    "/v1.0/applications/app-obj-billing/owners": [
+      [
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "id": "user-1",
+          "displayName": "Ada Lovelace",
+          "userPrincipalName": "ada@example.test",
+          "accountEnabled": true
+        }
+      ]
+    ],
+    "/v1.0/applications/app-obj-billing/federatedIdentityCredentials": [
+      [
+        {
+          "id": "fic-1",
+          "name": "github-prod",
+          "issuer": "https://token.actions.githubusercontent.com",
+          "subject": "repo:example/billing:environment:prod",
+          "audiences": ["api://AzureADTokenExchange"]
+        }
+      ]
+    ],
+    "/v1.0/servicePrincipals": [
+      [
+        {
+          "id": "sp-billing",
+          "appId": "app-billing",
+          "displayName": "billing-export",
+          "servicePrincipalType": "Application",
+          "accountEnabled": true,
+          "appOwnerOrganizationId": "aaaaaaaa-0000-4000-8000-000000000001",
+          "passwordCredentials": [],
+          "keyCredentials": []
+        },
+        {
+          "id": "sp-graph",
+          "appId": "00000003-0000-0000-c000-000000000000",
+          "displayName": "Microsoft Graph",
+          "servicePrincipalType": "Application",
+          "accountEnabled": true,
+          "appOwnerOrganizationId": "f8cdef31-a31e-4b4a-93e4-5f571e91255a",
+          "passwordCredentials": [],
+          "keyCredentials": []
+        },
+        {
+          "id": "sp-mi",
+          "appId": "mi-app",
+          "displayName": "build-agent",
+          "servicePrincipalType": "ManagedIdentity",
+          "accountEnabled": true,
+          "passwordCredentials": [],
+          "keyCredentials": []
+        }
+      ],
+      [
+        {
+          "id": "sp-privileged",
+          "appId": "app-privileged",
+          "displayName": "privileged-tool",
+          "servicePrincipalType": "Application",
+          "accountEnabled": false,
+          "appOwnerOrganizationId": "aaaaaaaa-0000-4000-8000-000000000001",
+          "passwordCredentials": [],
+          "keyCredentials": []
+        },
+        {
+          "id": "sp-vendor",
+          "appId": "vendor-app",
+          "displayName": "vendor-sync",
+          "servicePrincipalType": "Application",
+          "accountEnabled": true,
+          "appOwnerOrganizationId": "vendor-tenant",
+          "passwordCredentials": [
+            {
+              "keyId": "sp-key-1",
+              "hint": "Zz9",
+              "startDateTime": "2026-01-01T00:00:00Z",
+              "endDateTime": "2026-12-01T00:00:00Z"
+            }
+          ],
+          "keyCredentials": [
+            {
+              "keyId": "sp-sym-1",
+              "type": "Symmetric",
+              "usage": "Sign",
+              "customKeyIdentifier": "AQIDBAUGBwgJCgsMDQ4PEBESExQ=",
+              "startDateTime": "2026-01-01T00:00:00Z",
+              "endDateTime": "2026-12-01T00:00:00Z"
+            }
+          ]
+        },
+        {
+          "@odata.type": "#microsoft.graph.agentIdentityBlueprintPrincipal",
+          "id": "sp-blueprint",
+          "appId": "app-blueprint",
+          "displayName": "agent blueprint",
+          "servicePrincipalType": "Application",
+          "accountEnabled": true,
+          "appOwnerOrganizationId": "aaaaaaaa-0000-4000-8000-000000000001"
+        },
+        {
+          "@odata.type": "#microsoft.graph.agentIdentity",
+          "id": "agent-1",
+          "displayName": "agent identity",
+          "servicePrincipalType": "ServiceIdentity"
+        }
+      ]
+    ],
+    "/v1.0/applications/microsoft.graph.agentIdentityBlueprint": [
+      [
+        {
+          "@odata.type": "#microsoft.graph.agentIdentityBlueprint",
+          "id": "app-obj-blueprint",
+          "appId": "app-blueprint",
+          "displayName": "agent blueprint",
+          "createdDateTime": "2026-09-01T00:00:00Z",
+          "signInAudience": "AzureADMyOrg",
+          "publisherDomain": "example.test",
+          "passwordCredentials": [],
+          "keyCredentials": [
+            {
+              "keyId": "bp-cert-1",
+              "type": "AsymmetricX509Cert",
+              "usage": "Verify",
+              "customKeyIdentifier": "AQIDBAUGBwgJCgsMDQ4PEBESExQ=",
+              "startDateTime": "2026-09-01T00:00:00Z",
+              "endDateTime": "2027-09-01T00:00:00Z"
+            }
+          ]
+        }
+      ]
+    ],
+    "/v1.0/applications/app-obj-blueprint/microsoft.graph.agentIdentityBlueprint/owners": [
+      [
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "id": "user-1",
+          "displayName": "Ada Lovelace",
+          "userPrincipalName": "ada@example.test"
+        }
+      ]
+    ],
+    "/v1.0/applications/app-obj-blueprint/microsoft.graph.agentIdentityBlueprint/sponsors": [
+      [
+        {
+          "@odata.type": "#microsoft.graph.group",
+          "id": "group-1",
+          "displayName": "AI platform team"
+        }
+      ]
+    ],
+    "/v1.0/applications/app-obj-blueprint/federatedIdentityCredentials": [
+      [
+        {
+          "id": "fic-bp",
+          "name": "runtime",
+          "issuer": "https://login.microsoftonline.com/aaaaaaaa-0000-4000-8000-000000000001/v2.0",
+          "subject": "mi-object",
+          "audiences": ["api://AzureADTokenExchange"]
+        }
+      ]
+    ],
+    "/v1.0/servicePrincipals/microsoft.graph.agentIdentityBlueprintPrincipal": [
+      [
+        {
+          "@odata.type": "#microsoft.graph.agentIdentityBlueprintPrincipal",
+          "id": "sp-blueprint",
+          "appId": "app-blueprint",
+          "displayName": "agent blueprint",
+          "accountEnabled": true,
+          "appOwnerOrganizationId": "aaaaaaaa-0000-4000-8000-000000000001"
+        }
+      ]
+    ],
+    "/v1.0/servicePrincipals/sp-blueprint/microsoft.graph.agentIdentityBlueprintPrincipal/sponsors": [
+      [
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "id": "user-2",
+          "displayName": "Grace Hopper",
+          "userPrincipalName": "grace@example.test",
+          "accountEnabled": false
+        }
+      ]
+    ],
+    "/v1.0/servicePrincipals/microsoft.graph.agentIdentity": [
+      [
+        {
+          "@odata.type": "#microsoft.graph.agentIdentity",
+          "id": "agent-1",
+          "displayName": "agent identity",
+          "accountEnabled": true,
+          "createdDateTime": "2026-09-02T00:00:00Z",
+          "agentIdentityBlueprintId": "app-blueprint"
+        }
+      ]
+    ],
+    "/v1.0/users/microsoft.graph.agentUser": [
+      [
+        {
+          "@odata.type": "#microsoft.graph.agentUser",
+          "id": "agent-user-1",
+          "displayName": "agent user",
+          "userPrincipalName": "agent-user@example.test",
+          "accountEnabled": true,
+          "createdDateTime": "2026-09-03T00:00:00Z",
+          "identityParentId": "agent-1"
+        }
+      ]
+    ],
+    "/v1.0/users/agent-user-1/sponsors": [
+      [
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "id": "user-2",
+          "displayName": "Grace Hopper",
+          "userPrincipalName": "grace@example.test",
+          "accountEnabled": false
+        }
+      ]
+    ],
+    "/v1.0/servicePrincipals/agent-1/microsoft.graph.agentIdentity/sponsors": [
+      [
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "id": "user-1",
+          "displayName": "Ada Lovelace",
+          "userPrincipalName": "ada@example.test"
+        }
+      ]
+    ],
+    "/v1.0/servicePrincipals/agent-1/appRoleAssignments": [
+      [
+        {
+          "id": "ara-agent",
+          "appRoleId": "role-user-read-all",
+          "resourceId": "sp-graph",
+          "resourceDisplayName": "Microsoft Graph"
+        }
+      ]
+    ],
+    "/v1.0/servicePrincipals/sp-billing/appRoleAssignments": [
+      [
+        {
+          "id": "ara-1",
+          "appRoleId": "role-user-read-all",
+          "resourceId": "sp-graph",
+          "resourceDisplayName": "Microsoft Graph"
+        }
+      ]
+    ],
+    "/v1.0/servicePrincipals/sp-privileged/appRoleAssignments": [
+      [
+        {
+          "id": "ara-2",
+          "appRoleId": "role-application-readwrite-all",
+          "resourceId": "sp-graph",
+          "resourceDisplayName": "Microsoft Graph"
+        }
+      ]
+    ],
+    "/beta/roleManagement/directory/roleDefinitions": [
+      [
+        {"id": "role-reports-reader", "displayName": "Reports Reader", "isPrivileged": false},
+        {
+          "id": "role-cloud-app-admin",
+          "displayName": "Cloud Application Administrator",
+          "isPrivileged": true
+        }
+      ]
+    ],
+    "/v1.0/roleManagement/directory/roleAssignments": [
+      [
+        {
+          "id": "dra-1",
+          "principalId": "sp-billing",
+          "roleDefinitionId": "role-reports-reader",
+          "directoryScopeId": "/"
+        },
+        {
+          "id": "dra-2",
+          "principalId": "sp-privileged",
+          "roleDefinitionId": "role-cloud-app-admin",
+          "directoryScopeId": "/"
+        },
+        {
+          "id": "dra-3",
+          "principalId": "user-1",
+          "roleDefinitionId": "role-cloud-app-admin",
+          "directoryScopeId": "/"
+        }
+      ]
+    ],
+    "/v1.0/oauth2PermissionGrants": [
+      [
+        {
+          "id": "grant-1",
+          "clientId": "sp-billing",
+          "resourceId": "sp-graph",
+          "consentType": "AllPrincipals",
+          "principalId": null,
+          "scope": "User.Read"
+        },
+        {
+          "id": "grant-2",
+          "clientId": "sp-privileged",
+          "resourceId": "sp-graph",
+          "consentType": "Principal",
+          "principalId": "user-1",
+          "scope": " Directory.ReadWrite.All openid"
+        }
+      ]
+    ],
+    "/beta/reports/servicePrincipalSignInActivities": [
+      [
+        {
+          "id": "act-1",
+          "appId": "app-billing",
+          "lastSignInActivity": {"lastSignInDateTime": "2026-10-01T10:00:00Z"}
+        },
+        {
+          "id": "act-2",
+          "appId": "app-not-in-tenant",
+          "lastSignInActivity": {"lastSignInDateTime": "2026-10-02T10:00:00Z"}
+        }
+      ]
+    ],
+    "/beta/reports/appCredentialSignInActivities": [
+      [
+        {
+          "appId": "app-billing",
+          "keyId": "pw-1",
+          "credentialOrigin": "application",
+          "resourceId": "sp-other",
+          "signInActivity": {"lastSignInDateTime": "2026-09-15T00:00:00Z"}
+        },
+        {
+          "appId": "app-billing",
+          "keyId": "pw-1",
+          "credentialOrigin": "application",
+          "resourceId": "sp-graph",
+          "signInActivity": {"lastSignInDateTime": "2026-09-01T00:00:00Z"}
+        },
+        {
+          "appId": "vendor-app",
+          "keyId": "sp-key-1",
+          "credentialOrigin": "servicePrincipal",
+          "servicePrincipalObjectId": "sp-vendor",
+          "signInActivity": null
+        }
+      ]
+    ]
+  },
+  "objects": {
+    "/v1.0/servicePrincipals/sp-graph": {
+      "appId": "00000003-0000-0000-c000-000000000000",
+      "displayName": "Microsoft Graph",
+      "appRoles": [
+        {"id": "role-user-read-all", "value": "User.Read.All"},
+        {"id": "role-application-readwrite-all", "value": "Application.ReadWrite.All"}
+      ]
+    }
+  }
+}

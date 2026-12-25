@@ -1,0 +1,57 @@
+{
+  "/api/v4/users": [
+    [{ "id": 50, "username": "service_account_ci", "state": "active", "created_at": "2026-01-01T00:00:00Z",
+       "email": "SECRET-VALUE-MUST-NEVER-APPEAR@example.test" }],
+    [{ "id": 51, "username": "project_7_bot_ab12", "state": "blocked", "created_at": "2026-02-01T00:00:00Z" }]
+  ],
+  "/api/v4/personal_access_tokens": [
+    [
+      { "id": 1, "name": "ci-token", "revoked": false, "active": true, "user_id": 50,
+        "created_at": "2026-01-02T00:00:00.000Z", "expires_at": "2027-01-01",
+        "last_used_at": "2026-10-01T12:00:00.000Z", "last_used_ips": ["198.51.100.7"],
+        "scopes": ["read_api"], "token": "SECRET-VALUE-MUST-NEVER-APPEAR" },
+      { "id": 2, "name": "laptop", "revoked": true, "active": false, "user_id": 3,
+        "created_at": "2025-01-02T00:00:00.000Z", "expires_at": null, "last_used_at": null,
+        "scopes": ["api"] }
+    ],
+    [
+      { "id": 3, "name": "project-token", "revoked": false, "active": true, "user_id": 51,
+        "created_at": "2026-02-02T00:00:00.000Z", "expires_at": "2026-11-30", "last_used_at": null,
+        "scopes": ["read_repository"] }
+    ]
+  ],
+  "/api/v4/deploy_keys": [
+    [
+      { "id": 9, "title": "deploy-prod", "created_at": "2026-03-01T00:00:00.000Z", "expires_at": null,
+        "key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5SECRET-VALUE-MUST-NEVER-APPEAR",
+        "fingerprint_sha256": "SHA256:abcdef",
+        "projects_with_write_access": [{ "id": 7, "path_with_namespace": "acme/app" }],
+        "projects_with_readonly_access": [{ "id": 8, "path_with_namespace": "acme/lib" }] }
+    ]
+  ],
+  "/api/v4/deploy_tokens": [
+    [
+      { "id": 4, "name": "registry-pull", "username": "gitlab+deploy-token-4",
+        "expires_at": "2026-12-31T00:00:00.000Z", "revoked": false, "expired": false,
+        "scopes": ["read_registry"], "token": "SECRET-VALUE-MUST-NEVER-APPEAR" }
+    ]
+  ],
+  "/api/v4/admin/ci/variables": [
+    [{ "key": "INSTANCE_URL", "value": "SECRET-VALUE-MUST-NEVER-APPEAR", "variable_type": "env_var",
+       "protected": false, "masked": false, "raw": false }]
+  ],
+  "/api/v4/groups": [[{ "id": 2, "full_path": "acme" }]],
+  "/api/v4/groups/2/variables": [
+    [{ "key": "DEPLOY_KEY", "value": "SECRET-VALUE-MUST-NEVER-APPEAR", "variable_type": "file",
+       "protected": true, "masked": true, "hidden": true, "environment_scope": "*" }]
+  ],
+  "/api/v4/projects": [
+    [{ "id": 7, "path_with_namespace": "acme/app" }],
+    [{ "id": 8, "path_with_namespace": "acme/lib" }]
+  ],
+  "/api/v4/projects/7/variables": [
+    [{ "key": "DB_PASSWORD", "value": "SECRET-VALUE-MUST-NEVER-APPEAR", "variable_type": "env_var",
+       "protected": true, "masked": true, "environment_scope": "production" }]
+  ],
+  "/api/v4/projects/8/variables": [[]]
+}

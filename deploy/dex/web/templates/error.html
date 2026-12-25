@@ -1,0 +1,11 @@
+{{/* Ilune's error page. Derived from Dex v2.46.1 web/templates/error.html
+     (Apache License 2.0, https://github.com/dexidp/dex): a level-one heading, so screen
+     reader users can jump to what went wrong. */}}
+{{ template "header.html" . }}
+
+<div class="theme-panel">
+  <h1 class="theme-heading">{{ .ErrType }}</h1>
+  <p>{{ .ErrMsg }}</p>
+</div>
+
+{{ template "footer.html" . }}

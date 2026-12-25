@@ -1,0 +1,219 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+
+import { fakeControlPlane, renderApp } from "@/test/render";
+
+const viewer = { kind: "user", name: "Tom Becker", role: "viewer" };
+const OMAR = "entra-user:t/omar";
+const APP = "aaaaaaaa-0000-4000-8000-000000000001";
+const SP = "aaaaaaaa-0000-4000-8000-000000000002";
+
+const omar = {
+  key: OMAR,
+  display_name: "Omar Haddad",
+  contact: "omar@example.test",
+  account_state: "disabled",
+  owns: { identities: 2, sole: 2, high: 1, medium: 0, privileged: 1 },
+};
+const alice = {
+  key: "entra-user:t/alice",
+  display_name: "Alice Moreau",
+  contact: "alice@example.test",
+  account_state: "enabled",
+  owns: { identities: 1, sole: 0, high: 0, medium: 1, privileged: 0 },
+};
+
+const owned = (id: string, name: string, severity: string) => ({
+  object_id: id,
+  source_id: "11111111-1111-4111-8111-111111111111",
+  record_type: "identity",
+  key: `entra-app:${name}`,
+  kind: "entra.application",
+  category: "workload",
+  display_name: name,
+  origin: "internal",
+  agent: false,
+  presence: "present",
+  unverified: false,
+  last_seen_at: "2026-11-03T08:00:00Z",
+  owners: [{ key: OMAR, display_name: "Omar Haddad" }],
+  owner_state: "disabled",
+  credentials: { count: 0 },
+  grants: { count: 1, privileged: 1 },
+  usage: { known: false },
+  use: "not_measured",
+  issues: {
+    severity,
+    count: severity === "none" ? 0 : 1,
+    new: 0,
+    checks: severity === "none" ? [] : ["owner_disabled"],
+  },
+});
+
+const grantTo = (id: string) => ({
+  object_id: id,
+  key: id,
+  records: [],
+  incoming: [],
+  outgoing: [
+    {
+      object_id: id,
+      source_id: "11111111-1111-4111-8111-111111111111",
+      type: "relationship",
+      key: `g-${id}`,
+      kind: "has_permission",
+      unit: "u",
+      presence: "present",
+      unverified: false,
+      version: 1,
+      last_seen_at: "2026-11-03T08:00:00Z",
+      content: {
+        to: { key: "graph", display_name: "Microsoft Graph" },
+        attributes: {
+          grant: { key: "r", display_name: "Directory.ReadWrite.All" },
+          privileged: true,
+        },
+      },
+    },
+  ],
+});
+
+type Routes = Parameters<typeof fakeControlPlane>[0];
+
+function controlPlane(overrides: Routes = {}) {
+  return fakeControlPlane({
+    "GET /me": { status: 200, body: viewer },
+    "GET /people": (request) => {
+      const url = new URL(request.url);
+      if (url.searchParams.get("key") === OMAR) return { status: 200, body: [omar] };
+      return { status: 200, body: [omar, alice] };
+    },
+    "GET /identities": {
+      status: 200,
+      body: {
+        identities: [owned(APP, "billing-api", "high"), owned(SP, "reports-sp", "none")],
+        total: 2,
+      },
+    },
+    [`GET /objects/${APP}`]: { status: 200, body: grantTo(APP) },
+    [`GET /objects/${SP}`]: { status: 200, body: grantTo(SP) },
+    "GET /sources": { status: 200, body: [] },
+    "GET /integrations": { status: 200, body: [] },
+    "GET /health": {
+      status: 200,
+      body: { database: {}, scheduler: {}, api_tokens: {}, sources: [] },
+    },
+    "GET /identities/facets": {
+      status: 200,
+      body: {
+        total: 2,
+        record_type: {},
+        source_id: {},
+        presence: {},
+        unverified: 0,
+        severity: {},
+        check: {},
+        owner_state: {},
+        use: {},
+      },
+    },
+    ...overrides,
+  });
+}
+
+describe("people", () => {
+  it("lists the people the sources name as owners, with what they own", async () => {
+    renderApp("/identities/people", { controlPlane: controlPlane() });
+    const row = (await screen.findByRole("rowheader", { name: /Omar Haddad/ })).closest(
+      "tr",
+    ) as HTMLElement;
+    expect(within(row).getByText("Account disabled")).toBeVisible();
+    expect(within(row).getByText("1 high")).toBeVisible();
+    expect(within(row).getByRole("link", { name: /Omar Haddad/ })).toHaveAttribute(
+      "href",
+      `/identities/people/${encodeURIComponent(OMAR)}`,
+    );
+  });
+
+  it("shows what a person owns and what it reaches, merged across identities", async () => {
+    renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, { controlPlane: controlPlane() });
+    expect(await screen.findByRole("heading", { name: "Omar Haddad" })).toBeVisible();
+    expect(screen.getByText(/This person's account is disabled/).closest("p")).toHaveTextContent(
+      "2 identities have no other owner",
+    );
+    const graph = await screen.findByRole("region", { name: "Access graph" });
+    expect(
+      within(graph).getByRole("button", { name: /^App registration: billing-api/ }),
+    ).toBeVisible();
+    const reach = await within(graph).findByRole("button", {
+      name: /^Permission or role: Directory.ReadWrite.All/,
+    });
+    expect(reach).toHaveTextContent("via 2 identities");
+    expect(reach).toHaveTextContent("Privileged");
+    // A wire from the person to each identity, then from each identity to the permission they
+    // share.
+    await waitFor(() => expect(graph.querySelectorAll("svg.wires path")).toHaveLength(8));
+  });
+
+  it("links each identity a reached permission is granted through", async () => {
+    renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, { controlPlane: controlPlane() });
+    const graph = await screen.findByRole("region", { name: "Access graph" });
+    await userEvent.click(
+      await within(graph).findByRole("button", { name: /^Permission or role: Directory/ }),
+    );
+    const drawer = screen.getByRole("complementary", { name: /Details of Directory/ });
+    expect(within(drawer).getByRole("link", { name: "billing-api" })).toHaveAttribute(
+      "href",
+      `/identities/${APP}`,
+    );
+    expect(within(drawer).getByRole("link", { name: "reports-sp" })).toHaveAttribute(
+      "href",
+      `/identities/${SP}`,
+    );
+  });
+
+  it("says what they own could not be loaded instead of drawing an empty graph", async () => {
+    const failing = { status: 503, body: { title: "Unavailable", status: 503, detail: "down" } };
+    renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, {
+      controlPlane: controlPlane({ "GET /identities": failing }),
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("could not load what they own");
+    expect(screen.queryByRole("region", { name: "Access graph" })).toBeNull();
+  });
+
+  it("shows the reach as loading, then as not loaded when an identity's read fails", async () => {
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const failing = { status: 503, body: { title: "Unavailable", status: 503, detail: "down" } };
+    renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, {
+      controlPlane: controlPlane({
+        [`GET /objects/${SP}`]: async () => {
+          await held;
+          return failing;
+        },
+      }),
+    });
+    const graph = await screen.findByRole("region", { name: "Access graph" });
+    expect(await within(graph).findByRole("button", { name: /^Access: Loading…/ })).toBeVisible();
+
+    release?.();
+    expect(
+      await within(graph).findByRole("button", { name: /^Access: Could not be loaded/ }),
+    ).toBeVisible();
+    // A failed read must not look like missing access, so no partial reach is drawn.
+    expect(within(graph).queryByRole("button", { name: /^Permission or role:/ })).toBeNull();
+  });
+
+  it("filters the identity list by owner and names them in the sentence", async () => {
+    const cp = controlPlane();
+    renderApp(`/identities?owner=${encodeURIComponent(OMAR)}`, { controlPlane: cp });
+    expect(await screen.findByText(/owned by Omar Haddad/)).toBeVisible();
+    const list = cp.requests
+      .map((r) => new URL(r.url))
+      .find((u) => u.pathname.endsWith("/identities"));
+    expect(list?.searchParams.get("owner")).toBe(OMAR);
+  });
+});

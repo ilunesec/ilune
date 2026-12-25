@@ -1,0 +1,111 @@
+version: 2
+updates:
+  # tools/loadtest builds against the root module (a replace in its go.mod), so a bump of a
+  # dependency they share changes both go.sum files. Grouping by dependency name across the two
+  # directories puts that bump in one pull request, which keeps CI's tidy check passing.
+  - package-ecosystem: gomod
+    directories:
+      - /
+      - /tools/loadtest
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      go-dependencies:
+        group-by: dependency-name
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /tools
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      tools:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      images:
+        patterns: ["*"]
+    ignore:
+      # Ilune builds the web UI on Node 24 LTS. Node 25 and later do not bundle
+      # Corepack, which installs the pnpm that web/package.json pins.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      compose-images:
+        patterns: ["*"]
+
+  # The Vault image the smoke test scans.
+  - package-ecosystem: docker-compose
+    directory: /tools/smoke
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      smoke-images:
+        patterns: ["*"]
+
+  # Zensical and rumdl, which build and check the docs.
+  - package-ecosystem: uv
+    directory: /tools/docs
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      docs-tools:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /tools/bats
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      bats:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      web:
+        patterns: ["*"]
+    ignore:
+      # Node's types follow the Node 24 the UI builds and runs its scripts on.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # openapi-typescript generates the API types through TypeScript's JavaScript
+      # API, which TypeScript 7 does not provide.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]

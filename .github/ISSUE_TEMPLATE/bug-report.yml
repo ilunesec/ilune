@@ -1,0 +1,61 @@
+name: Report a bug
+description: Something in Ilune fails or behaves differently from what the documentation says.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report a security vulnerability privately, not in an issue. See
+        [SECURITY.md](https://github.com/ilunesec/ilune/blob/main/SECURITY.md).
+
+        Before you paste anything, remove secrets, tokens, tenant, subscription and account IDs,
+        and real names. Do not attach `ilune.yaml` or scan files. For a wrong or missing identity or
+        finding, use the "Report a wrong inventory or finding" form.
+  - type: input
+    id: version
+    attributes:
+      label: Ilune version
+      description: The output of `ilune --version` or `ilune-server --version`.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: >-
+        The exact `ilune` command, web page, or API request, and the steps to reproduce the problem.
+        Remove IDs, names, and tokens.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source type
+      description: If a source is involved, the integration and the version of the product.
+      placeholder: "Microsoft Entra ID"
+  - type: input
+    id: environment
+    attributes:
+      label: How you run Ilune
+      description: Operating system, and command-line binary, container, or Docker Compose.
+  - type: textarea
+    id: output
+    attributes:
+      label: Output and logs
+      description: >-
+        Error messages, logs, or output from `ilune check` and `ilune scan`. Before you paste,
+        remove secrets, tokens, IDs, source names, and other real names.
+      render: text

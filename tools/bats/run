@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Runs the bats pinned in tools/bats/package-lock.json, installing it first if it is missing or
+# a different version, so prek and CI run the same version and neither needs bats on PATH.
+set -euo pipefail
+
+# A git hook exports these for the repository being committed to. The tests build their own
+# repositories, and with these set their git commands would write to the real index instead.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+
+dir=$(cd "$(dirname "$0")" && pwd)
+version() {
+  node -p 'const [file, key] = process.argv.slice(1); const j = require(file);
+    key ? j.packages[key].version : j.version' "$@"
+}
+want=$(version "$dir/package-lock.json" node_modules/bats)
+have=$(version "$dir/node_modules/bats/package.json" 2>/dev/null || true)
+if [[ "$have" != "$want" ]]; then
+  npm ci --prefix "$dir" --include=dev --ignore-scripts --no-audit --no-fund --silent
+fi
+exec "$dir/node_modules/.bin/bats" "$@"

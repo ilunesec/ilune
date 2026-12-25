@@ -1,0 +1,4 @@
+# The scanner's settings and secrets stay on this machine. Only the example is committed.
+*
+!.gitignore
+!ilune.example.yaml

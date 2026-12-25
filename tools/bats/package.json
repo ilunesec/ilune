@@ -1,0 +1,8 @@
+{
+  "name": "ilune-bats",
+  "private": true,
+  "description": "Pins the bats version CI runs the commit message checker tests with, so Dependabot can update it.",
+  "devDependencies": {
+    "bats": "1.13.0"
+  }
+}

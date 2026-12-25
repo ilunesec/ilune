@@ -1,0 +1,256 @@
+package access
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/ilunesec/ilune/internal/dexadmin"
+	"github.com/ilunesec/ilune/internal/store/db"
+)
+
+const (
+	// minPasswordLength is the NIST SP 800-63B minimum for a password used
+	// without a second factor. Ilune does not require a one-time code by
+	// default.
+	minPasswordLength = 15
+	// maxPasswordBytes is the most that bcrypt reads. Dex uses bcrypt.
+	maxPasswordBytes = 72
+	// maxNameBytes is the same limit as for the name of a new local account.
+	maxNameBytes = 100
+	// After maxDenials wrong current passwords within DenialWindow, further
+	// attempts are refused. This stops someone with a stolen session from
+	// guessing the password.
+	maxDenials = 5
+	// DenialWindow is how long a wrong password counts towards maxDenials.
+	DenialWindow = 15 * time.Minute
+	// dexSlotCount is how many password checks can wait on Dex at once. Each
+	// holds a database connection.
+	dexSlotCount = 2
+)
+
+// Audit actions for changes people make to their own account.
+const (
+	actionRenamed         = "user.renamed"
+	actionPasswordChanged = "user.password_changed"
+	actionOwnMFAReset     = "user.own_mfa_reset"
+)
+
+// Errors about a person's own account that are safe to show to them.
+var (
+	ErrWrongPassword = errors.New("the current password is not right")
+	ErrWeakPassword  = errors.New("the new password must be at least 15 characters and " +
+		"at most 72 bytes long")
+	ErrBadName         = errors.New("a name must be 1 to 100 bytes, without control characters")
+	ErrTooManyAttempts = fmt.Errorf("too many wrong passwords; wrong passwords count for %v, "+
+		"so try again later", DenialWindow)
+	ErrCheckInProgress = errors.New("another check of this password is running; " +
+		"try again in a moment")
+	ErrAccountsBusy = errors.New("other account changes are running; try again in a moment")
+)
+
+// RenameSelf changes the display name of a person with a local account, and
+// returns the stored name. Only Ilune stores it. Sign-in prefers it to the name
+// in the ID token, and the username in Dex does not change.
+func (s *Service) RenameSelf(ctx context.Context, p Principal, name string) (string, error) {
+	if _, err := s.ownLocalAccount(ctx, p); err != nil {
+		return "", err
+	}
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > maxNameBytes || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", ErrBadName
+	}
+	err := s.Store.InWorkspace(ctx, p.Workspace, func(q *db.Queries) error {
+		rows, err := q.SetUserName(ctx, db.SetUserNameParams{
+			Name: name, Issuer: p.Issuer, Subject: p.Subject,
+		})
+		if err == nil && rows == 0 {
+			err = ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		return Record(ctx, q, p, Event{
+			Action: actionRenamed, Target: p.Issuer + "#" + p.Subject, Outcome: OutcomeSucceeded,
+			Detail: map[string]any{"name": name},
+		})
+	})
+	return name, err
+}
+
+// ChangeOwnPassword sets a new password for a person with a local account,
+// after checking the current one. It ends their sessions.
+func (s *Service) ChangeOwnPassword(ctx context.Context, p Principal, current, next string) error {
+	userID, err := s.ownLocalAccount(ctx, p)
+	if err != nil {
+		return err
+	}
+	if utf8.RuneCountInString(next) < minPasswordLength || len(next) > maxPasswordBytes {
+		return ErrWeakPassword
+	}
+	if err := s.confirmPassword(ctx, p, userID, current, actionPasswordChanged); err != nil {
+		return err
+	}
+	return s.changeAccount(ctx, p, actionPasswordChanged, nil, func(dex context.Context) error {
+		return s.Accounts.SetPassword(dex, userID, next)
+	})
+}
+
+// takeDexSlot reserves a slot for a password check. It fails immediately if
+// none is free.
+func (s *Service) takeDexSlot() (func(), error) {
+	s.dexSlotsOnce.Do(func() { s.dexSlots = make(chan struct{}, dexSlotCount) })
+	select {
+	case s.dexSlots <- struct{}{}:
+		return func() { <-s.dexSlots }, nil
+	default:
+		return nil, ErrAccountsBusy
+	}
+}
+
+// ResetOwnMFA removes the one-time code of a person with a local account, after
+// checking their password. They set up a new one at the next sign-in.
+func (s *Service) ResetOwnMFA(ctx context.Context, p Principal, current string) error {
+	userID, err := s.ownLocalAccount(ctx, p)
+	if err != nil {
+		return err
+	}
+	if err := s.confirmPassword(ctx, p, userID, current, actionOwnMFAReset); err != nil {
+		return err
+	}
+	return s.changeAccount(ctx, p, actionOwnMFAReset, nil, func(dex context.Context) error {
+		return s.Accounts.ResetMFA(dex, userID)
+	})
+}
+
+// changeAccount makes a change in Dex and records it. Once it starts, both
+// finish even if the caller disconnects, because Dex can apply a change and
+// never reply.
+func (s *Service) changeAccount(
+	ctx context.Context, p Principal, action string, detail map[string]any,
+	change func(context.Context) error,
+) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	dex, cancel := detached(ctx)
+	defer cancel()
+	err := change(dex)
+	// If Dex changed the password but could not end the sessions, still record
+	// the change, then report the error.
+	kept := errors.Is(err, dexadmin.ErrPasswordSessionsKept)
+	if err != nil && !kept {
+		return err
+	}
+	if kept {
+		detail = maps.Clone(detail)
+		if detail == nil {
+			detail = map[string]any{}
+		}
+		detail["sessions_ended"] = false
+	}
+	return errors.Join(err, s.Audit(dex, p, Event{
+		Action: action, Target: p.Issuer + "#" + p.Subject, Outcome: OutcomeSucceeded,
+		Detail: detail,
+	}))
+}
+
+// ownLocalAccount returns the signed-in person's local account. API tokens,
+// disabled people and people from other providers are refused.
+func (s *Service) ownLocalAccount(ctx context.Context, p Principal) (string, error) {
+	if p.Kind != KindUser {
+		return "", ErrForbidden
+	}
+	userID, err := s.localUserID(Identity{Issuer: p.Issuer, Subject: p.Subject})
+	if err != nil {
+		return "", err
+	}
+	err = s.Store.InWorkspace(ctx, p.Workspace, func(q *db.Queries) error {
+		user, err := q.FindUser(ctx, db.FindUserParams{Issuer: p.Issuer, Subject: p.Subject})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return ErrForbidden
+		case err != nil:
+			return fmt.Errorf("check the person's account: %w", err)
+		case user.DisabledAt.Valid:
+			return ErrForbidden
+		}
+		return nil
+	})
+	return userID, err
+}
+
+// confirmPassword checks a person's current password. It holds a lock for that
+// person while it counts their recent wrong passwords, checks this one and
+// records it if wrong. So parallel guesses cannot all get past the limit. Once
+// it starts, it finishes even if the caller disconnects, so that every wrong
+// password is recorded.
+func (s *Service) confirmPassword(
+	ctx context.Context, p Principal, userID, password, action string,
+) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	release, err := s.takeDexSlot()
+	if err != nil {
+		return err
+	}
+	defer release()
+	ctx, cancel := detached(ctx)
+	defer cancel()
+	wrong := false
+	err = s.Store.InWorkspace(ctx, p.Workspace, func(q *db.Queries) error {
+		var err error
+		wrong, err = s.checkPassword(ctx, q, p, userID, password)
+		if err != nil || !wrong {
+			return err
+		}
+		// This is saved with the transaction, so the next attempt counts it.
+		return Record(ctx, q, p, Event{
+			Action: action, Target: p.Issuer + "#" + p.Subject, Outcome: OutcomeDenied,
+			Detail: map[string]any{"reason": "wrong current password"},
+		})
+	})
+	if err == nil && wrong {
+		err = ErrWrongPassword
+	}
+	return err
+}
+
+// checkPassword reports whether the password is wrong. It refuses if another
+// check for the same person is running, or after maxDenials recent wrong
+// passwords.
+func (s *Service) checkPassword(
+	ctx context.Context, q *db.Queries, p Principal, userID, password string,
+) (bool, error) {
+	locked, err := q.TryLockPasswordCheck(ctx, p.Actor())
+	if err != nil {
+		return false, fmt.Errorf("lock the person's password check: %w", err)
+	}
+	if !locked {
+		return false, ErrCheckInProgress
+	}
+	denials, err := q.CountRecentDenials(ctx, db.CountRecentDenialsParams{
+		Actor:         p.Actor(),
+		Actions:       []string{actionPasswordChanged, actionOwnMFAReset},
+		WindowMinutes: int32(DenialWindow / time.Minute),
+	})
+	if err != nil {
+		return false, fmt.Errorf("count recent wrong passwords: %w", err)
+	}
+	if denials >= maxDenials {
+		return false, ErrTooManyAttempts
+	}
+	if password == "" || len(password) > maxPasswordBytes {
+		return true, nil
+	}
+	ok, err := s.Accounts.VerifyPassword(ctx, userID, password)
+	return !ok, err
+}

@@ -1,0 +1,828 @@
+/* Overview: the headline strip, then a 12-column grid of panels. */
+
+.overview {
+  /* The trend chart's source colours. Sources past three share the grey band. */
+  --ov-s1: #2a78d6;
+  --ov-s2: #e87ba4;
+  --ov-s3: #6250d6;
+  --ov-s0: #9aa5b1;
+}
+
+[data-theme="dark"] .overview {
+  --ov-s1: #3987e5;
+  --ov-s2: #d55181;
+  --ov-s3: #9085e9;
+  --ov-s0: #5f6b78;
+}
+
+/* Under the head, not beside it, so a lede that wraps never runs under the button. */
+.overview-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.overview .note.warn {
+  margin: 14px 0 0;
+}
+
+.overview .problem {
+  margin: 8px 0 0;
+}
+
+.empty-install {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  margin-top: 20px;
+}
+
+.empty-install p {
+  margin: 0;
+}
+
+.coverage-gaps p {
+  margin: 0;
+}
+
+.coverage-gaps p + p,
+.coverage-gaps ul + p {
+  margin-top: 8px;
+}
+
+.coverage-gaps ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coverage-gaps li + li {
+  margin-top: 4px;
+}
+
+.coverage-gaps .src {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The headline strip: six counts with their change over the week. */
+.hstrip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  margin-top: 20px;
+}
+
+.hs {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: 14px 18px;
+  border-right: 1px solid var(--rule-soft);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.hs:last-child {
+  border-right: 0;
+}
+
+a.hs:hover .hl,
+a.hs:focus-visible .hl {
+  color: var(--active);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.hl {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.hn2 {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.hn2.hi {
+  color: var(--high);
+}
+
+.hn2.me {
+  color: var(--medium-ink);
+}
+
+/* Unknown is words, never a number, and stays quiet beside the counts. */
+.hn2.unknown {
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--ink-2);
+  padding-block: 6px 3px;
+}
+
+.dl {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.dl.bad {
+  color: var(--high);
+}
+
+.dl.good {
+  color: var(--chart-good-ink);
+}
+
+.hnotes {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+/* Panels */
+/* Scoped to the page: the identity page's graph uses .dash for dashed boxes. */
+.overview .dash {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.pnl {
+  min-width: 0;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 14px 16px 16px;
+}
+
+.pnl.s4 {
+  grid-column: span 4;
+}
+
+.pnl.s5 {
+  grid-column: span 5;
+}
+
+.pnl.s7 {
+  grid-column: span 7;
+}
+
+.pnl.s12 {
+  grid-column: span 12;
+}
+
+.pnl header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.pnl h2 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pnl .more {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.pnl .more::after {
+  content: " →";
+}
+
+.pnl-wait {
+  margin: 0;
+}
+
+.tiles {
+  display: grid;
+  gap: 10px;
+}
+
+.tiles.t3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.tiles.t2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tile {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: 12px 8px 10px;
+  text-align: center;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--paper);
+  border: 1px solid var(--rule-soft);
+  border-radius: 5px;
+}
+
+/* A tile that is a link has a control's edge, so it reads as one. */
+a.tile {
+  border-color: var(--edge);
+}
+
+a.tile:hover,
+a.tile:focus-visible {
+  border-color: var(--structure);
+}
+
+.tiles.t2 .tile {
+  padding: 8px 6px 7px;
+}
+
+.tn {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tiles.t2 .tn {
+  font-size: 22px;
+}
+
+.tn.hi {
+  color: var(--high);
+}
+
+.tn.me {
+  color: var(--medium-ink);
+}
+
+.tn.ok {
+  color: var(--chart-good-ink);
+}
+
+/* The ownership donut, with the ring beside its key. The key shows every count as text. */
+.donut {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.donut svg {
+  display: block;
+  width: 140px;
+  height: 140px;
+}
+
+.donut circle {
+  fill: none;
+  stroke-width: 14;
+}
+
+.donut .track {
+  stroke: var(--rule-soft);
+}
+
+.donut .good {
+  stroke: var(--chart-good);
+  background: var(--chart-good);
+}
+
+.donut .warn {
+  stroke: var(--chart-warn);
+  background: var(--chart-warn);
+}
+
+.donut .bad {
+  stroke: var(--chart-bad);
+  background: var(--chart-bad);
+}
+
+.donut .dn {
+  font-size: 24px;
+  font-weight: 600;
+  fill: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.donut .dn.long {
+  font-size: 17px;
+}
+
+.donut .ds {
+  font-size: 12px;
+  fill: var(--ink-2);
+}
+
+.dkey {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.dkey a {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.dkey a:hover span,
+.dkey a:focus-visible span {
+  color: var(--active);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dkey b {
+  font-variant-numeric: tabular-nums;
+}
+
+.tl {
+  font-size: 13px;
+  line-height: 1.25;
+  color: var(--ink-2);
+}
+
+.tnote {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.facts-line {
+  margin: -4px 0 10px;
+}
+
+.mini {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+}
+
+.mini th {
+  padding: 4px 6px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-2);
+  border-bottom: 1px solid var(--rule);
+}
+
+.mini td {
+  padding: 7px 6px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.mini td a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.mini td a:hover,
+.mini td a:focus-visible {
+  color: var(--active);
+  text-decoration: underline;
+}
+
+.mini .r {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini .sev {
+  white-space: normal;
+}
+
+.mini .src {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Rows of the health, source and type panels. */
+.hrow,
+.crow,
+.rank {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule-soft);
+  font-size: 14.5px;
+}
+
+.hrow {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+}
+
+.crow {
+  grid-template-columns: 18px minmax(0, 1.2fr) minmax(60px, 1fr) 48px 96px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a.crow:hover .hn,
+a.crow:focus-visible .hn {
+  color: var(--active);
+  text-decoration: underline;
+}
+
+.crow b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.crow .span-rest {
+  grid-column: 3 / -1;
+}
+
+.hn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pv {
+  font-size: 13px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cbar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+
+.cbar i {
+  display: block;
+  height: 100%;
+}
+
+.cbar i:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.rank {
+  grid-template-columns: minmax(0, 14rem) minmax(60px, 1fr) 56px;
+}
+
+.rank .lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rank .bar {
+  height: 8px;
+  background: var(--rule-soft);
+  border-radius: 4px;
+}
+
+.rank .bar i {
+  display: block;
+  height: 100%;
+  background: var(--structure);
+  border-radius: 4px;
+}
+
+.rank .num {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.lgnd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 2px 0 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.lgnd span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.sw {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* Rows of the top owners panel: initials, name, a bar scaled to the first, and the count. */
+.orow {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(60px, 1fr) 40px;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--rule-soft);
+  font-size: 14.5px;
+}
+
+.orow .av {
+  width: 28px;
+  height: 28px;
+}
+
+.orow .hn {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.orow .hn:hover,
+.orow .hn:focus-visible {
+  color: var(--active);
+  text-decoration: underline;
+}
+
+.orow .cbar i {
+  background: var(--structure);
+}
+
+.orow b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The age chart has one column per age. Unknown stands apart, in stipple, like anything not
+ * read. */
+.agebars {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agebars li {
+  display: grid;
+  grid-template-rows: auto 120px auto;
+  gap: 4px;
+  text-align: center;
+}
+
+.agebars li.unknown {
+  padding-right: 8px;
+  border-right: 1px dashed var(--rule);
+}
+
+.agebars b {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.agebars .col {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-bottom: 1px solid var(--rule);
+}
+
+.agebars .col i {
+  display: block;
+  width: 64%;
+  border-radius: 4px 4px 0 0;
+  background: var(--structure);
+}
+
+.agebars .good .col i {
+  background: var(--chart-good);
+}
+
+.agebars .warn .col i {
+  background: var(--chart-warn);
+}
+
+.agebars .bad .col i {
+  background: var(--chart-bad);
+}
+
+.agebars .unknown .col i {
+  background-color: transparent;
+  background-image: radial-gradient(var(--stipple) 1px, transparent 1.2px);
+  background-size: 4px 4px;
+  box-shadow: inset 0 0 0 1px var(--stipple);
+}
+
+.agebars .al {
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--ink-2);
+}
+
+/* The trend chart */
+.trend-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.seg-tabs {
+  display: inline-flex;
+  margin: -2px 0 8px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.seg-tabs button {
+  padding: 4px 12px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.seg-tabs button + button {
+  border-left: 1px solid var(--rule);
+}
+
+.seg-tabs button[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  background: var(--active-wash);
+}
+
+.seg-tabs button:focus-visible {
+  outline: 2px solid var(--active);
+  outline-offset: -2px;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart text {
+  font-size: 11px;
+  fill: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart .grid {
+  stroke: var(--rule-soft);
+}
+
+.chart .band {
+  fill-opacity: 0.85;
+  stroke: var(--sheet);
+  stroke-width: 1;
+}
+
+.chart .cursor {
+  stroke: var(--ink-2);
+  stroke-dasharray: 2 3;
+}
+
+.readout {
+  min-height: 1.4em;
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scanner health: one cell per scanner. */
+.scn-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  border-top: 1px solid var(--rule-soft);
+}
+
+.scn-cell {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 12px 16px 4px 0;
+  font-size: 14.5px;
+}
+
+.scn-cell + .scn-cell {
+  padding-left: 16px;
+  border-left: 1px solid var(--rule-soft);
+}
+
+@media (max-width: 1100px) {
+  .hstrip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .hs:nth-child(3) {
+    border-right: 0;
+  }
+
+  .hs:nth-child(-n + 3) {
+    border-bottom: 1px solid var(--rule-soft);
+  }
+
+  .pnl.s4,
+  .pnl.s5,
+  .pnl.s7 {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 700px) {
+  .overview-tools {
+    justify-content: flex-start;
+  }
+
+  .scn-cell + .scn-cell {
+    padding-left: 0;
+    border-left: 0;
+    border-top: 1px solid var(--rule-soft);
+  }
+
+  .crow .span-rest {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+
+  /* On a phone the identity's name needs the room. Its type is on its own page. */
+  .mini .kind-col {
+    display: none;
+  }
+
+  .crow {
+    grid-template-columns: 18px minmax(0, 1fr) 48px;
+  }
+
+  .crow .cbar {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+
+  .crow .pv {
+    grid-column: 2 / -1;
+    text-align: left;
+  }
+
+  .rank {
+    grid-template-columns: minmax(0, 1fr) 56px;
+  }
+
+  .rank .bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .donut {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+
+  .donut svg {
+    width: 112px;
+    height: 112px;
+  }
+}
+
+@media (max-width: 600px) {
+  .hstrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hs:nth-child(n) {
+    border-right: 1px solid var(--rule-soft);
+    border-bottom: 1px solid var(--rule-soft);
+  }
+
+  .hs:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .hs:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+
+  .hs {
+    padding: 12px 14px;
+  }
+}

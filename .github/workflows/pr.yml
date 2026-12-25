@@ -1,0 +1,107 @@
+name: Pull request
+
+# The checks every pull request needs, whatever it changes. ci.yml skips changes to Markdown alone.
+# The title and commit message checks are in pr-details.yml, the only workflow that runs when a pull
+# request is edited. The secret scan also runs on main, which keeps its cache warm on GitHub-hosted
+# runners.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+  push:
+    branches: [main]
+
+# Nothing by default: each job grants only what it needs.
+permissions: {}
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOTELEMETRY: "off"
+
+# Linux jobs run where the repository variable LINUX_RUNNER says. Unset means GitHub's
+# ubuntu-latest. ["self-hosted","ilune"] means Ilune's own runner, which needs Docker, gcc,
+# psql, shellcheck, npm, curl and unzip. Dependabot's pull requests always use ubuntu-latest,
+# because their dependency code is unreviewed and the runner keeps its disk between jobs. Go
+# jobs on Ilune's runner use its own Go caches, not the Actions cache (see
+# .github/actions/setup-go).
+jobs:
+  # Betterleaks scans the whole history, Markdown included. It is pinned in
+  # tools/go.mod, where Dependabot updates it.
+  secrets:
+    name: Secrets in history
+    permissions:
+      contents: read # check out the repository
+    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: go
+        uses: ./.github/actions/setup-go
+      - name: Scan
+        run: go tool -modfile=tools/go.mod betterleaks git --redact --no-banner .
+      - if: github.event_name == 'push' && steps.go.outputs.key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go.outputs.paths }}
+          key: ${{ steps.go.outputs.key }}
+
+  # Markdown included, so it runs here rather than in ci.yml. It needs only git and bash. Its own
+  # tests run with the other tool scripts in ci.yml.
+  private-refs:
+    name: Private references
+    permissions:
+      contents: read # check out the repository
+    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check
+        run: tools/check-private-refs.sh
+
+  # rumdl checks the structure of every Markdown file, with the rules in .rumdl.toml. When the
+  # site's pages, its configuration, its tools or this workflow change, Zensical also builds the
+  # site from docs/ in strict mode, which fails on a link to a missing page or heading, and
+  # tools/docs/check_nav.py fails on a page missing from the navigation or listed without a page.
+  # tools/docs/uv.lock pins both tools and every package they need, with their hashes.
+  docs:
+    name: Docs (rumdl, Zensical)
+    permissions:
+      contents: read # check out the repository
+    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 10
+    steps:
+      # The pull request's merge commit and its first parent, the base branch, are enough.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: files
+        name: Find whether the site changed
+        run: |
+          if ! git diff --quiet HEAD^1 HEAD -- docs zensical.toml tools/docs \
+            .github/workflows/pr.yml; then
+            echo "site=true" >>"$GITHUB_OUTPUT"
+          fi
+      # No cache, because a cache that one pull request wrote could give another a different build.
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.8"
+          enable-cache: false
+      - name: Check the Markdown
+        run: uv run --locked --project tools/docs rumdl check --output-format github .
+      - if: steps.files.outputs.site == 'true'
+        name: Test the navigation check
+        run: uv run --locked --project tools/docs python -I -m unittest discover -s tools/docs
+      - if: steps.files.outputs.site == 'true'
+        name: Check the navigation
+        run: uv run --locked --project tools/docs python -I tools/docs/check_nav.py zensical.toml
+      - if: steps.files.outputs.site == 'true'
+        name: Build the site
+        run: uv run --locked --project tools/docs zensical build --strict

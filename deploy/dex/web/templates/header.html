@@ -1,0 +1,30 @@
+{{/* Ilune's header for Dex's pages. Derived from Dex v2.46.1 web/templates/header.html
+     (Apache License 2.0, https://github.com/dexidp/dex): Ilune's symbol and name replace
+     Dex's logo, as the web app's header shows them, and the favicon is Ilune's. */}}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Sign in to {{ issuer }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <link href="{{ url .ReqPath "static/main.css" }}" rel="stylesheet">
+    <link href="{{ url .ReqPath "theme/styles.css" }}" rel="stylesheet">
+    <link rel="icon" type="image/svg+xml" href="{{ url .ReqPath "theme/favicon.svg" }}">
+  </head>
+
+  <body class="theme-body">
+    <header class="theme-navbar">
+      <span class="ilune-wordmark">
+        <svg class="ilune-symbol" viewBox="30.5 30.5 119 119" aria-hidden="true">
+          <g fill="none" stroke="#ffbe24" stroke-width="19" stroke-linecap="round">
+            <path d="M140 40V102"/>
+            <path d="M69.29 69.29L113.13 113.13"/>
+            <path d="M40 140H102"/>
+          </g>
+        </svg>
+        <span class="ilune-word">ilune</span>
+      </span>
+    </header>
+
+    <main class="dex-container">

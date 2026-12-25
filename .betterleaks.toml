@@ -1,0 +1,20 @@
+# Betterleaks settings: the default rules, minus values that are fake on purpose:
+#   - the throwaway database passwords of the Compose stack, the CI services and the tests
+#   - the marker tests plant to prove a value never reaches Ilune's output
+#   - a test's base64 "fake-token"
+#   - the oauth2_password credential type name
+#   - the "administrator" and "signed-in" roles, which the web UI's generated role map gives the
+#     resetLocalPassword and changeMyPassword operations
+#   - the fake ID token "carol-id-token" a self-service test signs in with
+#   - the paging token in Microsoft's sample Key Vault response ("vault-pesky-jury-73076" in
+#     base64)
+filter = '''
+finding["secret"] in [
+    "ilune-dev", "ilune-dev-superuser", "dex-dev", "ci", "ci-superuser",
+    "SECRET-VALUE-MUST-NEVER-APPEAR", "ZmFrZS10b2tlbg==", "oauth2_password",
+    "dmF1bHQtcGVza3ktanVyeS03MzA3Ng==", "administrator", "signed-in", "carol-id-token",
+]
+'''
+
+[extend]
+useDefault = true

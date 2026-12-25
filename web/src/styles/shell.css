@@ -1,0 +1,333 @@
+.skip {
+  position: absolute;
+  left: 12px;
+  top: -48px;
+  z-index: 10;
+  background: var(--sheet);
+  border: 1px solid var(--active);
+  padding: 8px 12px;
+}
+
+.skip:focus {
+  top: 8px;
+}
+
+/* Top bar */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 0 var(--page-pad);
+  height: var(--bar-height);
+  border-bottom: 1px solid var(--top-rule);
+  background: var(--top);
+  color: var(--top-ink);
+}
+
+/* On navy, focus is the brand gold in both themes, because the light theme's dark gold would
+ * vanish. */
+.top > a:focus-visible,
+.top nav a:focus-visible,
+.top-tools > button:focus-visible {
+  outline-color: var(--brand-gold);
+}
+
+/* The compact lockup: the symbol, then "ilune" as live text in the UI font, sized to the menu. */
+.wordmark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  color: var(--top-ink);
+  text-decoration: none;
+}
+
+.wordmark .sym {
+  display: block;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-top: -2px;
+}
+
+.wordmark .word {
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  font-size-adjust: none;
+}
+
+.top nav {
+  display: flex;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  overflow-x: auto;
+}
+
+.top nav a {
+  display: flex;
+  align-items: center;
+  color: var(--top-ink-2);
+  text-decoration: none;
+  padding: 2px 10px 0;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  transition:
+    color 120ms ease-out,
+    border-color 160ms ease-out;
+}
+
+.top nav a:hover {
+  color: var(--top-ink);
+  border-bottom-color: var(--top-edge);
+}
+
+.top nav a[aria-current="page"] {
+  color: var(--top-ink);
+  border-bottom-color: var(--brand-gold);
+  font-weight: 600;
+}
+
+.top-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.icon-btn {
+  flex: none;
+  background: none;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--ink-2);
+}
+
+.icon-btn:hover {
+  color: var(--ink);
+  border-color: var(--ink-2);
+}
+
+.top .icon-btn {
+  border-color: var(--top-edge);
+  color: var(--top-ink-2);
+}
+
+.top .icon-btn:hover {
+  color: var(--top-ink);
+  border-color: var(--top-ink-2);
+}
+
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Account menu */
+.who {
+  anchor-name: --who;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 5px 8px;
+  color: var(--top-ink-2);
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.who:hover {
+  color: var(--top-ink);
+  border-color: var(--top-edge);
+}
+
+.who svg {
+  width: 14px;
+  height: 14px;
+}
+
+.who-person {
+  display: none;
+}
+
+.account {
+  position-anchor: --who;
+  position-area: bottom span-left;
+  margin: 6px 0 0;
+  inset: auto;
+  min-width: 240px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 12px 28px -14px rgb(var(--shadow) / 0.45);
+}
+
+@supports not (position-area: bottom) {
+  .account {
+    position: fixed;
+    inset: calc(var(--bar-height) + 4px) var(--page-pad) auto auto;
+    margin: 0;
+  }
+}
+
+.account-name {
+  margin: 0;
+  font-weight: 600;
+}
+
+.account-role {
+  margin: 2px 0 12px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.account .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+@media (max-width: 900px) {
+  /* The sections scroll sideways in a separate row under the bar. */
+  .top {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 0 14px;
+  }
+
+  .wordmark,
+  .top-tools {
+    height: var(--bar-height);
+  }
+
+  .top nav {
+    order: 3;
+    flex-basis: 100%;
+    height: 44px;
+    margin: 0 calc(-1 * var(--page-pad));
+    padding: 0 calc(var(--page-pad) - 10px);
+    border-top: 1px solid var(--top-rule);
+    scroll-padding-inline: var(--page-pad);
+    scrollbar-width: none;
+  }
+
+  .who-label {
+    display: none;
+  }
+
+  .who-person {
+    display: block;
+  }
+
+  .who {
+    border-color: var(--top-edge);
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .who-chevron {
+    display: none;
+  }
+}
+
+/* Screens outside the app, for signing in, waiting for a role and failures. */
+.title-block {
+  background: var(--band);
+  color: var(--band-ink);
+  border-bottom: 1px solid var(--band-rule);
+}
+
+.title-block-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 34px var(--page-pad) 30px;
+  box-sizing: content-box;
+}
+
+.title-block h1 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--band-heading);
+}
+
+.title-block .lede {
+  color: var(--band-ink-2);
+  font-size: 16.5px;
+  margin-top: 6px;
+}
+
+.title-block .actions {
+  margin-top: 18px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.status {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 28px var(--page-pad);
+  color: var(--ink-2);
+  box-sizing: content-box;
+}
+
+/* Source marks: the owner's logo or Ilune's neutral mark (shell/SourceMark.tsx). The mark's font
+ * size equals its size, so the monogram scales with it. */
+.source-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  vertical-align: -3px;
+  line-height: 1;
+}
+
+.source-mark img,
+.source-mark .source-drawing {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+[data-theme="dark"] .source-mark .on-light,
+html:not([data-theme="dark"]) .source-mark .on-dark {
+  display: none;
+}
+
+/* A black logo would vanish on the dark background. Inverted, it reads as the owner's white one. */
+[data-theme="dark"] .source-mark .invert-on-dark {
+  filter: invert(1);
+}
+
+.source-monogram {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  font-size: 0.47em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  font-size-adjust: none;
+}

@@ -1,0 +1,564 @@
+/* The Identities list: the sheet index, the legend that filters and the gazetteer. */
+
+.mark {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.mark.high {
+  color: var(--high);
+}
+.mark.medium {
+  color: var(--medium);
+}
+.mark.low,
+.mark.none {
+  color: var(--low);
+}
+
+/* Sheet index */
+.index {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) 1fr;
+  border-bottom: 1px solid var(--rule);
+  background: var(--band);
+  color: var(--band-ink);
+}
+.total {
+  padding: 22px 28px;
+  border-right: 1px solid var(--band-rule);
+}
+.total .n {
+  font-size: 44px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--band-heading);
+  font-variant-numeric: tabular-nums;
+}
+.total .what {
+  margin-top: 6px;
+  font-size: 16px;
+}
+.sheets {
+  display: flex;
+  min-width: 0;
+}
+.sheets .sheet-tile {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.sheet-tile {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-right: 1px solid var(--band-rule);
+  color: var(--band-ink);
+  padding: 18px 24px;
+  cursor: pointer;
+  position: relative;
+  font: inherit;
+}
+.sheet-tile:hover {
+  background: color-mix(in srgb, var(--band-ink) 6%, transparent);
+}
+.sheet-tile[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--band-link) 16%, transparent);
+}
+.sheet-tile[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--band-link);
+}
+.sheet-tile:focus-visible {
+  outline: 2px solid var(--band-link);
+  outline-offset: -2px;
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--band-heading);
+}
+.sheet-name {
+  font-size: 17px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+.sheet-meta {
+  color: var(--band-ink-2);
+  font-size: 14px;
+}
+.cells {
+  display: flex;
+  gap: 3px;
+  margin-top: 10px;
+}
+.cell {
+  width: 22px;
+  height: 14px;
+  border: 1px solid var(--band-heading);
+  background: var(--band-heading);
+  opacity: 0.85;
+}
+.cell.unsurveyed {
+  background-color: transparent;
+  background-image: radial-gradient(var(--band-stipple) 1px, transparent 1.2px);
+  background-size: 4px 4px;
+  border-color: var(--band-stipple);
+  opacity: 1;
+}
+.coverage-line {
+  font-size: 13.5px;
+  margin-top: 6px;
+  color: var(--band-ink-2);
+}
+.coverage-line em {
+  color: var(--band-ink);
+}
+.sheet-add {
+  display: flex;
+  align-items: flex-start;
+  padding: 18px 24px;
+  color: var(--band-link);
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+  border-right: 1px solid var(--band-rule);
+}
+.sheet-add:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sheets.compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+}
+.sheets.compact .sheet-tile,
+.sheets.compact .sheet-add,
+.sheet-more {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--band-rule);
+}
+.sheets.compact .sheet-name {
+  font-size: 15.5px;
+  margin-top: 2px;
+}
+.sheets.compact .cells {
+  margin-top: 6px;
+}
+.sheets.compact .cell {
+  width: 16px;
+  height: 10px;
+}
+.sheet-more {
+  background: none;
+  border: 0;
+  border-right: 1px solid var(--band-rule);
+  color: var(--band-link);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+/* Body: legend beside the gazetteer */
+.identities .body {
+  display: grid;
+  grid-template-columns: 284px minmax(0, 1fr);
+  align-items: start;
+}
+.legend {
+  border-right: 1px solid var(--rule);
+  padding: 18px 0 40px;
+  position: sticky;
+  top: var(--bar-height);
+  max-height: calc(100vh - var(--bar-height));
+  overflow-y: auto;
+  background: var(--paper);
+}
+.legend h2 {
+  margin: 0;
+  padding: 0 22px 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--structure);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.legend h2 button {
+  background: none;
+  border: 0;
+  color: var(--active);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 400;
+  padding: 0;
+}
+.group {
+  margin: 0;
+  padding: 10px 0 6px;
+  border: 0;
+  border-top: 1px solid var(--rule-soft);
+  min-inline-size: 0;
+}
+.group-title {
+  padding: 0 22px 4px;
+  color: var(--ink-2);
+  float: left;
+  width: 100%;
+}
+.group-title + * {
+  clear: both;
+}
+.key {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 4px 22px;
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.key:hover {
+  background: var(--row-hover);
+}
+.key:focus-visible {
+  outline: 2px solid var(--active);
+  outline-offset: -2px;
+}
+.key .count {
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.key[aria-pressed="true"] {
+  background: var(--active-wash);
+  box-shadow: inset 2px 0 0 var(--active);
+}
+.key[aria-pressed="true"] .count {
+  color: var(--active);
+  font-weight: 600;
+}
+.key.zero {
+  color: var(--ink-2);
+}
+
+/* Gazetteer */
+.gaz {
+  padding: 18px var(--page-pad) 48px;
+  min-width: 0;
+}
+.subtabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 14px;
+}
+.subtabs a {
+  padding: 7px 12px 6px;
+  text-decoration: none;
+  color: var(--ink-2);
+  border-bottom: 2px solid transparent;
+}
+.subtabs a[aria-current="page"] {
+  color: var(--ink);
+  border-bottom-color: var(--structure);
+  font-weight: 600;
+}
+/* Tab explainer: one sentence under a row of tabs that says what the open tab holds. */
+.tab-what {
+  margin: 0 0 14px;
+  max-width: 80ch;
+  color: var(--ink-2);
+}
+.gaz-head {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.search {
+  flex: 1 1 320px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--edge);
+  background: var(--sheet);
+  border-radius: 3px;
+  padding: 0 10px;
+  height: 38px;
+  color: var(--ink-2);
+}
+.search:focus-within {
+  outline: 2px solid transparent;
+  border-color: var(--active);
+  box-shadow: 0 0 0 1px var(--active);
+}
+.search input {
+  border: 0;
+  outline: 0;
+  background: none;
+  flex: 1;
+  font: inherit;
+  color: var(--ink);
+  height: 100%;
+}
+.search input::placeholder {
+  color: var(--ink-2);
+}
+.type-filter {
+  font-weight: 600;
+}
+.type-filter select {
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  height: 38px;
+  padding: 0 8px;
+  max-width: 100%;
+}
+.type-filter select:focus-visible {
+  outline: 2px solid transparent;
+  border-color: var(--active);
+  box-shadow: 0 0 0 1px var(--active);
+}
+.sentence {
+  display: block;
+  margin: 14px 0 12px;
+  font-size: 16px;
+  min-height: 24px;
+}
+.sentence strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sentence .f {
+  color: var(--active);
+  font-weight: 600;
+}
+.neatline {
+  border: 1px solid var(--structure);
+  padding: 3px;
+  background: var(--sheet);
+}
+.neatline-inner {
+  border: 1px solid var(--rule);
+  overflow-x: auto;
+}
+.gaz table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 980px;
+}
+.gaz thead th {
+  text-align: left;
+  color: var(--structure);
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--structure);
+  white-space: nowrap;
+  background: var(--sheet);
+}
+.gaz thead th button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.gaz thead th button:hover {
+  color: var(--ink);
+}
+.gaz thead th[aria-sort] button::after {
+  content: "";
+  border: 4px solid transparent;
+}
+.gaz thead th[aria-sort="ascending"] button::after {
+  border-bottom-color: currentColor;
+  margin-top: -4px;
+}
+.gaz thead th[aria-sort="descending"] button::after {
+  border-top-color: currentColor;
+  margin-top: 4px;
+}
+.gaz tbody td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--rule-soft);
+  vertical-align: top;
+}
+.gaz tbody tr:hover td {
+  background: var(--row-hover);
+}
+.gaz tbody tr.rowlink {
+  cursor: pointer;
+}
+.gaz td.empty {
+  padding: 28px 12px;
+  color: var(--ink-2);
+}
+.gaz td.empty strong {
+  display: block;
+  color: var(--ink);
+}
+td.c-used,
+td.c-type,
+td.c-src {
+  white-space: nowrap;
+}
+.name {
+  font-weight: 600;
+}
+.name a {
+  color: var(--ink);
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+.name a:hover {
+  color: var(--active);
+}
+.name-sub,
+.src-sub {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.src-sub {
+  display: block;
+  margin-left: 22px;
+}
+.src {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+.dim {
+  color: var(--ink-2);
+}
+.nm {
+  font-style: italic;
+  color: var(--ink-2);
+}
+.unv {
+  font-style: italic;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.owner-warn {
+  color: var(--medium-ink);
+  font-weight: 500;
+}
+.owner-bad {
+  color: var(--high);
+  font-weight: 500;
+}
+.sev {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.sev.high {
+  color: var(--high);
+}
+.sev.medium {
+  color: var(--medium-ink);
+}
+.sev.low {
+  color: var(--low);
+}
+.issue {
+  display: block;
+  color: var(--ink);
+  white-space: normal;
+}
+.more {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+tr.absent td {
+  color: var(--ink-2);
+}
+tr.absent .name a {
+  font-weight: 500;
+  text-decoration: line-through dashed 1px;
+  text-decoration-color: var(--ink-2);
+}
+.absent-tag {
+  font-style: italic;
+  font-size: 13.5px;
+}
+.pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.pager .btns {
+  display: flex;
+  gap: 6px;
+}
+.problem {
+  color: var(--high);
+}
+
+@media (max-width: 1000px) {
+  .index {
+    grid-template-columns: 1fr;
+  }
+  .total {
+    border-right: 0;
+    border-bottom: 1px solid var(--band-rule);
+  }
+  .sheets {
+    overflow-x: auto;
+  }
+  .identities .body {
+    grid-template-columns: 1fr;
+  }
+  .legend {
+    position: static;
+    max-height: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+}
+
+/* On a narrow screen the legend opens on request, so the list comes first. */
+.legend-toggle {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .legend-toggle {
+    display: inline-flex;
+  }
+  .legend:not(.open) {
+    display: none;
+  }
+}

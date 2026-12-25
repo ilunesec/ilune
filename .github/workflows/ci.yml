@@ -1,0 +1,331 @@
+name: CI
+
+# A pull request that changes Markdown alone builds and tests nothing, so it skips this workflow;
+# docs/connect/ and connectors/*/SETUP.md are the exception, because the tests in
+# internal/docscheck read those pages. Every push to main runs it whatever it changes: the release
+# workflow releases a commit only when its checks passed on main, so a Markdown-only commit there
+# needs them too.
+# Checks every pull request needs, whatever it changes, are in pr.yml and pr-details.yml.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["**", "!**.md", "docs/connect/**", "connectors/*/SETUP.md"]
+
+# Nothing by default: each job grants only what it needs.
+permissions: {}
+
+# Keep the Go toolchain from collecting telemetry on CI runners.
+env:
+  GOTELEMETRY: "off"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every job has a time limit well above its usual run, so a hang stops there and
+# not at GitHub's six-hour limit.
+# Linux jobs run where the repository variable LINUX_RUNNER says. Unset means GitHub's
+# ubuntu-latest. ["self-hosted","ilune"] means Ilune's own runner, which needs Docker, gcc,
+# psql, shellcheck and npm. Dependabot's pull requests always use ubuntu-latest, because their
+# dependency code is unreviewed and the runner keeps its disk between jobs. Go jobs on Ilune's
+# runner use its own Go caches, not the Actions cache (see .github/actions/setup-go).
+jobs:
+  lint:
+    name: Lint
+    permissions:
+      contents: read # check out the repository
+    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: go
+        uses: ./.github/actions/setup-go
+      # The quick checks first, so a slip fails in seconds rather than after the build.
+      # golangci-lint is pinned in tools/go.mod, where Dependabot updates it.
+      - name: Formatting
+        run: go tool -modfile=tools/go.mod golangci-lint fmt --diff
+      # The script behind the commit-msg hook and the commit message check in pr-details.yml. bats
+      # is pinned in tools/bats/package-lock.json, where Dependabot updates it.
+      - name: Commit message checker
+        run: |
+          shellcheck tools/check-commit-message.sh
+          go tool -modfile=tools/go.mod shfmt -i 2 -d tools/check-commit-message.sh \
+            tools/check-commit-message.bats
+          tools/bats/run tools/check-commit-message.bats
+      - name: golangci-lint
+        run: go tool -modfile=tools/go.mod golangci-lint run
+      # The files that the experimental tag adds are linted only with the tag.
+      - name: golangci-lint (experimental connectors)
+        run: go tool -modfile=tools/go.mod golangci-lint run --build-tags experimental
+      # Files built only for Windows or macOS, such as internal/dexadmin/lock_windows.go, are
+      # linted only when golangci-lint loads the packages for that system. These are steps rather
+      # than a matrix so they reuse this job's Go and lint caches. `go tool` would build the linter
+      # for GOOS as well, so -n builds it for the runner and prints its path instead of running it.
+      - name: golangci-lint (Windows and macOS)
+        run: |
+          lint=$(go tool -n -modfile=tools/go.mod golangci-lint)
+          failed=0
+          for goos in windows darwin; do
+            echo "== GOOS=$goos"
+            GOOS="$goos" "$lint" run || failed=1
+          done
+          exit "$failed"
+      # tools/loadtest is a separate module, so the steps above skip it.
+      - name: golangci-lint (load test tool)
+        working-directory: tools/loadtest
+        run: go tool -modfile=../go.mod golangci-lint run ./...
+      # deadcode is pinned in tools/go.mod. The size ratchet compares the tree with
+      # tools/size-baseline.txt.
+      - name: Dead code
+        run: tools/check-deadcode.sh
+      - name: Tool scripts and size ratchet
+        run: |
+          shellcheck tools/check-size.sh tools/check-deadcode.sh tools/check-docker.sh \
+            tools/check-private-refs.sh tools/bats/run
+          go tool -modfile=tools/go.mod shfmt -i 2 -d tools/check-size.sh tools/check-size.bats \
+            tools/check-deadcode.sh tools/check-docker.sh tools/check-docker.bats \
+            tools/check-private-refs.sh tools/check-private-refs.bats tools/bats/run
+          tools/bats/run tools/check-size.bats tools/check-docker.bats tools/check-private-refs.bats
+          tools/check-size.sh
+      # Every target .goreleaser.yaml ships, including arm64, which no CI runner here tests.
+      - name: Build and vet every release target
+        run: |
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            echo "== $target"
+            GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 go build ./...
+            GOOS="${target%/*}" GOARCH="${target#*/}" CGO_ENABLED=0 go vet ./...
+          done
+          # The tag adds no code that depends on the platform, so one vet covers it.
+          go vet -tags experimental ./...
+      # Every third-party license in what a release ships, so that a new dependency with a missing
+      # or unexpected license fails its own pull request. It runs after the build above, which
+      # leaves the targets compiled. The web app's packages are part of it, so they are installed.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.2
+          package-manager-cache: false
+      - name: Third-party licenses
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: |
+          corepack enable pnpm
+          (cd web && pnpm install --frozen-lockfile --prod)
+          cd tools
+          go tool golangci-lint run ./licenses/...
+          # -count=1, because Go would replay a cached pass after a dependency changed. The test
+          # reads the dependencies through other programs, which the test cache does not follow.
+          go test -count=1 ./licenses
+      - if: github.event_name == 'push' && steps.go.outputs.key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go.outputs.paths }}
+          key: ${{ steps.go.outputs.key }}
+
+  test:
+    name: Test
+    permissions:
+      contents: read # check out the repository
+    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18.6-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+        env:
+          POSTGRES_PASSWORD: ci-superuser
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+    env:
+      ILUNE_TEST_DATABASE_URL: postgres://ilune:ci@localhost:5432/ilune_test?sslmode=disable
+      ILUNE_TEST_SUPERUSER_URL: postgres://postgres:ci-superuser@localhost:5432/ilune_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: go
+        uses: ./.github/actions/setup-go
+      - name: Check go.mod is tidy
+        run: go mod tidy -diff
+      - name: Create the database role and databases
+        run: deploy/postgres/init.sh
+        env:
+          POSTGRES_USER: postgres
+          PGHOST: localhost
+          PGPASSWORD: ci-superuser
+          ILUNE_DB_PASSWORD: ci
+      - name: Check generated database code is up to date
+        run: go tool -modfile=tools/go.mod sqlc diff -f internal/store/sqlc.yaml
+      # Without -race, because under the race detector its generator tests take about three minutes,
+      # against twelve seconds without. Run it with -race locally after you change its concurrency.
+      - name: Test the load test tool
+        working-directory: tools/loadtest
+        run: |
+          go mod tidy -diff
+          go test ./...
+      # gotestsum runs go test and also writes each test's result to junit-go.xml. Its
+      # standard-quiet output is go test's own, which the coverage summary reads.
+      - name: Test with race detector
+        run: |
+          set -o pipefail
+          go tool -modfile=tools/go.mod gotestsum --format standard-quiet --junitfile junit-go.xml \
+            -- -race -covermode=atomic -coverprofile=coverage.out ./... | tee test.log
+      # The run above is the release build. The experimental tag changes only which connectors are
+      # registered, so only the packages that use that registry run again.
+      - name: Test with the experimental connectors
+        run: go test -race -tags experimental ./internal/integrations ./cmd/ilune ./cmd/ilune-server
+      # Test results go to Codecov after a failed run too, which is what shows a flaky test.
+      - name: Upload Go test results to Codecov
+        if: ${{ !cancelled() && github.event.pull_request.user.login != 'dependabot[bot]' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          files: junit-go.xml
+          flags: go
+          disable_search: true
+          plugins: noop
+          fail_ci_if_error: false
+      # Coverage per package, on the run's summary page.
+      - name: Coverage summary
+        run: |
+          {
+            echo "### Test coverage"
+            echo
+            echo "| Package | Coverage |"
+            echo "| --- | --- |"
+            awk '$1 == "ok" && /coverage:/ {
+              for (i = 1; i < NF; i++) if ($i == "coverage:" && $(i + 1) ~ /%$/) print "| " $2 " | " $(i + 1) " |"
+            }' test.log
+            echo
+            echo "Total: $(go tool cover -func=coverage.out | awk '/^total:/ {print $NF}')"
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Codecov keeps coverage over time and shows it on pull requests. Only coverage.out is
+      # sent (no search for other reports). An upload failure does not fail CI, because a
+      # third-party outage says nothing about the code. Dependabot's runs get no Actions
+      # secrets, so they skip it.
+      - name: Upload coverage to Codecov
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage.out
+          flags: go
+          disable_search: true
+          plugins: noop
+          fail_ci_if_error: false
+      - name: Vulnerability check
+        # With the tag, so that it also follows calls into the unfinished connectors.
+        run: go tool -modfile=tools/go.mod govulncheck -tags experimental ./...
+      - if: github.event_name == 'push' && steps.go.outputs.key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go.outputs.paths }}
+          key: ${{ steps.go.outputs.key }}
+
+  # The web UI that `ilune-server` hosts. pnpm comes from Corepack at the version and hash
+  # web/package.json pins. Dependencies install with scripts off (pnpm-workspace.yaml).
+  web:
+    name: Web UI
+    permissions:
+      contents: read # check out the repository
+    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.2
+      - name: Enable pnpm
+        run: corepack enable pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Audit dependencies
+        run: pnpm audit --audit-level=moderate
+      - name: Check the API types and roles match the contract
+        run: |
+          pnpm api
+          git diff --exit-code -- src/api/
+      - name: Lint
+        run: pnpm lint
+      - name: Check formatting
+        run: pnpm format:check
+      - name: Unused files, exports and dependencies
+        run: pnpm knip
+      - name: Test
+        run: pnpm test --reporter=default --reporter=junit --outputFile.junit=junit-web.xml
+      - name: Upload web test results to Codecov
+        if: ${{ !cancelled() && github.event.pull_request.user.login != 'dependabot[bot]' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          report_type: test_results
+          files: web/junit-web.xml
+          flags: web
+          disable_search: true
+          plugins: noop
+          fail_ci_if_error: false
+      # The script that shows the setup key on Dex's one-time code page, linted and formatted
+      # with the web UI's rules, then tested with Node's own runner. jsQR.js beside it is a
+      # vendored copy and is left as published.
+      - name: Check the Dex theme's setup-key script
+        working-directory: .
+        run: |
+          web/node_modules/.bin/oxlint -c web/.oxlintrc.json --deny-warnings \
+            deploy/dex/web/themes/ilune/setup-key.js deploy/dex/web/test/setup-key.test.mjs
+          web/node_modules/.bin/oxfmt -c web/.oxfmtrc.json --check \
+            deploy/dex/web/themes/ilune/setup-key.js deploy/dex/web/test/setup-key.test.mjs
+          node --test deploy/dex/web/test/setup-key.test.mjs
+      # The build checks types first. The control plane serves the result.
+      - name: Build
+        run: pnpm build
+
+  # Ilune ships macOS and Windows binaries, so its tests run there too. The database tests need the
+  # Postgres service and run on Linux only. So does the race detector, which needs a C toolchain on
+  # Windows. macOS runs on Intel, because Apple Silicon runners never start for this private
+  # repository (October 2026). The cross-build step in lint covers arm64 compilation.
+  #
+  # A private repository pays 10x for macOS and 2x for Windows minutes. So this job runs on pushes
+  # to main while the repository variable OTHER_PLATFORMS is "on", and on pull requests labelled
+  # full-ci. Add the label, then push a commit: labelling alone starts nothing, and a re-run keeps
+  # the labels the run started with. Unset OTHER_PLATFORMS while the Actions allowance is spent, so
+  # main is not marked failed by jobs that cannot start.
+  test-other-platforms:
+    name: Test on other platforms
+    permissions:
+      contents: read # check out the repository
+    if: >-
+      (github.event_name == 'push' && vars.OTHER_PLATFORMS == 'on') ||
+      contains(github.event.pull_request.labels.*.name, 'full-ci')
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: go
+        uses: ./.github/actions/setup-go
+      - name: Test
+        run: go test ./...
+      - if: github.event_name == 'push' && steps.go.outputs.key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go.outputs.paths }}
+          key: ${{ steps.go.outputs.key }}

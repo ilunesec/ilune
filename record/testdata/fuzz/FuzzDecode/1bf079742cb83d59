@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"type\":\"header\",\"schema\":\"0\",\"connector\":{\"id\":\"000\",\"version\":\"00000\"},\"runtime\":\"00000\",\"source\":{\"000000000\":\"0000\"},\"scope\":[\"a00000000000/000000\",\"a000000000000000/000000\"],\"started_at\":\"0000-10-10T0:00:00Z\",\"origin\":{\"hostname\":\"\",\"ci_job_url\":\"https://0\"}}")

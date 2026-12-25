@@ -1,0 +1,796 @@
+# What Ilune should report about each fixture and scenario of the Azure test bed
+# (a set of test tenants kept outside this repository). It lives here, next to the code
+# that produces the records, so a connector change and its expectation change
+# land in one commit. Fixture names are the contract between this file and the test bed.
+#
+# status:
+#   now      checkable against Ilune as it is
+#   planned  needs work not built yet, named in `needs`
+#   gap      Ilune cannot see this; recorded so no one assumes it can
+#
+# Within an entry, `planned:` holds the parts that wait on other work, with
+# their own `needs`, as a list when they wait on different work; the rest of the
+# entry is checkable as its status says.
+# `requires:` names a condition of the fixture itself; when it does not hold,
+# the entry's `otherwise:` applies instead.
+#
+# Findings use the check names in internal/findings; a finding that waits on
+# other work sits under the entry's `planned:`. `not_findings:` names checks that
+# must not match, where the fixture is built to sit just past one.
+#
+# record fields: type and kind as emitted; class, key_info, certificate, state, expiry
+# and source_state as in record/record.go. Relationships use the rel names in
+# record/record.go. "expiry: past" means a date before the scan. "expiry: created + 7 days"
+# means 7 days after New-Decoys.ps1 created the fixture. Once a scan runs past that date,
+# the fixture shows as expired (credential_expired, not credential_expiring) until the
+# decoys are created again. Any dated fixture, such as one ending at created + 365 days,
+# likewise shows credential_expiring for the last 30 days before its date; an entry that
+# lists no expiry finding describes the fixture before then.
+# "scopes: rbac" means the entry, its vault, the vault's resource group, its subscription,
+# and the scopes above the subscription (the tenant root and any management group, read
+# by the inherited_role_assignments unit); a certificate also carries the scope of the
+# secret that backs it, <vault>/secrets/<name>. "scopes: vault" means its vault alone.
+# A relationship's "access" lists the entry classes the grant gives access to.
+
+version: 1
+
+profiles:
+  tb-a-entra: {connector: entra, tenant: A}
+  tb-b-entra: {connector: entra, tenant: B}
+  tb-b-azure: {connector: azure, tenant: B}
+
+fixtures:
+  # --- Tenant A: application credentials -----------------------------------
+  - id: a-secret-active
+    fixture: "tb-a-credential-states / secret tb-decoy-active"
+    profile: tb-a-entra
+    status: now
+    record: {type: credential, kind: secret, state: active, expiry: created + 365 days}
+  - id: a-secret-expiring
+    fixture: "tb-a-credential-states / secret tb-decoy-expiring"
+    profile: tb-a-entra
+    status: now
+    record: {type: credential, kind: secret, state: active, expiry: created + 7 days}
+    findings: [credential_expiring]
+    note: >-
+      From created + 7 days Entra marks the secret inactive and the finding is
+      credential_expired (seen in the scan of 22 Nov 2026).
+  - id: a-secret-expired
+    fixture: "tb-a-credential-states / secret tb-decoy-expired"
+    profile: tb-a-entra
+    status: now
+    # Entra derives state from the validity window, so an expired secret is inactive.
+    record: {type: credential, kind: secret, state: inactive, expiry: past}
+    findings: [credential_expired]
+    requires: Entra accepted the past end date (New-Decoys.ps1 printed no fallback warning).
+    otherwise:
+      record: {expiry: created + 1 day}
+      findings: [credential_expiring]
+      note: >-
+        Entra refused the past end date, so New-Decoys.ps1 set one day instead. On the day
+        of creation the secret is active and expiring; from the next day it is inactive and
+        expired, as the entry expects. The decoys created on 3 Nov 2026 took this path (seen
+        in the scan of 22 Nov 2026).
+  - id: a-secret-long-lived
+    fixture: "tb-a-credential-states / secret tb-decoy-long-lived"
+    profile: tb-a-entra
+    status: now
+    # Entra has no "never expires": a long-lived secret carries a date 99 years out.
+    record: {type: credential, kind: secret, state: active, expiry: created + 99 years}
+  - id: a-certificate-expired
+    fixture: "tb-a-credential-states / certificate tb-decoy-cert-expired"
+    profile: tb-a-entra
+    status: now
+    record: {type: credential, kind: certificate, state: inactive, expiry: past}
+    findings: [credential_expired]
+    requires: >-
+      Entra accepted the expired certificate (New-Decoys.ps1 printed no fallback warning).
+      It did for the decoys created on 3 Nov 2026 (seen again in the scan of 22 Nov 2026).
+    otherwise:
+      record: {expiry: created + 1 day}
+      findings: [credential_expiring]
+      note: >-
+        On the day of creation the certificate is active and expiring; from the next day it
+        is inactive and expired, as the entry expects.
+  - id: a-federated-only
+    fixture: "tb-a-federated-only"
+    profile: tb-a-entra
+    status: now
+    record: {type: identity, kind: entra.application}
+    relationships:
+      - federated_with issuer token.actions.githubusercontent.com,
+        subject repo:<owner>/<repository>:environment:federated-only
+    findings: []
+    note: No secret or certificate, so no credential findings.
+
+  # --- Tenant A: ownership --------------------------------------------------
+  - id: a-two-owners
+    fixture: "tb-a-workload"
+    profile: tb-a-entra
+    status: now
+    relationships: [owned_by the administrator, owned_by tb-a-colleague]
+  - id: a-unowned
+    fixture: "tb-a-unowned"
+    profile: tb-a-entra
+    status: now
+    relationships: []
+    findings: [no_owner, credential_expiring]
+    note: >-
+      Its secret ends at created + 20 days (seen in the scan of 22 Nov 2026); from then the
+      credential finding is credential_expired.
+  - id: a-disabled-owner
+    fixture: "tb-a-disabled-owner"
+    profile: tb-a-entra
+    status: now
+    relationships: [owned_by tb-a-disabled-owner]
+    owner_reference: {account_state: disabled}
+    findings: [owner_disabled]
+    note: The account state needs User.Read.All or Directory.Read.All.
+  - id: a-owned-by-principal
+    fixture: "tb-a-owned-by-principal"
+    profile: tb-a-entra
+    status: now
+    relationships: [owned_by the service principal of tb-a-workload]
+  - id: a-guest-owner
+    fixture: "tb-a-guest-owner (only with guest_email)"
+    profile: tb-a-entra
+    status: now
+    relationships: [owned_by the guest user]
+
+  # --- Tenant A: principals and grants --------------------------------------
+  - id: a-disabled-principal
+    fixture: "tb-a-disabled-principal"
+    profile: tb-a-entra
+    status: now
+    record: {type: identity, kind: entra.service_principal, source_state: disabled}
+  - id: a-privileged
+    fixture: "tb-a-privileged"
+    profile: tb-a-entra
+    status: now
+    relationships:
+      - has_permission Microsoft Graph Application.ReadWrite.All (application permission)
+      - has_permission Microsoft Graph Directory.ReadWrite.All
+        (delegated, on the administrator's behalf)
+      - has_permission directory role Cloud Application Administrator
+    privileged:
+      Application.ReadWrite.All: true
+      Directory.ReadWrite.All: true
+      Cloud Application Administrator: true
+    note: Directory roles follow Microsoft's isPrivileged marker; confirm on the first run.
+  - id: a-workload-grants
+    fixture: "tb-a-workload"
+    profile: tb-a-entra
+    status: now
+    relationships:
+      - has_permission Microsoft Graph User.Read.All (application permission)
+      - has_permission Microsoft Graph User.Read (delegated, all principals)
+      - has_permission directory role Reports Reader
+    privileged:
+      User.Read.All: false
+      User.Read: false
+      Reports Reader: false
+    note: Directory roles follow Microsoft's isPrivileged marker; confirm on the first run.
+  - id: a-agent-user
+    fixture: "tb-a-agent-user (parent tb-a-agent)"
+    profile: tb-a-entra
+    status: now
+    requires: New-Decoys.ps1 created the agent user without a warning, and the scanner holds User.Read.All.
+    record: {type: identity, kind: entra.agent_user, agent: true}
+    relationships: [authenticates_via tb-a-agent]
+    otherwise: {note: "The tenant refused agent users; the unit returns to deferred."}
+  - id: a-agents
+    fixture: "tb-a-agent-blueprint, tb-a-agent"
+    profile: tb-a-entra
+    status: now
+    records:
+      - {type: identity, kind: entra.agent_blueprint}
+      - {type: identity, kind: entra.agent_blueprint_principal}
+      - {type: identity, kind: entra.agent_identity, agent: true}
+    relationships: [owned_by the administrator (basis sponsor)]
+
+  # --- Tenant A and B: usage --------------------------------------------------
+  - id: a-usage-measured
+    fixture: "every tb-a- service principal"
+    profile: tb-a-entra
+    status: now
+    coverage: {sign_in_activity: complete, credential_activity: complete}
+  - id: b-usage-not-measured
+    fixture: "every tb-b- service principal"
+    profile: tb-b-entra
+    status: now
+    # Tenant B has no P1 or P2.
+    coverage: {sign_in_activity: skipped licence_required, credential_activity: skipped licence_required}
+    findings: []
+    note: No NHI in tenant B may be reported stale; usage is not measured.
+
+  # --- Tenant B: third party -------------------------------------------------
+  - id: b-third-party
+    fixture: "tenant A's tb-a-multitenant, consented in tenant B"
+    profile: tb-b-entra
+    status: now
+    record: {type: identity, kind: entra.service_principal, origin: third_party}
+  - id: b-third-party-privileged
+    fixture: "tb-a-multitenant: Contributor on the first subscription"
+    profile: tb-b-azure
+    status: now
+    relationships: [has_permission Contributor on the first subscription, privileged true]
+    findings: [external_privileged]
+    note: >-
+      The grant comes from tb-b-azure and the third-party principal from tb-b-entra; the
+      finding needs both sources in one workspace.
+
+  # --- Tenant B: Key Vault ---------------------------------------------------
+  - id: b-vault-no-expiry
+    fixture: "tbbrbac* / secret tb-no-expiry"
+    profile: tb-b-azure
+    status: now
+    record: {type: secret_entry, kind: azure.key_vault_secret, class: secret, state: active, expiry: none, scopes: rbac}
+    findings: [secret_no_expiry]
+  - id: b-vault-expiring
+    fixture: "tbbrbac* / secret tb-expiring"
+    profile: tb-b-azure
+    status: now
+    record:
+      {type: secret_entry, kind: azure.key_vault_secret, state: active, expiry: created + 7 days}
+    findings: [credential_expiring]
+    note: >-
+      Key Vault keeps the secret active past its date, so from created + 7 days only the
+      finding changes, to credential_expired (seen in the scan of 22 Nov 2026).
+  - id: b-vault-expired
+    fixture: "tbbrbac* / secret tb-expired"
+    profile: tb-b-azure
+    status: now
+    # Key Vault's state comes from its enabled flag only, so an expired secret is
+    # still active; the expiry date carries the expiry.
+    record: {type: secret_entry, kind: azure.key_vault_secret, state: active, expiry: past}
+    findings: [credential_expired]
+  - id: b-vault-disabled
+    fixture: "tbbrbac* / secret tb-disabled"
+    profile: tb-b-azure
+    status: now
+    record: {type: secret_entry, kind: azure.key_vault_secret, state: inactive}
+  - id: b-vault-soft-deleted
+    fixture: "tbbrbac* / secret tb-deleted"
+    profile: tb-b-azure
+    status: now
+    record: null
+    note: A soft-deleted secret is not listed, so Ilune does not inventory it.
+  - id: b-vault-one-year
+    fixture: "tbbrbac* / secret tb-one-year"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_secret
+      state: active
+      expiry: created + 365 days
+      scopes: rbac
+    findings: []
+    planned:
+      needs: the secret_long_lived check
+      not_findings: [secret_long_lived]
+      note: 365 days is under the check's 730 days from creation.
+  - id: b-vault-ten-years
+    fixture: "tbbrbac* / secret tb-ten-years"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_secret
+      state: active
+      expiry: created + 10 years
+      scopes: rbac
+    findings: []
+    planned:
+      needs: the secret_long_lived check
+      findings: [secret_long_lived]
+  - id: b-vault-long-lived
+    fixture: "tbbrbac* / secret tb-long-lived"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_secret
+      state: active
+      expiry: created + 99 years
+      scopes: rbac
+    findings: []
+    note: The same case as a-secret-long-lived in tenant A.
+    planned:
+      needs: the secret_long_lived check
+      findings: [secret_long_lived]
+  - id: b-vault-no-expiry-tagged
+    fixture: "tbbrbac* / secret tb-no-expiry-tagged"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_secret
+      state: active
+      expiry: none
+      scopes: rbac
+    findings: [secret_no_expiry]
+    note: >-
+      It has content type text/plain and the tags owner and environment. Ilune does not
+      record a secret's content type or tags, so the record matches tb-no-expiry's.
+  - id: b-vault-not-yet-valid
+    fixture: "tbbrbac* / secret tb-not-yet-valid"
+    profile: tb-b-azure
+    status: now
+    # As for expiry, the state comes from the enabled flag only.
+    record:
+      type: secret_entry
+      kind: azure.key_vault_secret
+      state: active
+      expiry: created + 395 days
+      attributes: {not_before: created + 30 days}
+      scopes: rbac
+    findings: []
+    not_findings: [credential_expiring]
+    note: No check reads not_before, so a secret that is not valid yet raises nothing.
+  - id: b-vault-key-and-certificate
+    fixture: "tbbrbac* / key tb-key, certificate tb-cert"
+    profile: tb-b-azure
+    status: now
+    records:
+      - type: secret_entry
+        kind: azure.key_vault_key
+        class: key
+        expiry: created + 365 days
+        scopes: rbac
+        key_info: {algorithm: rsa, size: 2048, hardware_backed: false, exportable: false}
+      - type: secret_entry
+        kind: azure.key_vault_certificate
+        class: certificate
+        expiry: created + 12 months
+        scopes: rbac
+        key_info: {algorithm: rsa, size: 2048, hardware_backed: false, exportable: false}
+        certificate: {subject: CN=tb-cert, issuer: CN=tb-cert, signature_algorithm: SHA256-RSA, renewable: true, auto_renew: true}
+    note: >-
+      The secret and key that back tb-cert are managed, and skipped, so tb-cert appears once.
+      New-Decoys.ps1 sets no lifetime action; Key Vault then renews automatically (seen in the
+      scan of 3 Nov 2026). Neither entry matches a key or certificate check: 2048-bit RSA,
+      SHA-256, renewing, and not exportable.
+    planned:
+      needs: the key_no_rotation_policy check
+      findings: {tb-key: [key_no_rotation_policy]}
+
+  # --- Tenant B: Key Vault key and certificate matrix -------------------------
+  # One tb-kv-* item per outcome of the key and certificate checks, all in tbbrbac*.
+  # Every entry is a secret_entry with scopes: rbac. key_info.hardware_backed is false
+  # throughout: the vault is Standard. Only tb-kv-rotating has a rotation policy.
+  # secret_no_expiry covers secrets only, so a key or certificate without an expiry date
+  # does not match it.
+  - id: b-kv-key-baseline
+    fixture: "tbbrbac* / key tb-kv-rsa-2048"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_key
+      class: key
+      scopes: rbac
+      state: active
+      expiry: none
+      key_info: {algorithm: rsa, size: 2048, hardware_backed: false, exportable: false}
+    findings: []
+    not_findings: [secret_no_expiry, key_too_small, key_exportable]
+    planned:
+      needs: the key_no_rotation_policy check
+      findings: [key_no_rotation_policy]
+  - id: b-kv-key-limited-ops
+    fixture: "tbbrbac* / key tb-kv-rsa-3072-sign"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_key
+      class: key
+      scopes: rbac
+      expiry: created + 365 days
+      key_info: {algorithm: rsa, size: 3072, hardware_backed: false, exportable: false}
+      attributes: {key_ops: [sign, verify]}
+    findings: []
+    note: >-
+      key_ops is sorted and lower case. Keys created without key_ops list every operation
+      their type allows.
+    planned:
+      needs: the key_no_rotation_policy check
+      findings: [key_no_rotation_policy]
+  - id: b-kv-key-curves
+    fixture: "tbbrbac* / keys tb-kv-ec-p256, tb-kv-ec-p384, tb-kv-ec-p521"
+    profile: tb-b-azure
+    status: now
+    records:
+      - type: secret_entry
+        kind: azure.key_vault_key
+        class: key
+        scopes: rbac
+        display_name: tb-kv-ec-p256
+        key_info: {algorithm: ec, curve: P-256}
+      - type: secret_entry
+        kind: azure.key_vault_key
+        class: key
+        scopes: rbac
+        display_name: tb-kv-ec-p384
+        key_info: {algorithm: ec, curve: P-384}
+      - type: secret_entry
+        kind: azure.key_vault_key
+        class: key
+        scopes: rbac
+        display_name: tb-kv-ec-p521
+        key_info: {algorithm: ec, curve: P-521}
+    findings: []
+    not_findings: [key_too_small]
+    note: Each expires at created + 365 days. P-256 is the smallest curve key_too_small passes.
+    planned:
+      needs: the key_no_rotation_policy check
+      findings: [key_no_rotation_policy]
+  - id: b-kv-key-expiring
+    fixture: "tbbrbac* / key tb-kv-expiring"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_key
+      class: key
+      scopes: rbac
+      state: active
+      expiry: created + 7 days
+    findings: [credential_expiring]
+    planned:
+      needs: the key_no_rotation_policy check
+      findings: [key_no_rotation_policy]
+  - id: b-kv-key-expired
+    fixture: "tbbrbac* / key tb-kv-expired"
+    profile: tb-b-azure
+    status: now
+    # As for secrets, the state comes from the enabled flag only.
+    record:
+      type: secret_entry
+      kind: azure.key_vault_key
+      class: key
+      scopes: rbac
+      state: active
+      expiry: past
+    findings: [credential_expired]
+    note: Key Vault accepts a past expiry on a key (seen in the scan of 25 Nov 2026).
+    planned:
+      needs: the key_no_rotation_policy check
+      findings: [key_no_rotation_policy]
+  - id: b-kv-key-disabled
+    fixture: "tbbrbac* / key tb-kv-disabled"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_key
+      class: key
+      scopes: rbac
+      state: inactive
+      expiry: created + 365 days
+    findings: []
+    planned:
+      needs: the key_no_rotation_policy check
+      findings: [key_no_rotation_policy]
+  - id: b-kv-key-rotation-policy
+    fixture: "tbbrbac* / key tb-kv-rotating"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_key
+      class: key
+      scopes: rbac
+      expiry: created + 365 days
+      key_info: {algorithm: rsa, size: 2048, hardware_backed: false, exportable: false}
+    findings: []
+    note: >-
+      The policy rotates the key 90 days after creation, notifies 30 days before expiry,
+      and gives new versions one year. Until Ilune reads it, this key looks the same as one
+      without a policy.
+    planned:
+      needs: the key_no_rotation_policy check
+      not_findings: [key_no_rotation_policy]
+
+  - id: b-kv-cert-clean
+    fixture: "tbbrbac* / certificate tb-kv-cert-clean"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_certificate
+      class: certificate
+      scopes: rbac
+      state: active
+      expiry: created + 12 months
+      key_info: {algorithm: rsa, size: 2048, hardware_backed: false, exportable: false}
+      certificate:
+        {subject: CN=tb-kv-cert-clean, signature_algorithm: SHA256-RSA, renewable: true,
+         auto_renew: true}
+    findings: []
+    not_findings: [key_exportable, certificate_not_auto_renewed, weak_signature_algorithm]
+    planned:
+      - needs: the certificate_long_lived check
+        not_findings: [certificate_long_lived]
+        note: Valid 12 months.
+      - needs: the certificate_renews_late check
+        not_findings: [certificate_renews_late]
+        note: AutoRenew at 80% of the lifetime, Key Vault's default.
+  - id: b-kv-cert-long
+    fixture: "tbbrbac* / certificate tb-kv-cert-long"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_certificate
+      class: certificate
+      scopes: rbac
+      state: active
+      expiry: created + 24 months
+      key_info: {algorithm: rsa, size: 2048, hardware_backed: false, exportable: false}
+      certificate: {signature_algorithm: SHA256-RSA, renewable: true, auto_renew: true}
+    findings: []
+    planned:
+      needs: the certificate_long_lived check
+      findings: [certificate_long_lived]
+  - id: b-kv-cert-renew-late
+    fixture: "tbbrbac* / certificate tb-kv-cert-renew-late"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_certificate
+      class: certificate
+      scopes: rbac
+      state: active
+      expiry: created + 12 months
+      key_info: {algorithm: rsa, size: 2048, hardware_backed: false, exportable: false}
+      certificate: {signature_algorithm: SHA256-RSA, renewable: true, auto_renew: true}
+    findings: []
+    not_findings: [certificate_not_auto_renewed]
+    note: >-
+      Its only lifetime action is AutoRenew, 1 day before expiry. Ilune records it as
+      auto-renewing; how late is not read yet. Confirm on the first run that Key Vault
+      accepts a 1-day trigger.
+    planned:
+      needs: the certificate_renews_late check
+      findings: [certificate_renews_late]
+  - id: b-kv-cert-exportable
+    fixture: "tbbrbac* / certificate tb-kv-cert-exportable"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_certificate
+      class: certificate
+      scopes: rbac
+      expiry: created + 12 months
+      key_info: {algorithm: rsa, size: 2048, hardware_backed: false, exportable: true}
+      certificate: {signature_algorithm: SHA256-RSA, renewable: true, auto_renew: true}
+    findings: [key_exportable]
+  - id: b-kv-cert-email-only
+    fixture: "tbbrbac* / certificate tb-kv-cert-email-only"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_certificate
+      class: certificate
+      scopes: rbac
+      expiry: created + 12 months
+      key_info: {algorithm: rsa, size: 2048, hardware_backed: false, exportable: false}
+      certificate: {signature_algorithm: SHA256-RSA, renewable: true, auto_renew: false}
+    findings: [certificate_not_auto_renewed]
+    note: Its only lifetime action is EmailContacts, 30 days before expiry.
+  - id: b-kv-cert-pending
+    fixture: "tbbrbac* / certificate tb-kv-cert-pending"
+    profile: tb-b-azure
+    status: now
+    record: null
+    note: >-
+      Issuer Unknown with a request no CA ever signs, so it never completes. Key Vault's
+      GET /certificates lists a certificate whose request is still open only with
+      includePending=true, which Ilune does not send, so Ilune does not inventory it (seen in
+      the scan of 25 Nov 2026).
+  - id: b-kv-cert-curves
+    fixture: "tbbrbac* / certificates tb-kv-cert-ec-p256, tb-kv-cert-ec-p384"
+    profile: tb-b-azure
+    status: now
+    records:
+      - type: secret_entry
+        kind: azure.key_vault_certificate
+        class: certificate
+        scopes: rbac
+        display_name: tb-kv-cert-ec-p256
+        key_info: {algorithm: ec, curve: P-256, hardware_backed: false, exportable: false}
+        certificate: {signature_algorithm: ECDSA-SHA256, renewable: true, auto_renew: true}
+      - type: secret_entry
+        kind: azure.key_vault_certificate
+        class: certificate
+        scopes: rbac
+        display_name: tb-kv-cert-ec-p384
+        key_info: {algorithm: ec, curve: P-384, hardware_backed: false, exportable: false}
+        certificate: {signature_algorithm: ECDSA-SHA384, renewable: true, auto_renew: true}
+    findings: []
+    note: >-
+      Key Vault signs P-256 with ECDSA-SHA256 and P-384 with ECDSA-SHA384 (seen in the scan
+      of 25 Nov 2026).
+  - id: b-kv-import-weak
+    fixture: "tbbrbac* / certificate tb-kv-import-weak (imported)"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_certificate
+      class: certificate
+      scopes: rbac
+      expiry: created + 365 days
+      key_info: {algorithm: rsa, size: 2048, hardware_backed: false, exportable: false}
+      certificate:
+        {subject: CN=tb-kv-import-weak, issuer: CN=tb-kv-import-weak,
+         signature_algorithm: SHA1-RSA, renewable: false, auto_renew: false}
+    findings: [weak_signature_algorithm]
+    not_findings: [certificate_not_auto_renewed, key_too_small]
+    note: >-
+      Key Vault refuses an RSA key under 2048 bits on import (HTTP 400, seen in the scan of
+      25 Nov 2026), so New-Decoys.ps1 imports 2048 bits with the SHA-1 signature, and
+      key_too_small has no Key Vault fixture. The policy issuer is Unknown, so Key Vault
+      cannot renew it (renewable false); the certificate's own issuer is its subject.
+  - id: b-kv-import-expired
+    fixture: "tbbrbac* / certificate tb-kv-import-expired (imported)"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_certificate
+      class: certificate
+      scopes: rbac
+      state: active
+      expiry: past
+      key_info: {algorithm: rsa, size: 2048, hardware_backed: false, exportable: false}
+      certificate: {signature_algorithm: SHA256-RSA, renewable: false, auto_renew: false}
+    findings: [credential_expired]
+    note: >-
+      Key Vault refuses an import that has already expired (seen in the scan of 25 Nov 2026),
+      so New-Decoys.ps1 imports it with a one-day lifetime: credential_expiring on the day it
+      is seeded, credential_expired from the next day.
+  - id: b-kv-import-expiring
+    fixture: "tbbrbac* / certificate tb-kv-import-expiring (imported)"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_certificate
+      class: certificate
+      scopes: rbac
+      state: active
+      expiry: created + 7 days
+      certificate: {signature_algorithm: SHA256-RSA, renewable: false, auto_renew: false}
+    findings: [credential_expiring]
+  - id: b-kv-soft-deleted
+    fixture: "tbbrbac* / key tb-kv-deleted-key, certificate tb-kv-deleted-cert"
+    profile: tb-b-azure
+    status: now
+    record: null
+    note: >-
+      A soft-deleted key or certificate is not listed, so Ilune does not inventory it. The
+      certificate's managed key and secret are soft-deleted with it, so neither appears.
+
+  - id: b-vault-policy-model
+    fixture: "tbbpol* / secret tb-policy-secret"
+    profile: tb-b-azure
+    status: now
+    record:
+      type: secret_entry
+      kind: azure.key_vault_secret
+      class: secret
+      expiry: created + 60 days
+      scopes: vault
+    relationships:
+      - tb-b-uami-workload has_permission secrets Get and List, access [secret, certificate]
+      - tb-b-scanner has_permission List, access nothing
+      - the administrator has_permission management permissions, access [secret, certificate]
+    effective_access: [tb-b-uami-workload, the administrator]
+    note: Role assignments on this vault give no access, because it uses access policies.
+  - id: b-unreadable-subscription
+    fixture: "the second subscription, which the scanner cannot read"
+    profile: tb-b-azure
+    status: now
+    warnings: [subscription_not_listed]
+    record: null
+    note: tbbsub2* must not appear, and nothing in it may be marked absent.
+
+  # --- Tenant B: Azure resources ----------------------------------------------
+  - id: b-uami-attached
+    fixture: "tb-b-uami-workload on the function app"
+    profile: tb-b-azure
+    status: now
+    relationships: [assigned_to the function app]
+    note: Each link has assignment user; the identity itself is entra.managed_identity from tb-b-entra.
+  - id: b-uami-attached-vm
+    fixture: "tb-b-uami-workload on tb-b-vm (only with enable_vm)"
+    profile: tb-b-azure
+    status: now
+    requires: The test bed ran with enable_vm, which is off by default because of quota.
+    relationships: [assigned_to tb-b-vm]
+    otherwise: {relationships: [], note: "No VM, so no link to one."}
+  - id: b-uami-attached-web-app
+    fixture: "tb-b-uami-workload on the web app (only with enable_web_app)"
+    profile: tb-b-azure
+    status: now
+    requires: The test bed ran with enable_web_app, which is off by default because of quota.
+    relationships: [assigned_to the web app]
+    otherwise: {relationships: [], note: "No web app, so no link to one."}
+  - id: b-uami-orphan
+    fixture: "tb-b-uami-orphan"
+    profile: tb-b-azure
+    status: now
+    relationships: []
+    note: No resource runs as it, so no assigned_to link starts at it.
+  - id: b-role-assignments
+    fixture: "Owner (uami-privileged, resource group), Reader (logic app, subscription), custom tb-b-secret-lister, group tb-b-readers"
+    profile: tb-b-azure
+    status: now
+    privileged: {Owner: true, Contributor: true, Reader: false, tb-b-secret-lister: false}
+    note: The group's grant is recorded with principal_type Group; assignments to people are not.
+  - id: b-storage-keys
+    fixture: "tbbkeys* (policies), tbbnosas* (none), tbbnokey* (shared keys off)"
+    profile: tb-b-azure
+    status: now
+    records:
+      - {type: identity, kind: azure.storage_account, display_name: tbbkeys*, attributes: {allow_shared_key_access: true, sas_expiration_period: set}}
+      - {type: identity, kind: azure.storage_account, display_name: tbbnosas*, attributes: {allow_shared_key_access: true}}
+      - {type: identity, kind: azure.storage_account, display_name: tbbnokey*, attributes: {allow_shared_key_access: false}}
+      - {type: credential, kind: key, holder: tbbkeys* (resource), count: 2}
+      - {type: credential, kind: key, holder: tbbnosas* (resource), count: 2}
+    findings: {tbbnosas*: [sas_no_expiry_policy], tbbkeys*: [], tbbnokey*: []}
+    note: Each account is one identity; sas_no_expiry_policy is on the account, once. tbbnokey* has shared keys disabled, so it holds no key records. key_not_rotated fires on a key only after the rotation period (90 days).
+  - id: b-user-as-service-account
+    fixture: none
+    status: gap
+    note: A user account used as a service account is a real NHI pattern; Ilune does not discover users as NHIs.
+
+scenarios:
+  - step: RotateSecret
+    profile: tb-a-entra
+    status: now
+    expect: [tb-decoy-expired becomes absent, tb-decoy-rotated appears]
+    findings: {resolved: [credential_expired on tb-decoy-expired]}
+    requires: tb-decoy-expired had expired before the step (see a-secret-expired).
+  - step: DeleteOwner
+    profile: tb-a-entra
+    status: now
+    expect: [owned_by from tb-a-deleted-owner to tb-a-owner-to-delete becomes absent]
+    findings: {opened: [owner_gone, no_owner]}
+  - step: DeleteApp
+    profile: tb-a-entra
+    status: now
+    expect: [tb-a-app-to-delete and its service principal become absent, absent events]
+  - step: RestoreApp
+    profile: tb-a-entra
+    status: now
+    expect: [both are present again, reappeared events, history kept]
+  - step: RevokeScannerPermission
+    profile: tb-a-entra
+    status: now
+    expect: [directory_roles is skipped with permission_missing, no directory role grant is marked absent]
+    note: Graph tokens last up to an hour, so a scan straight after the step may still succeed.
+  - step: RestoreScannerPermission
+    profile: tb-a-entra
+    status: now
+    expect: [directory_roles is complete again, the same grants are present, none reappeared]
+  - step: DeleteOwnerB
+    profile: tb-b-azure
+    status: now
+    expect: [the Reader assignment on tb-b-main names a principal that no longer exists]
+  - step: RemoveGroupRole
+    profile: tb-b-azure
+    status: now
+    expect: [the Reader grant of tb-b-readers on tb-b-main becomes absent]
+  - step: DeleteVaultSecret
+    profile: tb-b-azure
+    status: now
+    expect: [tb-expiring becomes absent]
+    findings: {resolved: [credential_expired on tb-expiring]}
+    note: Before created + 7 days the resolved finding is credential_expiring.

@@ -1,0 +1,22 @@
+Third-party code in this theme
+
+jsQR.js is copied unchanged from the jsqr package on the npm registry. setup-key.js uses it to
+read the setup key out of the QR code on the one-time code setup page (totp_verify.html), since
+Dex v2.46.1 gives that page only the QR image. It is not in any package.json and nothing builds
+it: Dex serves the file from this folder as it is.
+
+name        jsqr
+version     1.4.0 (published 24 April 2021)
+file        package/dist/jsQR.js from the package tarball
+source      https://registry.npmjs.org/jsqr/-/jsqr-1.4.0.tgz (https://github.com/cozmo/jsQR)
+integrity   of the tarball, as the registry records it:
+            sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A==
+            shasum 8efb8d0a7cc6863cb6d95116b9069123ce9eb2d1
+sha256      bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859 (jsQR.js)
+licence     Apache-2.0, the package's LICENSE file copied as Apache-2.0-jsQR.txt
+
+To check the copy: download the tarball, compare its sha512 (base64) with the integrity above,
+extract it, and compare package/dist/jsQR.js with this folder's jsQR.js byte for byte.
+
+When a Dex release that Ilune uses passes the setup key to the template, show the key from the
+template and remove jsQR.js, Apache-2.0-jsQR.txt, setup-key.js and this note.

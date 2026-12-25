@@ -1,0 +1,109 @@
+/* Lantern, the brand's navy and gold (DESIGN.md). Light is the default, and [data-theme="dark"]
+ * is the same sheet at night. Gold marks what is selected or active. Medium findings are orange,
+ * so a gold selection never reads as a warning. Colour never carries meaning alone: severity and
+ * status always come with a word. */
+:root {
+  --paper: #f7f5ef;
+  --sheet: #ffffff;
+  --ink: #0b1220;
+  --ink-2: #4a5163;
+  --structure: #1c2b4a;
+  --rule: #d9d5ca;
+  --rule-soft: #ece9e0;
+  --row-hover: #f2efe6;
+  --shadow: 11 18 32;
+
+  /* Edges of inputs, selects and buttons meet 3:1 against their surface (WCAG 1.4.11). The rules
+   * between rows and panels are decoration and stay light. */
+  --edge: #8f8d85;
+
+  /* Gold marks the selection, focus and links. It is a dark gold on paper in light and the brand
+   * gold in dark. */
+  --active: #7a4f00;
+  --active-wash: #fff1c7;
+
+  /* Severity marks: red triangle high, orange diamond medium, slate circle low. */
+  --high: #b42318;
+  --medium: #c87507;
+  --medium-ink: #b54708;
+  --low: #5b6475;
+
+  /* "Not read" and "not measured" are stippled, never coloured. */
+  --stipple: #a7a294;
+
+  /* The sheet band behind title blocks and the sheet index. */
+  --band: #efebdf;
+  --band-ink: var(--ink);
+  --band-ink-2: var(--ink-2);
+  --band-heading: var(--structure);
+  --band-rule: #e0dbcc;
+  --band-stipple: #8f8a7b;
+  --band-link: var(--active);
+
+  /* The header is navy in both themes, with white ink and a gold line under the current page. */
+  --top: #0b1220;
+  --top-ink: #ffffff;
+  --top-ink-2: #b8bfcc;
+  --top-rule: #26314a;
+  --top-edge: #6b7590;
+  --brand-gold: #ffbe24;
+
+  /* Charts use traffic light colours, with green shifted to blue-green for colour-blind readers. */
+  --chart-good: #13866f;
+  --chart-good-ink: #117b66;
+  --chart-warn: #c87507;
+  --chart-bad: #c0392b;
+
+  --font: "IBM Plex Sans", system-ui, sans-serif;
+  --font-code: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --bar-height: 52px;
+  --page-pad: 28px;
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --paper: #0b1220;
+  --sheet: #111a2c;
+  --ink: #e8eaf0;
+  --ink-2: #a3aabb;
+  --structure: #c9d3ea;
+  --rule: #26314a;
+  --rule-soft: #1a2438;
+  --row-hover: #152038;
+  --shadow: 0 0 0;
+
+  --edge: #5e6779;
+
+  --active: #ffbe24;
+  --active-wash: #3a2f0f;
+
+  --high: #f07167;
+  --medium: #fb8c3c;
+  --medium-ink: #fb8c3c;
+  --low: #a0a7b6;
+
+  --stipple: #4b5670;
+
+  --band: #111a2c;
+  --band-rule: #26314a;
+  --band-stipple: #5d6884;
+
+  --top: #070c16;
+  --top-ink-2: #a3aabb;
+  --top-rule: #1f2940;
+  --top-edge: #5e6779;
+
+  --chart-good: #2fb8b0;
+  --chart-good-ink: #2fb8b0;
+  --chart-warn: #fb8c3c;
+  --chart-bad: #f07167;
+
+  color-scheme: dark;
+}
+
+@media (max-width: 900px) {
+  :root {
+    --page-pad: 16px;
+  }
+}

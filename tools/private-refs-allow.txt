@@ -1,0 +1,4 @@
+# Files that tools/check-private-refs.sh lets show a private reference or an ID on purpose, one path
+# per line from the repository root. Keep the list short. An entry is for a rule's own example, not
+# a place to keep a citation.
+docs/contribute/style.md  # its table shows a cited ID as what not to write

@@ -1,0 +1,695 @@
+{
+  "$defs": {
+    "credential-azure": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "azure_cli"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/credential-type-azure_cli"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "client_certificate"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/credential-type-client_certificate"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "client_secret"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/credential-type-client_secret"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "managed_identity"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/credential-type-managed_identity"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "workload_identity"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/credential-type-workload_identity"
+          }
+        }
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "azure_cli",
+            "client_certificate",
+            "client_secret",
+            "managed_identity",
+            "workload_identity"
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "credential-entra": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "azure_cli"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/credential-type-azure_cli"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "client_certificate"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/credential-type-client_certificate"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "client_secret"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/credential-type-client_secret"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "managed_identity"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/credential-type-managed_identity"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "workload_identity"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/credential-type-workload_identity"
+          }
+        }
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "azure_cli",
+            "client_certificate",
+            "client_secret",
+            "managed_identity",
+            "workload_identity"
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "credential-type-azure_cli": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "How Ilune signs in; each integration's page lists the types it accepts.",
+          "minLength": 1,
+          "not": {
+            "pattern": "\\$\\{",
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "credential-type-client_certificate": {
+      "additionalProperties": false,
+      "properties": {
+        "certificate_file": {
+          "description": "A PEM file holding the certificate and its private key.",
+          "minLength": 1,
+          "not": {
+            "pattern": "\\$\\{",
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "client_id": {
+          "description": "The application (client) ID.",
+          "minLength": 1,
+          "not": {
+            "pattern": "\\$\\{",
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "type": {
+          "description": "How Ilune signs in; each integration's page lists the types it accepts.",
+          "minLength": 1,
+          "not": {
+            "pattern": "\\$\\{",
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "client_id",
+        "certificate_file"
+      ],
+      "type": "object"
+    },
+    "credential-type-client_secret": {
+      "additionalProperties": false,
+      "properties": {
+        "client_id": {
+          "description": "The application (client) ID.",
+          "minLength": 1,
+          "not": {
+            "pattern": "\\$\\{",
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "secret_env": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "The environment variable holding the secret."
+        },
+        "type": {
+          "description": "How Ilune signs in; each integration's page lists the types it accepts.",
+          "minLength": 1,
+          "not": {
+            "pattern": "\\$\\{",
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "client_id",
+        "secret_env"
+      ],
+      "type": "object"
+    },
+    "credential-type-managed_identity": {
+      "additionalProperties": false,
+      "properties": {
+        "client_id": {
+          "description": "The application (client) ID.",
+          "minLength": 1,
+          "not": {
+            "pattern": "\\$\\{",
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "type": {
+          "description": "How Ilune signs in; each integration's page lists the types it accepts.",
+          "minLength": 1,
+          "not": {
+            "pattern": "\\$\\{",
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "credential-type-workload_identity": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "token_file"
+          ]
+        },
+        {
+          "required": [
+            "token_env"
+          ]
+        }
+      ],
+      "properties": {
+        "client_id": {
+          "description": "The application (client) ID.",
+          "minLength": 1,
+          "not": {
+            "pattern": "\\$\\{",
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "token_env": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "The environment variable holding a token the CI system issued, such as GitLab's id_tokens."
+        },
+        "token_file": {
+          "description": "The file holding the token.",
+          "minLength": 1,
+          "not": {
+            "pattern": "\\$\\{",
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "type": {
+          "description": "How Ilune signs in; each integration's page lists the types it accepts.",
+          "minLength": 1,
+          "not": {
+            "pattern": "\\$\\{",
+            "type": "string"
+          },
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "client_id"
+      ],
+      "type": "object"
+    },
+    "settings-azure": {
+      "additionalProperties": false,
+      "properties": {
+        "subscriptions": {
+          "description": "comma-separated subscription IDs to scan; empty scans every subscription the identity can see",
+          "minLength": 1,
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "tenant_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            {
+              "pattern": "\\$\\{",
+              "type": "string"
+            },
+            {
+              "pattern": "^\u003c[\\s\\S]+\u003e$"
+            }
+          ],
+          "description": "the ID of the Microsoft Entra tenant whose subscriptions to scan",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tenant_id"
+      ],
+      "type": "object"
+    },
+    "settings-entra": {
+      "additionalProperties": false,
+      "properties": {
+        "tenant_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            },
+            {
+              "pattern": "\\$\\{",
+              "type": "string"
+            },
+            {
+              "pattern": "^\u003c[\\s\\S]+\u003e$"
+            }
+          ],
+          "description": "the ID of the Microsoft Entra tenant to scan",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tenant_id"
+      ],
+      "type": "object"
+    },
+    "source": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "integration": {
+                "const": "azure"
+              }
+            },
+            "required": [
+              "integration"
+            ]
+          },
+          "then": {
+            "properties": {
+              "credential": {
+                "$ref": "#/$defs/credential-azure"
+              },
+              "settings": {
+                "$ref": "#/$defs/settings-azure"
+              }
+            },
+            "required": [
+              "settings"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "integration": {
+                "const": "entra"
+              }
+            },
+            "required": [
+              "integration"
+            ]
+          },
+          "then": {
+            "properties": {
+              "credential": {
+                "$ref": "#/$defs/credential-entra"
+              },
+              "settings": {
+                "$ref": "#/$defs/settings-entra"
+              }
+            },
+            "required": [
+              "settings"
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "ca_file": {
+          "description": "A PEM file of certificate authorities to trust as well as the system's.",
+          "minLength": 1,
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "credential": {
+          "description": "How Ilune signs in: a type and that type's settings. Secrets are named, never written here.",
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        "env": {
+          "anyOf": [
+            {
+              "enum": [
+                "production",
+                "pre-production",
+                "staging",
+                "testing",
+                "development",
+                "dev",
+                "local",
+                "prd",
+                "pre-prod",
+                "preprod",
+                "prod"
+              ]
+            },
+            {
+              "pattern": "\\$\\{",
+              "type": "string"
+            }
+          ],
+          "description": "The environment of what the source holds.",
+          "type": "string"
+        },
+        "hosts": {
+          "description": "The only hosts the credential may be sent to; *.domain allows one name directly under the domain.",
+          "items": {
+            "anyOf": [
+              {
+                "pattern": "^(\\*\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+|[a-z0-9]([a-z0-9.-]*[a-z0-9])?)$",
+                "type": "string"
+              },
+              {
+                "pattern": "\\$\\{",
+                "type": "string"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              }
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "integration": {
+          "anyOf": [
+            {
+              "enum": [
+                "azure",
+                "entra"
+              ]
+            },
+            {
+              "pattern": "\\$\\{",
+              "type": "string"
+            }
+          ],
+          "description": "The integration that reads the source, by ID.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The source's name in Ilune, when it differs from the key.",
+          "minLength": 1,
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "settings": {
+          "additionalProperties": {
+            "minLength": 1,
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "description": "The integration's own settings, such as the tenant ID or address.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "integration",
+        "credential",
+        "hosts"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The sources a scanner scans and the control plane it reports to.",
+  "properties": {
+    "server": {
+      "additionalProperties": false,
+      "description": "The control plane that streams are uploaded to and that pings report to; needed only by upload, scan --upload, ping and run.",
+      "properties": {
+        "plain_http": {
+          "description": "true allows http to url wherever it is, for a control plane on a private network such as Compose's; the token then crosses that network unencrypted. Default false.",
+          "type": "boolean"
+        },
+        "token": {
+          "description": "The environment variable holding an API token, written as \"${ILUNE_TOKEN}\". A token written into the file is refused.",
+          "pattern": "^\\$\\{([A-Za-z_][A-Za-z0-9_]*)\\}$",
+          "type": "string"
+        },
+        "url": {
+          "description": "The control plane's address; https, except to this machine.",
+          "minLength": 1,
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        }
+      },
+      "required": [
+        "url",
+        "token"
+      ],
+      "type": "object"
+    },
+    "sources": {
+      "additionalProperties": {
+        "$ref": "#/$defs/source"
+      },
+      "description": "One entry per system to scan. The key selects it (--source) and is its name in Ilune unless name is set.",
+      "minProperties": 1,
+      "propertyNames": {
+        "not": {
+          "const": "all"
+        },
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+      },
+      "type": "object"
+    }
+  },
+  "required": [
+    "sources"
+  ],
+  "title": "Ilune scanner configuration (ilune.yaml)",
+  "type": "object"
+}

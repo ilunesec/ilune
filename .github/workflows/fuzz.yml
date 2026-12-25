@@ -1,0 +1,142 @@
+name: Fuzz
+
+# Each pull request runs the fuzz tests' seed corpus as ordinary tests (ci.yml). This workflow
+# fuzzes every target for a fixed time each week, and on request. It keeps any input that fails as
+# an artifact. To reproduce a failure with go test, add the input to that package's testdata/fuzz.
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+# No job gets a permission it does not ask for below.
+permissions: {}
+
+# Keep the Go toolchain from collecting telemetry on CI runners.
+env:
+  GOTELEMETRY: "off"
+
+concurrency:
+  group: fuzz
+  cancel-in-progress: false
+
+jobs:
+  fuzz:
+    name: Fuzz
+    # LINUX_RUNNER as in ci.yml: unset means GitHub's ubuntu-latest. A self-hosted
+    # runner keeps Go's fuzz cache between runs, so each week starts from the inputs
+    # earlier weeks found.
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    # Three targets at five minutes each, plus building them.
+    timeout-minutes: 45
+    permissions:
+      # To check out the repository. Uploading an artifact needs no permission.
+      contents: read
+    env:
+      FUZZ_TIME: 5m
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      # go test -fuzz takes one target in one package, so each runs on its own. Every
+      # target runs even after one fails, and the job fails at the end. A target that
+      # hangs is stopped here, well before the job's limit, so it fails the job and is
+      # reported instead of leaving the run cancelled.
+      - name: Fuzz each target
+        run: |
+          set -euo pipefail
+          targets=$(git grep -o -E '^func Fuzz[A-Za-z0-9_]*' -- '*_test.go' | sed 's/:func /:/')
+          if [ -z "$targets" ]; then
+            echo "::error::found no func Fuzz in any _test.go file"
+            exit 1
+          fi
+          failed=0
+          while IFS=: read -r file name; do
+            package="./$(dirname "$file")"
+            echo "::group::$package $name"
+            if ! timeout 12m go test -run '^$' -fuzz "^${name}\$" -fuzztime "$FUZZ_TIME" \
+              -fuzzminimizetime 10s "$package"; then
+              echo "::error file=$file::$name failed"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done <<< "$targets"
+          exit "$failed"
+      # A failing input is a new file under testdata/fuzz, next to the seeds in git.
+      - name: Collect failing inputs
+        if: failure() || cancelled()
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/failing-inputs"
+          git ls-files -z --others --exclude-standard -- '*/testdata/fuzz/*' |
+            xargs -0 -r cp --parents -t "$RUNNER_TEMP/failing-inputs"
+      - if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-failing-inputs
+          path: ${{ runner.temp }}/failing-inputs
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # A failed weekly run opens an issue, or comments on the one still open, so a
+  # failing input is not left in an artifact nobody looks at. A run started by
+  # hand reports to whoever started it. A cancelled run opens no issue, as most are a
+  # runner stopped or a run cancelled by hand. Its artifact still keeps any input a
+  # target found before then.
+  report:
+    name: Report a failing input
+    needs: fuzz
+    if: >-
+      always() && github.event_name == 'schedule' && needs.fuzz.result == 'failure'
+    # The job checks out nothing and runs no repository code. Ilune's own runner has
+    # curl and jq but not the GitHub CLI, so the job calls the API with curl.
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    permissions:
+      issues: write # find the open report and the milestone, open or comment on the issue
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API: ${{ github.api_url }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          auth=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
+          # api METHOD PATH [JSON]. DRY_RUN=1 prints a write instead of sending it, to try
+          # the step by hand without opening an issue.
+          api() {
+            local request=(-X "$1" "$API/$2")
+            if [[ $# -gt 2 ]]; then
+              if [[ "${DRY_RUN:-}" == 1 ]]; then
+                echo "dry run: $1 $2 $3" >&2
+                return
+              fi
+              request+=(--data "$3")
+            fi
+            curl --fail-with-body --silent --show-error --retry 3 "${auth[@]}" "${request[@]}"
+          }
+          prefix="fuzz: weekly run found a failing input"
+          message="The weekly fuzz run failed: $SERVER/$REPO/actions/runs/$RUN_ID. Its failing"
+          message+=" inputs are in the fuzz-failing-inputs artifact of the run;"
+          message+=" docs/contribute/development.md says how to reproduce one."
+          query=$(jq -rn --arg q "repo:$REPO is:issue is:open in:title \"$prefix\"" '$q | @uri')
+          open=$(api GET "search/issues?q=$query" |
+            jq -r --arg p "$prefix" 'first(.items[] | select(.title | startswith($p))) | .number')
+          if [[ -n "$open" ]]; then
+            api POST "repos/$REPO/issues/$open/comments" "$(jq -n --arg b "$message" '{body: $b}')"
+            echo "Commented on issue $open."
+            exit 0
+          fi
+          milestone=$(api GET "repos/$REPO/milestones?state=open&per_page=100" |
+            jq -r 'first(.[] | select(.title == "v0.1")) | .number')
+          if [[ -z "$milestone" ]]; then
+            echo "::warning::No open milestone v0.1; the issue is opened without one."
+          fi
+          issue=$(jq -n --arg t "$prefix ($(date -u +%Y-%m-%d))" --arg b "$message" \
+            --arg m "$milestone" '{title: $t, body: $b} +
+              (if $m == "" then {} else {milestone: ($m | tonumber)} end)')
+          api POST "repos/$REPO/issues" "$issue" >/dev/null
+          echo "Opened an issue."

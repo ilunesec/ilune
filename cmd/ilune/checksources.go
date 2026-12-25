@@ -1,0 +1,155 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/ilunesec/ilune/internal/cli"
+	"github.com/ilunesec/ilune/internal/discovery"
+	"github.com/ilunesec/ilune/internal/scanconfig"
+	"github.com/ilunesec/ilune/sdk"
+)
+
+const checkExample = `  ilune check                        # every source
+  ilune check --source prod-entra
+  ilune check -s prod-entra --json`
+
+// newCheckCmd builds ilune check, which predicts what each selected source's
+// credential can read.
+func newCheckCmd() *cobra.Command {
+	var (
+		flags  sourceFlags
+		asJSON bool
+	)
+	cmd := &cobra.Command{
+		Use:   "check",
+		Short: "Predict which areas each selected source's credential can read",
+		Long: "Predict, for each source --source selects, which coverage units its credential " +
+			"can read, with the missing permission where Ilune can tell. Exits with the worst " +
+			"result among the sources: 3 when one could not be set up, 1 when a check failed.",
+		Example: checkExample,
+		Args:    cli.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return cli.ExitWith(runCheck(cmd.Context(), flags, asJSON, cmd.OutOrStdout(),
+				cmd.ErrOrStderr()))
+		},
+	}
+	flags.add(cmd)
+	cmd.Flags().BoolVar(&asJSON, "json", false, "write the predictions as JSON")
+	return cmd
+}
+
+// checkResult is one source's predictions, as --json writes them.
+type checkResult struct {
+	Source      string       `json:"source"`
+	Integration string       `json:"integration"`
+	Predictions []prediction `json:"predictions"`
+	Error       string       `json:"error,omitempty"`
+	code        int
+}
+
+// prediction is one coverage unit's predicted access.
+type prediction struct {
+	Unit   string     `json:"unit"`
+	Access sdk.Access `json:"access"`
+	Detail string     `json:"detail,omitempty"`
+}
+
+// runCheck checks each selected source in turn and returns the worst exit code.
+func runCheck(ctx context.Context, flags sourceFlags, asJSON bool, stdout, stderr io.Writer) int {
+	sources, err := flags.selected()
+	if err != nil {
+		return usageError(stderr, fmt.Errorf("ilune check: %w", err))
+	}
+	results, worst := checkAll(ctx, sources, stderr)
+	if !asJSON {
+		cli.WriteString(stdout, describeChecks(results))
+		return worst
+	}
+	encoder := json.NewEncoder(stdout)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(results); err != nil {
+		cli.WriteString(stderr, fmt.Sprintf("ilune check: write the result: %v\n", err))
+		return cli.ExitFailed
+	}
+	return worst
+}
+
+// checkAll checks the sources one after another until the context is
+// cancelled, and returns their results and the worst exit code.
+func checkAll(
+	ctx context.Context, sources []scanconfig.Source, stderr io.Writer,
+) ([]checkResult, int) {
+	results := make([]checkResult, 0, len(sources))
+	worst := cli.ExitOK
+	for _, source := range sources {
+		if ctx.Err() != nil {
+			cli.WriteString(stderr, "ilune check: cancelled; the remaining sources were not checked\n")
+			return results, cli.ExitCancelled
+		}
+		result := checkSource(ctx, source)
+		if result.code == cli.ExitFailed && ctx.Err() != nil {
+			result.code = cli.ExitCancelled
+		}
+		if result.Error != "" {
+			cli.WriteString(stderr, fmt.Sprintf("ilune check: %s: %s\n", source.Key,
+				cli.EscapeControl(result.Error)))
+		}
+		worst = worse(worst, result.code)
+		results = append(results, result)
+	}
+	return results, worst
+}
+
+// checkSource predicts one source's access. A source that cannot be set up is a usage error (3). A
+// check that fails is a failure (1).
+func checkSource(ctx context.Context, source scanconfig.Source) checkResult {
+	result := checkResult{
+		Source: source.Key, Integration: source.Integration,
+		Predictions: []prediction{},
+	}
+	ready, err := prepareSource(source)
+	if err != nil {
+		result.Error, result.code = err.Error(), cli.ExitUsage
+		return result
+	}
+	meta := ready.connector.Metadata()
+	request := sdk.Request{
+		Config: ready.config,
+		HTTP:   discovery.ReadOnly(ready.client, meta.ReadOnlyPosts, meta.ReadOnlyTargets),
+	}
+	predictions, err := ready.connector.Check(ctx, request)
+	if err != nil {
+		result.Error, result.code = err.Error(), cli.ExitFailed
+		return result
+	}
+	for _, p := range predictions {
+		result.Predictions = append(result.Predictions,
+			prediction{Unit: string(p.Unit), Access: p.Access, Detail: p.Detail})
+	}
+	return result
+}
+
+// describeChecks lists each source's predictions for people.
+func describeChecks(results []checkResult) string {
+	var b strings.Builder
+	for _, result := range results {
+		fmt.Fprintf(&b, "%s (%s)\n", result.Source, result.Integration)
+		if result.Error != "" {
+			b.WriteString("  not checked; see the error above\n")
+		}
+		for _, p := range result.Predictions {
+			line := fmt.Sprintf("  %-32s %s", p.Unit, p.Access)
+			if p.Detail != "" {
+				line += ": " + cli.EscapeControl(p.Detail)
+			}
+			b.WriteString(line + "\n")
+		}
+	}
+	return b.String()
+}

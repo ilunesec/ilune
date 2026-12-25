@@ -1,0 +1,23 @@
+codecov:
+  # Report coverage even when another check failed, as test results are sent after failures too.
+  require_ci_to_pass: false
+
+# Codecov reports coverage on pull requests but never fails them. A drop is shown for review, and it
+# does not block the merge commands, which wait for every check to pass.
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
+
+# Generated code: its coverage says nothing about Ilune's tests.
+ignore:
+  - "internal/store/db/**"
+  - "internal/apiserver/api.gen.go"
+
+# Comment on a pull request only when its coverage changes, so docs-only changes get none.
+comment:
+  require_changes: true

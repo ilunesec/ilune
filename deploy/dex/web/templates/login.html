@@ -1,0 +1,19 @@
+{{/* Ilune's choice of sign-in method. Derived from Dex v2.46.1 web/templates/login.html
+     (Apache License 2.0, https://github.com/dexidp/dex): Ilune's wording and layout. */}}
+{{ template "header.html" . }}
+
+<div class="theme-panel">
+  <h1 class="theme-heading">Sign in to {{ issuer }}</h1>
+  <div class="theme-providers">
+    {{ range $c := .Connectors }}
+      <div class="theme-form-row">
+        <a href="{{ $c.URL }}" class="dex-btn dex-btn-provider theme-btn-provider">
+          <span class="dex-btn-icon dex-btn-icon--{{ $c.Type }}"></span>
+          <span class="dex-btn-text">Sign in with {{ $c.Name }}</span>
+        </a>
+      </div>
+    {{ end }}
+  </div>
+</div>
+
+{{ template "footer.html" . }}

@@ -1,0 +1,15 @@
+# Keep the local spec folder, build output and git history out of image builds.
+.git
+spec
+dist
+tools/*
+# The image build writes the third-party license file with this.
+!tools/go.mod
+!tools/licenses
+*.ndjson
+web/node_modules
+web/dist
+# Never send these to a build: the Compose scanner's settings, token and keys, and Compose's
+# passwords.
+deploy/scanner
+**/.env

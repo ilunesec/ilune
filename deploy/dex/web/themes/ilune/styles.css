@@ -1,0 +1,578 @@
+/* Ilune's theme for Dex's pages: the web app's lantern palette (navy and gold), IBM Plex Sans and
+ * controls (web/src/styles). Light by default and dark when the browser asks: the theme a person
+ * picks in the app is stored on the app's own origin, which Dex cannot read. Each page shows
+ * the symbol, a heading, then the form, centred.
+ * Dex serves everything here from this folder. Nothing is fetched from another host.
+ * IBM Plex Sans and IBM Plex Mono (Latin and Latin Extended subsets from Fontsource 5.3.0, as
+ * web/src/fonts ships them) are under the SIL Open Font License 1.1: OFL-IBM-Plex-Sans.txt and
+ * OFL-IBM-Plex-Mono.txt. */
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("ibm-plex-sans-latin-ext-400-normal.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("ibm-plex-sans-latin-400-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("ibm-plex-sans-latin-ext-600-normal.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("ibm-plex-sans-latin-600-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("ibm-plex-sans-latin-ext-700-normal.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("ibm-plex-sans-latin-700-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* The one-time code is typed as a code, so it is set in Plex Mono. */
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* The tokens these pages use, with the values of web/src/styles/tokens.css. */
+:root {
+  --paper: #f7f5ef;
+  --sheet: #ffffff;
+  --ink: #0b1220;
+  --ink-2: #4a5163;
+  --structure: #1c2b4a;
+  --rule: #d9d5ca;
+  --edge: #8f8d85;
+  --active: #7a4f00;
+  --active-wash: #fff1c7;
+  --high: #b42318;
+  --top: #0b1220;
+  --top-ink: #ffffff;
+  --top-rule: #26314a;
+  --font: "IBM Plex Sans", system-ui, sans-serif;
+  --font-code: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* Dex's own home page reads these. */
+  --dex-fg: var(--ink);
+  --dex-fg-muted: var(--ink-2);
+  --dex-border: var(--rule);
+  --dex-accent: var(--active);
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0b1220;
+    --sheet: #111a2c;
+    --ink: #e8eaf0;
+    --ink-2: #a3aabb;
+    --structure: #c9d3ea;
+    --rule: #26314a;
+    --edge: #5e6779;
+    --active: #ffbe24;
+    --active-wash: #3a2f0f;
+    --high: #f07167;
+    --top: #070c16;
+    --top-rule: #1f2940;
+    color-scheme: dark;
+  }
+}
+
+.theme-body {
+  min-height: 100dvh;
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 15px/1.45 var(--font);
+  /* As in the web app: sizes were chosen for Source Sans 3, so Plex takes its x-height. */
+  font-size-adjust: 0.486;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--active);
+  color: var(--paper);
+}
+
+:focus-visible {
+  outline: 2px solid var(--active);
+  outline-offset: 2px;
+  border-radius: 1px;
+}
+
+input {
+  caret-color: var(--active);
+}
+
+a {
+  color: var(--active);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* The header: navy in both themes, the gold symbol and "ilune" as live text. */
+.theme-navbar {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 28px;
+  background: var(--top);
+  border-bottom: 1px solid var(--top-rule);
+  color: var(--top-ink);
+}
+
+.ilune-wordmark {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ilune-symbol {
+  display: block;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-top: -2px;
+}
+
+.ilune-word {
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  font-size-adjust: none;
+}
+
+/* A standalone page: one column centred in the viewport below the header. */
+.dex-container {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  max-width: none;
+  min-height: calc(100dvh - 52px);
+  margin: 0;
+  padding: 40px 16px 56px;
+  color: inherit;
+}
+
+.theme-panel {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 32rem;
+  text-align: center;
+}
+
+.theme-panel::before {
+  content: "";
+  width: 43px;
+  height: 43px;
+  margin-bottom: 2px;
+  background: url("symbol.svg") center / contain no-repeat;
+}
+
+/* Dex's own home page lays out each of its facts as a full-width row. */
+.theme-panel.dex-home {
+  display: block;
+  text-align: left;
+}
+
+.theme-panel.dex-home::before {
+  display: block;
+  margin: 0 auto 14px;
+}
+
+.theme-heading {
+  margin: 0;
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.theme-panel > p {
+  margin: 0;
+  color: var(--ink-2);
+  max-width: 60ch;
+  text-wrap: pretty;
+}
+
+.theme-panel > form,
+.theme-panel > .theme-providers {
+  width: min(100%, 22rem);
+  text-align: left;
+}
+
+/* Dex's logout page puts its button and its link in separate rows. */
+.theme-panel > .theme-form-row {
+  width: min(100%, 22rem);
+}
+
+.theme-form-row {
+  margin: 0 0 14px;
+}
+
+.theme-form-label {
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.theme-form-input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  background: var(--sheet);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  color: var(--ink);
+  font: inherit;
+}
+
+.theme-form-input::placeholder {
+  color: var(--ink-2);
+}
+
+.theme-form-input:focus {
+  border-color: var(--active);
+  outline: 2px solid transparent;
+  box-shadow: 0 0 0 1px var(--active);
+}
+
+/* People type this code from another screen, so its figures are wide-set in the code font. */
+#totp.theme-form-input {
+  height: 46px;
+  font: 500 20px/1.2 var(--font-code);
+  font-size-adjust: none;
+  letter-spacing: 0.3em;
+  /* Balances the spacing browsers add after the last figure, so the code sits centred. */
+  text-indent: 0.3em;
+  text-align: center;
+}
+
+.theme-remember-me {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.theme-remember-me input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--active);
+}
+
+.dex-btn.theme-btn--primary {
+  width: 100%;
+  min-height: 38px;
+  margin-top: 4px;
+  padding: 6px 14px;
+  background: var(--structure);
+  border: 1px solid var(--structure);
+  border-radius: 3px;
+  color: var(--sheet);
+  font: inherit;
+  font-weight: 600;
+  transition: filter 120ms ease-out;
+}
+
+.dex-btn.theme-btn--primary:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+.dex-btn.theme-btn-provider {
+  width: 100%;
+  background: var(--sheet);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  color: var(--ink);
+  font: inherit;
+  transition: border-color 120ms ease-out;
+}
+
+.dex-btn.theme-btn-provider:hover {
+  border-color: var(--ink-2);
+}
+
+.dex-btn:active {
+  transform: none;
+}
+
+.dex-btn:focus-visible {
+  outline: 2px solid var(--active);
+  outline-offset: 2px;
+}
+
+.dex-btn:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+/* As in the web app's form errors, the text is in the high colour, next to its field. */
+.dex-error-box {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin: 0 0 14px;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  color: var(--high);
+  font-size: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+
+.dex-subtle-text {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+a.dex-subtle-text {
+  color: var(--active);
+}
+
+.dex-separator {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.dex-list {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.theme-link-back {
+  font-size: 14px;
+}
+
+/* The QR code for setting up an authenticator: dark modules need a white ground in both themes,
+   at least four modules wide (about 19px at this size) so scanners find the code's edge. */
+.theme-qr {
+  box-sizing: content-box;
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+
+.theme-panel > p.theme-backup {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  padding: 16px 18px;
+  background: var(--active-wash);
+  border: 1px solid var(--active);
+  border-radius: 6px;
+  color: var(--ink);
+  text-align: left;
+}
+
+.theme-backup strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--active);
+}
+
+/* The setup key for people who cannot scan, under the QR code and closed until asked for. The
+   key reads as a code block (Plex Mono on the sheet) with its controls beside it. */
+.theme-setup-key {
+  box-sizing: border-box;
+  width: 100%;
+  text-align: left;
+}
+
+.theme-setup-key summary {
+  color: var(--active);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.theme-setup-key summary:hover {
+  text-decoration-thickness: 2px;
+}
+
+.theme-setup-key p {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.theme-setup-key-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* Each group of four is an inline element spaced by a margin, not by a space character, so a
+   selection copies the key without spaces or line breaks. */
+.theme-setup-key-value {
+  box-sizing: border-box;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 10px;
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--ink);
+  font: 500 15px/1.4 var(--font-code);
+  font-size-adjust: none;
+  letter-spacing: 0.04em;
+}
+
+.theme-setup-key-value > span {
+  margin-inline-end: 0.7ch;
+}
+
+.theme-icon-btn,
+.theme-btn {
+  box-sizing: border-box;
+  flex: none;
+  height: 38px;
+  padding: 0 12px;
+  background: var(--sheet);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 120ms ease-out;
+}
+
+.theme-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  padding: 0;
+}
+
+.theme-icon-btn:hover,
+.theme-btn:hover {
+  border-color: var(--ink-2);
+}
+
+.theme-icon-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The eye offers to show the key. Once it is shown, the struck-through eye offers to hide it. */
+.theme-icon-btn[aria-pressed="false"] .theme-eye-slash {
+  display: none;
+}
+
+.theme-icon-btn[aria-pressed="true"] {
+  background: var(--active-wash);
+  border-color: var(--active);
+  color: var(--active);
+}
+
+.theme-setup-key p.theme-setup-key-status {
+  margin-top: 6px;
+  color: var(--ink);
+}
+
+.theme-setup-key p.theme-setup-key-status:empty {
+  margin: 0;
+}
+
+.theme-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .theme-navbar {
+    padding: 0 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .dex-container {
+    place-items: start center;
+    padding-top: 32px;
+  }
+}

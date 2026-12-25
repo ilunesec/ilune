@@ -1,0 +1,277 @@
+# Ilune for small self-hosted installs and local development. Ports are bound to this machine only.
+# The database passwords come from deploy/.env, and Compose refuses to start without them. The
+# install guide (docs/get-started/install.md) shows how to create the file. Dex starts with no
+# accounts, and the guide creates the first one. For development, add compose.dev.yaml with a second
+# -f. It adds a development user with a password that is public.
+#
+# deploy/.env also sets the addresses people reach the stack at and the ports it publishes
+# (deploy/.env.example lists them). COMPOSE_PROJECT_NAME there replaces the name below. Every
+# command run with this file then acts on that project only, such as a second stack.
+name: ilune
+
+# Every long-running service restarts after a crash or a reboot unless it was stopped on purpose,
+# and keeps at most 30 MB of logs. Rotation limits size, not age.
+#
+# Each service's main process runs as a user other than root:
+#   - postgres: the image starts as root to prepare the data folder, then runs the database as
+#     its postgres user (70)
+#   - dex: the image's dex user (1001)
+#   - postgres-setup: postgres
+#   - dex-certs and ilune-server: the nonroot user (65532) that deploy/Dockerfile sets
+#   - ilune-scanner: ILUNE_SCANNER_USER, 1000 by default. Keep it a user other than root.
+#
+# Every service has a read-only root filesystem, and what it must write goes to a volume or a tmpfs.
+# PostgreSQL's memory and settings come from deploy/.env, with defaults sized by the load test
+# (docs/contribute/load-test.md). The other limits are first estimates. If a service is killed or
+# slowed at its limit, raise the limit in a Compose file of your own, added with a second -f. If you
+# raise the memory of ilune-server or the scanner, raise its GOMEMLIMIT too.
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+# The control plane image also creates the certificates for Dex. The version arguments name the
+# build in ilune-server --version and the health report. Set them from the checkout before you
+# build, as docs/operate/upgrade.md shows. If they are not set, the build is dev with no commit.
+x-ilune-build: &ilune-build
+  context: ..
+  dockerfile: deploy/Dockerfile
+  args:
+    ILUNE_VERSION: ${ILUNE_VERSION:-dev}
+    ILUNE_COMMIT: ${ILUNE_COMMIT:-}
+    ILUNE_COMMIT_DATE: ${ILUNE_COMMIT_DATE:-}
+    GO_TAGS: ${GO_TAGS:-}
+
+services:
+  postgres:
+    <<: *service
+    image: postgres:18.6-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+    # PostgreSQL's own defaults (128 MB of shared buffers, 4 MB per sort or hash) make the identity
+    # lists sort on disk. With the settings below, the load test kept 24 of 29 list calls under 1
+    # second at 20,000 identities per source. Keep shared_buffers at about a quarter of
+    # POSTGRES_MEMORY. A changed setting applies when the container is recreated.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-512MB}
+      - -c
+      - work_mem=${POSTGRES_WORK_MEM:-32MB}
+    # Parallel queries share memory through /dev/shm, which Docker sizes at 64 MB. With work_mem at
+    # 32 MB, a parallel hash join can need more.
+    shm_size: ${POSTGRES_SHM_SIZE:-256m}
+    environment:
+      # This applies only when the data volume is created. Changing it later does nothing.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in deploy/.env}
+    volumes:
+      - postgres:/var/lib/postgresql
+    tmpfs:
+      - /var/run/postgresql
+      - /tmp
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      # Check over TCP, as postgres-setup connects. On a new volume, the image first runs a
+      # temporary server that answers only on its socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    deploy:
+      resources:
+        # The page cache the database reads through counts against this limit too.
+        limits: {cpus: "1", memory: "${POSTGRES_MEMORY:-2g}"}
+
+  # Creates the ilune and dex roles and databases that do not exist yet, then
+  # exits. It runs on every start, so an existing volume gains new ones.
+  postgres-setup:
+    image: postgres:18.6-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+    entrypoint: ["bash", "/init.sh"]
+    user: "70:70"  # postgres
+    read_only: true
+    environment:
+      PGHOST: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set it in deploy/.env}
+      POSTGRES_USER: postgres
+      # Each password is set only when its role is created. Changing it later does nothing.
+      ILUNE_DB_PASSWORD: ${ILUNE_DB_PASSWORD:?set it in deploy/.env}
+      DEX_DB_PASSWORD: ${DEX_DB_PASSWORD:?set it in deploy/.env}
+    volumes:
+      - ./postgres/init.sh:/init.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 128m}
+
+  # Creates the certificates that the control plane and Dex authenticate each other with, then
+  # exits. It keeps certificates that exist, unless it made them and they must be replaced. To use
+  # your own PKI, put ca.crt, dex.crt, dex.key, ilune.crt and ilune.key (not the CA's key) in the
+  # dex-certs volume first. Use their CA for this link only, because Dex accepts any client
+  # certificate that the CA signed.
+  dex-certs:
+    build: *ilune-build
+    command: ["dex-certs", "--dir", "/home/nonroot"]
+    read_only: true
+    # This job runs and exits. The services that need it wait for it to finish, not to be healthy.
+    healthcheck:
+      disable: true
+    # Mounted over the nonroot home folder, so the volume belongs to that user.
+    volumes:
+      - dex-certs:/home/nonroot
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 128m}
+
+  dex:
+    <<: *service
+    image: ghcr.io/dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    environment:
+      DEX_DB_PASSWORD: ${DEX_DB_PASSWORD:?set it in deploy/.env}
+      DEX_SESSIONS_ENABLED: "true"
+      # Lets the control plane end sessions, reset one-time codes and delete accounts.
+      DEX_API_SESSIONS_IDENTITIES_CRUD: "true"
+      # Lets administrators add and change sign-in providers in Ilune (User management, Sign-in).
+      DEX_API_CONNECTORS_CRUD: "true"
+      # ILUNE_REQUIRE_TOTP=true requires a one-time code from local accounts at every sign-in. It
+      # also turns off the password grant, which scripts use to sign in without a browser.
+      ILUNE_REQUIRE_TOTP: ${ILUNE_REQUIRE_TOTP:-false}
+      # The addresses browsers reach the web UI and Dex at. deploy/dex/config.yaml builds the
+      # issuer, the allowed origins and the web UI's redirect addresses from them. Keep the
+      # defaults in step with ILUNE_OIDC_ISSUER below.
+      ILUNE_WEB_URL: ${ILUNE_WEB_URL:-http://localhost:${ILUNE_WEB_PORT:-8080}}
+      ILUNE_DEX_URL: ${ILUNE_DEX_URL:-http://localhost:${ILUNE_DEX_PORT:-15556}}
+    volumes:
+      - ./dex/config.yaml:/etc/dex/config.yaml:ro
+      - ./dex/web/themes/ilune:/srv/dex/web/themes/ilune:ro
+      - ./dex/web/templates/header.html:/srv/dex/web/templates/header.html:ro
+      - ./dex/web/templates/footer.html:/srv/dex/web/templates/footer.html:ro
+      - ./dex/web/templates/login.html:/srv/dex/web/templates/login.html:ro
+      - ./dex/web/templates/password.html:/srv/dex/web/templates/password.html:ro
+      - ./dex/web/templates/totp_verify.html:/srv/dex/web/templates/totp_verify.html:ro
+      - ./dex/web/templates/error.html:/srv/dex/web/templates/error.html:ro
+      - dex-certs:/etc/dex/grpc:ro
+    # The image's entrypoint renders the configuration into a temporary file.
+    tmpfs:
+      - /tmp
+    # Dex reads its private key through the group of the user that created it.
+    group_add: ["65532"]
+    ports:
+      - "127.0.0.1:${ILUNE_DEX_PORT:-15556}:15556"
+    # The image has BusyBox's wget. Discovery answers once Dex has opened its storage.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null",
+             "http://127.0.0.1:15556/dex/.well-known/openid-configuration"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      postgres-setup:
+        condition: service_completed_successfully
+      dex-certs:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 256m}
+
+  # Run ilune-server create-account in this container to get the first account. Run ilune-server
+  # bootstrap-token there to get the token that makes it the first administrator. That token is
+  # printed only to your terminal, never to the log. The health check is the image's own:
+  # ilune-server healthcheck, which asks /readyz.
+  ilune-server:
+    <<: *service
+    build: *ilune-build
+    command: ["--listen", "0.0.0.0:8080"]
+    environment:
+      # The password is hex (docs/get-started/install.md), so it needs no escaping in the URL.
+      ILUNE_DATABASE_URL: "postgres://ilune:${ILUNE_DB_PASSWORD:?set it in deploy/.env}@\
+        postgres:5432/ilune?sslmode=disable"
+      # Tokens have the issuer that browsers use. The control plane fetches the keys inside the
+      # Compose network.
+      ILUNE_OIDC_ISSUER: ${ILUNE_DEX_URL:-http://localhost:${ILUNE_DEX_PORT:-15556}}/dex
+      ILUNE_OIDC_AUDIENCE: ilune-web
+      ILUNE_OIDC_KEYS_URL: http://dex:15556/dex/keys
+      ILUNE_ALLOWED_ORIGINS: http://127.0.0.1:5173
+      # Local accounts, managed through Dex's admin API over mutual TLS.
+      ILUNE_DEX_GRPC_ADDR: dex:5557
+      ILUNE_DEX_GRPC_CA: /etc/ilune/dex/ca.crt
+      ILUNE_DEX_GRPC_CERT: /etc/ilune/dex/ilune.crt
+      ILUNE_DEX_GRPC_KEY: /etc/ilune/dex/ilune.key
+      # The same value Dex gets, so the User management page can say whether a one-time code is
+      # required.
+      ILUNE_REQUIRE_TOTP: ${ILUNE_REQUIRE_TOTP:-false}
+      # Below the memory limit, so Go collects garbage harder before the kernel stops it.
+      GOMEMLIMIT: 900MiB
+    volumes:
+      - dex-certs:/etc/ilune/dex:ro
+      # Uploads are spooled here, up to 4 GB at once, so it is on disk rather than in memory.
+      # ilune-server tries to remove spool files a crash left when it next starts, and logs
+      # any it could not remove.
+      - ilune-server-tmp:/tmp
+    depends_on:
+      postgres-setup:
+        condition: service_completed_successfully
+      dex-certs:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${ILUNE_WEB_PORT:-8080}:8080"
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 1g}
+
+  # The scanner, ilune run, runs beside the control plane. It scans what Ilune asks for, on a
+  # schedule or when someone clicks Scan now. The control plane never scans. Start it once
+  # deploy/scanner/ holds ilune.yaml and the scanner's token (docs/get-started/install.md):
+  #   docker compose --profile scanner up -d
+  # It reaches the control plane at http://ilune-server:8080 on Compose's own network, which
+  # ilune.yaml allows with server.plain_http. It has no health check, because the image offers no
+  # probe and nothing waits for it. GET /api/v1/scanners shows its latest ping.
+  ilune-scanner:
+    <<: *service
+    profiles: [scanner]
+    build:
+      <<: *ilune-build
+      target: scanner
+    command: ["run", "--config", "/etc/ilune/ilune.yaml"]
+    # Runs as the owner of deploy/scanner/, so its secrets can stay readable by that user
+    # alone (mode 600). Set ILUNE_SCANNER_USER to $(id -u):$(id -g) if that is not 1000.
+    user: "${ILUNE_SCANNER_USER:-1000:1000}"  # the owner of deploy/scanner/
+    environment:
+      ILUNE_TOKEN_FILE: /run/secrets/scanner-token
+      # Below the memory limit, so Go collects garbage harder before the kernel stops it.
+      GOMEMLIMIT: 900MiB
+    # The variables that the secret_env settings of the sources name, one NAME=value per line.
+    env_file:
+      - path: ./scanner/scanner.env
+        required: false
+    secrets:
+      - scanner-token
+    volumes:
+      - ./scanner/ilune.yaml:/etc/ilune/ilune.yaml:ro
+      - ./scanner/secrets:/etc/ilune/secrets:ro
+      # Each scan's results wait here until they are uploaded. Results left by a crash stay until
+      # you remove the volume: run docker compose --profile scanner down, then docker volume rm
+      # ilune_scanner-tmp. If you set a project name, use it in place of ilune.
+      - scanner-tmp:/tmp
+    depends_on:
+      ilune-server:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits: {cpus: "1", memory: 1g}
+
+secrets:
+  scanner-token:
+    file: ./scanner/token
+
+volumes:
+  postgres: {}
+  dex-certs: {}
+  ilune-server-tmp: {}
+  scanner-tmp: {}

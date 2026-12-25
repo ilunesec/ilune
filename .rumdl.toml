@@ -1,0 +1,33 @@
+# rumdl checks the structure of the Markdown. tools/docs/ pins its version.
+[global]
+line-length = 100
+# A code span can start with a space on purpose, as in "a name that ends in ` Administrator`".
+disable = ["MD038"]
+exclude = [
+  # Generated from the command help by a test in cmd/ilune.
+  "docs/reference/cli.md",
+  # Notes that the design tooling writes for itself.
+  ".impeccable/",
+]
+
+# The site's Markdown parser needs list content indented by four spaces. With fewer, a list
+# that holds a code block restarts its numbering after it.
+[per-file-flavor]
+"docs/**/*.md" = "mkdocs"
+
+[per-file-ignores]
+"CLAUDE.md" = ["MD041"]  # one line that points Claude Code at AGENTS.md
+# Zensical's tabs indent their content by four spaces, which reads as an indented code block, so
+# a page with tabs and fenced code would mix the two styles.
+"docs/**/*.md" = ["MD046"]
+# The design system starts with its tokens as front matter, and its first heading is a section.
+"DESIGN.md" = ["MD041"]
+
+[MD013]
+# A table row or a command cannot be wrapped without breaking it.
+tables = false
+code-blocks = false
+
+[MD010]
+# A Makefile or Go snippet needs its tabs.
+code-blocks = false

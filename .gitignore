@@ -1,0 +1,24 @@
+spec/
+*:Zone.Identifier
+dist/
+
+# Written by tools/licenses for a release.
+/THIRD_PARTY_LICENSES.txt
+
+# Installed by tools/bats/run from tools/bats/package-lock.json.
+/tools/bats/node_modules/
+
+# Impeccable's local state: review screenshots and answers (they can show tenant data), and
+# working mocks. The approved v1 mockup is the one mock kept in the repository.
+.impeccable/review/
+.impeccable/questions/
+.impeccable/mocks/*
+!.impeccable/mocks/v1-web-ui-mockup.html
+
+# Compose reads the database passwords from here (docs/get-started/install.md).
+/deploy/.env
+
+# The docs site, which Zensical builds from docs/ (zensical.toml).
+/site/
+# Python bytecode from running tools/docs/check_nav.py and its tests.
+__pycache__/

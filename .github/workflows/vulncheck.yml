@@ -1,0 +1,45 @@
+name: Vulnerability check
+
+# govulncheck runs in ci.yml on every change to Go code. This weekly run on main finds a new
+# advisory against code that has not changed since. A finding fails the run, which marks main red.
+# Findings are shown in the log only, because code scanning, where SARIF results go, needs GitHub
+# Advanced Security on a private repository. A pull request that changes this workflow runs it too,
+# so the change is tried before main has it.
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/vulncheck.yml]
+
+# Nothing by default: each job grants only what it needs.
+permissions: {}
+
+env:
+  GOTELEMETRY: "off"
+
+concurrency:
+  group: vulncheck-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  govulncheck:
+    name: govulncheck
+    permissions:
+      contents: read # check out the repository
+    # As in ci.yml: Ilune's own runner unless LINUX_RUNNER is unset, and Dependabot's pull
+    # requests always on ubuntu-latest. A weekly run that waits more than a day for Ilune's own
+    # runner fails.
+    runs-on: >-
+      ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]'
+      && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The cache is not saved. GitHub would evict it, unused for a week, before the next run.
+      - uses: ./.github/actions/setup-go
+      # The same command as ci.yml's check.
+      - name: govulncheck
+        run: go tool -modfile=tools/go.mod govulncheck -tags experimental ./...

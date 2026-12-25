@@ -1,0 +1,13 @@
+# Supply-chain settings: install nothing published in the last 7 days, run no
+# install scripts, and record exact versions.
+minimumReleaseAge: 10080
+ignoreScripts: true
+saveExact: true
+
+auditConfig:
+  ignoreGhsas:
+    # minimatch <11.0.1 (denial of service from crafted glob patterns), reached only
+    # through openapi-typescript's parser, which calls it as a CommonJS default and
+    # so cannot take minimatch 11. It runs at development time on api/openapi.yaml,
+    # never in the built app. Drop this when openapi-typescript moves off it.
+    - GHSA-g3hv-75wg-m249

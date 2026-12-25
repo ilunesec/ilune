@@ -1,0 +1,55 @@
+{
+  "/orgs/acme/installations": [
+    { "total_count": 2, "installations": [
+      { "id": 11, "app_id": 501, "app_slug": "deploy-bot", "created_at": "2026-01-01T00:00:00Z",
+        "suspended_at": null, "repository_selection": "selected",
+        "permissions": { "contents": "write", "metadata": "read" } } ] },
+    { "total_count": 2, "installations": [
+      { "id": 12, "app_id": 502, "app_slug": "old-ci", "created_at": "2025-01-01T00:00:00Z",
+        "suspended_at": "2026-05-01T00:00:00Z", "repository_selection": "all",
+        "permissions": { "actions": "read" } } ] }
+  ],
+  "/orgs/acme/personal-access-tokens": [
+    [
+      { "id": 900, "token_id": 77, "token_name": "release-script",
+        "owner": { "id": 3001, "login": "ada", "email": "SECRET-VALUE-MUST-NEVER-APPEAR@example.test" },
+        "repository_selection": "subset", "token_expired": false,
+        "token_expires_at": "2027-01-31T00:00:00Z", "token_last_used_at": "2026-10-01T09:00:00Z",
+        "access_granted_at": "2026-02-01T00:00:00Z",
+        "permissions": { "organization": { "members": "read" }, "repository": { "contents": "write" }, "other": {} } },
+      { "id": 901, "token_id": 78, "token_name": "old-laptop",
+        "owner": { "id": 3002, "login": "grace" },
+        "repository_selection": "all", "token_expired": true,
+        "token_expires_at": "2026-01-01T00:00:00Z", "token_last_used_at": null,
+        "access_granted_at": "2025-06-01T00:00:00Z",
+        "permissions": { "organization": {}, "repository": { "metadata": "read" }, "other": {} } }
+    ]
+  ],
+  "/orgs/acme/actions/secrets": [
+    { "total_count": 1, "secrets": [
+      { "name": "NPM_TOKEN", "created_at": "2026-01-10T00:00:00Z", "updated_at": "2026-03-10T00:00:00Z",
+        "visibility": "private" } ] }
+  ],
+  "/orgs/acme/repos": [
+    [ { "id": 101, "full_name": "acme/app" } ],
+    [ { "id": 102, "full_name": "acme/lib" } ]
+  ],
+  "/repos/acme/app/actions/secrets": [
+    { "total_count": 1, "secrets": [
+      { "name": "DB_PASSWORD", "created_at": "2026-02-01T00:00:00Z", "updated_at": "2026-02-01T00:00:00Z" } ] }
+  ],
+  "/repos/acme/app/environments": [
+    { "total_count": 1, "environments": [ { "name": "production" } ] }
+  ],
+  "/repos/acme/app/environments/production/secrets": [
+    { "total_count": 1, "secrets": [
+      { "name": "DEPLOY_TOKEN", "created_at": "2026-02-02T00:00:00Z", "updated_at": "2026-02-02T00:00:00Z" } ] }
+  ],
+  "/repos/acme/lib/actions/secrets": [ { "total_count": 0, "secrets": [] } ],
+  "/repos/acme/lib/environments": [ { "total_count": 0, "environments": [] } ],
+  "/repos/acme/app/keys": [
+    [ { "id": 5, "title": "deploy-prod", "created_at": "2026-03-01T00:00:00Z", "read_only": false,
+        "key": "ssh-ed25519 AAAASECRET-VALUE-MUST-NEVER-APPEAR" } ]
+  ],
+  "/repos/acme/lib/keys": [ [] ]
+}

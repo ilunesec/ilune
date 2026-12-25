@@ -1,0 +1,17 @@
+[project]
+name = "docs-tools"
+version = "0"
+requires-python = "==3.13.*"
+dependencies = [
+  "rumdl==0.3.4",
+  "zensical==0.1.1",
+]
+
+[tool.uv]
+# The relative exclude-newer below needs a recent uv.
+required-version = ">=0.13.7"
+package = false
+exclude-newer = "1 week"
+
+[tool.ruff]
+line-length = 100

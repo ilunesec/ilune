@@ -1,0 +1,8 @@
+# Added to deploy/compose.yaml with another -f by tools/smoke/run.sh, so the test runs beside a
+# development stack. The control plane's and Dex's ports come from the test's env file, and
+# PostgreSQL is not published at all. This is kept apart from compose.yaml, where Dependabot updates
+# the Vault image, because its !reset tag is Compose's own YAML.
+services:
+  # The test reaches the database only through the control plane.
+  postgres:
+    ports: !reset []

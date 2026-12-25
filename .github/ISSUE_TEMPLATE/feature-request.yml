@@ -1,0 +1,22 @@
+name: Request a feature
+description: Suggest a change to what Ilune does.
+title: "feature: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        To ask for a new source, use the "Propose a connector" form. Do not include secrets, tenant
+        or account IDs, or real names.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: The task or problem, and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like Ilune to do
+      description: Optional. Include other ways you have tried or considered.

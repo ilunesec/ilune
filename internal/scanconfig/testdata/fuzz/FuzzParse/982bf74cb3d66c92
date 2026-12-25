@@ -1,0 +1,2 @@
+go test fuzz v1
+string("sources:\n 8020077:\n    1BZ91100001: 120208C2\n    credential:\n      type: \"github_app\"\n      app_id: 0c70\n      installation_id: 2X2\n      private_key_file: 2%")

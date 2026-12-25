@@ -1,0 +1,219 @@
+{
+  "health": {
+    "cluster_id": "cluster-1",
+    "cluster_name": "vault-test",
+    "initialized": true,
+    "sealed": false,
+    "standby": false
+  },
+  "reads": {
+    "sys/auth": {
+      "approle/": {
+        "type": "approle",
+        "accessor": "auth_approle_1"
+      },
+      "jwt/": {
+        "type": "jwt",
+        "accessor": "auth_jwt_1"
+      },
+      "kubernetes/": {
+        "type": "kubernetes",
+        "accessor": "auth_kubernetes_1"
+      },
+      "token/": {
+        "type": "token",
+        "accessor": "auth_token_1"
+      },
+      "oidc/": {
+        "type": "oidc",
+        "accessor": "auth_oidc_1"
+      }
+    },
+    "auth/approle/role/ci": {
+      "token_policies": [
+        "deploy"
+      ],
+      "bind_secret_id": true,
+      "secret_id_ttl": 0
+    },
+    "auth/approle/role/batch": {
+      "token_policies": [],
+      "policies": [
+        "root"
+      ],
+      "bind_secret_id": true
+    },
+    "auth/jwt/config": {
+      "bound_issuer": "https://token.actions.githubusercontent.com",
+      "oidc_discovery_url": "https://token.actions.githubusercontent.com"
+    },
+    "auth/jwt/role/deploy-prod": {
+      "role_type": "jwt",
+      "bound_subject": "repo:example/billing:environment:prod",
+      "bound_audiences": [
+        "https://github.com/example"
+      ],
+      "token_policies": [
+        "deploy"
+      ]
+    },
+    "auth/jwt/role/people": {
+      "role_type": "oidc",
+      "token_policies": [
+        "reader"
+      ]
+    },
+    "auth/kubernetes/config": {
+      "kubernetes_host": "https://k8s.example.test:6443",
+      "kubernetes_ca_cert": "-----BEGIN CERTIFICATE-----not collected-----END CERTIFICATE-----"
+    },
+    "auth/kubernetes/role/app": {
+      "bound_service_account_names": [
+        "api",
+        "worker"
+      ],
+      "bound_service_account_namespaces": [
+        "prod"
+      ],
+      "token_policies": [
+        "app-read"
+      ]
+    },
+    "auth/oidc/config": {
+      "oidc_discovery_url": "https://login.example.test"
+    },
+    "auth/oidc/role/ci-deploy": {
+      "role_type": "jwt",
+      "bound_subject": "pipeline:42",
+      "token_policies": [
+        "deploy"
+      ]
+    },
+    "auth/oidc/role/staff": {
+      "role_type": "oidc",
+      "token_policies": [
+        "reader"
+      ]
+    },
+    "sys/mounts": {
+      "secret/": {
+        "type": "kv",
+        "options": {
+          "version": "2"
+        }
+      },
+      "legacy/": {
+        "type": "kv",
+        "options": {
+          "version": "1"
+        }
+      },
+      "transit/": {
+        "type": "transit",
+        "options": null
+      },
+      "cubbyhole/": {
+        "type": "cubbyhole",
+        "options": null
+      }
+    },
+    "secret/metadata/app/db": {
+      "created_time": "2026-01-01T00:00:00.123456Z",
+      "updated_time": "2026-03-01T00:00:00Z",
+      "current_version": 2,
+      "max_versions": 0,
+      "custom_metadata": {
+        "owner": "SECRET-VALUE-MUST-NEVER-APPEAR"
+      },
+      "versions": {
+        "1": {
+          "created_time": "2026-01-01T00:00:00Z",
+          "deletion_time": "",
+          "destroyed": false
+        },
+        "2": {
+          "created_time": "2026-03-01T00:00:00Z",
+          "deletion_time": "",
+          "destroyed": false
+        }
+      },
+      "data": {
+        "password": "SECRET-VALUE-MUST-NEVER-APPEAR"
+      }
+    },
+    "secret/metadata/app/retired": {
+      "created_time": "2025-01-01T00:00:00Z",
+      "updated_time": "2025-06-01T00:00:00Z",
+      "current_version": 1,
+      "versions": {
+        "1": {
+          "created_time": "2025-01-01T00:00:00Z",
+          "deletion_time": "2025-06-01T00:00:00Z",
+          "destroyed": false
+        }
+      }
+    },
+    "secret/metadata/api key": {
+      "created_time": "2026-02-01T00:00:00Z",
+      "updated_time": "2026-02-01T00:00:00Z",
+      "current_version": 1,
+      "versions": {
+        "1": {
+          "created_time": "2026-02-01T00:00:00Z",
+          "deletion_time": "",
+          "destroyed": true
+        }
+      }
+    }
+  },
+  "lists": {
+    "auth/approle/role": [
+      "ci",
+      "batch"
+    ],
+    "auth/approle/role/ci/secret-id": [
+      "acc-1",
+      "acc-2"
+    ],
+    "auth/jwt/role": [
+      "deploy-prod",
+      "people"
+    ],
+    "auth/kubernetes/role": [
+      "app"
+    ],
+    "auth/oidc/role": [
+      "ci-deploy",
+      "staff"
+    ],
+    "secret/metadata/": [
+      "app/",
+      "api key"
+    ],
+    "secret/metadata/app/": [
+      "db",
+      "retired"
+    ]
+  },
+  "lookups": {
+    "auth/approle/role/ci/secret-id-accessor/lookup|acc-1": {
+      "secret_id_accessor": "acc-1",
+      "creation_time": "2026-01-01T00:00:00Z",
+      "expiration_time": "0001-01-01T00:00:00Z",
+      "last_updated_time": "2026-01-01T00:00:00Z",
+      "metadata": {
+        "note": "FREE-TEXT-MUST-NEVER-APPEAR"
+      },
+      "secret_id_num_uses": 0,
+      "secret_id_ttl": 0
+    },
+    "auth/approle/role/ci/secret-id-accessor/lookup|acc-2": {
+      "secret_id_accessor": "acc-2",
+      "creation_time": "2026-03-01T00:00:00Z",
+      "expiration_time": "2026-06-01T00:00:00Z",
+      "metadata": {},
+      "secret_id_num_uses": 5,
+      "secret_id_ttl": 7948800
+    }
+  }
+}

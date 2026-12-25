@@ -1,0 +1,279 @@
+name: Release
+
+# A maintainer starts a release from the Actions tab (or `gh workflow run release.yml -f
+# version=0.1.0`) on main. The workflow releases the commit the run started on: it checks that
+# CI passed on that commit and that the version is unused, waits for approval in the release
+# environment, then builds, signs and publishes. It creates the version tag itself, after
+# everything is uploaded and signed, so a run that fails before then leaves no tag behind.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, without the v, such as 0.1.0 or 0.1.0-rc.1
+        required: true
+        type: string
+
+permissions: {}
+
+# Keep the Go toolchain from collecting telemetry on CI runners.
+env:
+  GOTELEMETRY: "off"
+
+jobs:
+  gate:
+    name: Check the commit and the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # read the release environment's protection rules and the commit's runs
+      checks: read # read CI's results on the commit
+      contents: read # look up existing tags and releases
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      # A run on another branch would build that branch, with that branch's copy of this
+      # workflow. The release environment also accepts main only.
+      - name: Check the run is on main
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Start the release on main, not $GITHUB_REF."
+            exit 1
+          fi
+      # GitHub creates a missing environment on first use, with no protection rules, so a
+      # release would then run without anyone approving it.
+      - name: Check the release environment needs approval
+        run: |
+          if ! reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" --jq '
+            [.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?]
+            | length'); then
+            echo "::error::Could not read the release environment." \
+              "See Releasing in CONTRIBUTING.md."
+            exit 1
+          fi
+          if [ "$reviewers" -eq 0 ]; then
+            echo "::error::The release environment has no required reviewer." \
+              "See Releasing in CONTRIBUTING.md."
+            exit 1
+          fi
+      - name: Check the version is new
+        run: |
+          set -euo pipefail
+          # SemVer: no empty pre-release identifier and no leading zero in a numeric one, which
+          # GoReleaser would only refuse after the release was approved.
+          num='(0|[1-9][0-9]*)'
+          ident="($num|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+          semver="^$num\.$num\.$num(-$ident(\.$ident)*)?\$"
+          if ! [[ "$VERSION" =~ $semver ]]; then
+            echo "::error::\"$VERSION\" is not a version such as 0.1.0 or 0.1.0-rc.1."
+            exit 1
+          fi
+          tag="v$VERSION"
+          # A draft release does not count: the API finds only published ones.
+          if out=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" 2>&1); then
+            echo "::error::$tag is already released. Choose a version not yet released."
+            exit 1
+          elif [[ "$out" != *"HTTP 404"* ]]; then
+            echo "::error::Could not check whether $tag is released: $out"
+            exit 1
+          fi
+          # The publish job creates the tag just before it publishes. A tag on this commit
+          # with no release is one a failed run left, and a new run finishes that release.
+          if tagged=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2>&1)
+          then
+            if [ "$tagged" != "$GITHUB_SHA" ]; then
+              echo "::error::$tag exists on $tagged, not $GITHUB_SHA." \
+                "Choose a version not yet released."
+              exit 1
+            fi
+            echo "::notice::$tag already points at $GITHUB_SHA but is not released; this run" \
+              "releases it."
+          elif [[ "$tagged" != *"HTTP 404"* ]]; then
+            echo "::error::Could not check whether $tag exists: $tagged"
+            exit 1
+          fi
+      # The checks that run on every push to main: lint, test and web UI in ci.yml, secrets in
+      # history and private references in pr.yml, containers in docker.yml. Each must have passed on
+      # this commit, and the release reuses those results rather than running them again. Only
+      # GitHub Actions' runs for main count. No other app can post a passing check under the same
+      # name, and a pull request's run tested a merge result, not this commit. A check suite names
+      # its branch but not the repository the branch is in or the event, so a pull request from a
+      # fork's own main also looks like a run for main. The suites are therefore read from the
+      # workflow runs, which name both.
+      - name: Check CI passed on the commit
+        run: |
+          set -euo pipefail
+          commit="repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA"
+          runs="repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&branch=main"
+          MAIN_SUITES=$(gh api --paginate "$runs&per_page=100" --jq '.workflow_runs[]
+            | select(.head_branch == "main" and .head_repository.id == .repository.id)
+            | select(.event | startswith("pull_request") | not)
+            | .check_suite_id' | jq -sc .)
+          export MAIN_SUITES
+          required=("Lint" "Test" "Web UI" "Secrets in history" "Private references" "Containers")
+          failed=0
+          for name in "${required[@]}"; do
+            # filter=latest would pick the newest run of the name in any suite, a fork's too,
+            # so every run is read and the newest one in main's suites counts.
+            # shellcheck disable=SC2016 # $ENV and $suites are jq's, not the shell's.
+            state=$(gh api --paginate -X GET "$commit/check-runs" -f check_name="$name" \
+              -f filter=all -f per_page=100 --jq '.check_runs[]' | jq -rs '
+                ($ENV.MAIN_SUITES | fromjson) as $suites
+                | [.[] | select(.app.slug == "github-actions")
+                    | select(.check_suite.id as $id | any($suites[]; . == $id))]
+                | if length == 0 then "missing"
+                  else max_by(.id)
+                    | if .status != "completed" then "still running" else .conclusion end
+                  end')
+            if [ "$state" = success ]; then
+              echo "$name: success"
+            else
+              echo "::error::CI check \"$name\" on $GITHUB_SHA: $state."
+              failed=1
+            fi
+          done
+          if [ "$failed" = 1 ]; then
+            echo "::error::Release once every CI check on main's latest commit has passed."
+          fi
+          exit "$failed"
+
+  publish:
+    name: Build, sign and publish the release
+    needs: gate
+    runs-on: ubuntu-latest
+    # Well above a release's usual run, so a hang stops here and not at six hours.
+    timeout-minutes: 30
+    # The maintainer approves each release here before anything is built or published.
+    environment: release
+    # One release at a time, and a release in progress is never cancelled half published.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write # upload the draft release, create the tag and publish the release
+      id-token: write # obtain the OIDC token for keyless Sigstore signing
+      attestations: write # publish the build provenance
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      TAG: v${{ inputs.version }}
+    steps:
+      # Again, after the approval and any wait for another release: the gate's answer may be
+      # stale by now. As in the gate, a tag on this commit without a release is one a failed
+      # run left, and this run finishes that release.
+      - name: Check the version is still new
+        run: |
+          set -euo pipefail
+          if out=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" 2>&1); then
+            echo "::error::$TAG is already released."
+            exit 1
+          elif [[ "$out" != *"HTTP 404"* ]]; then
+            echo "::error::Could not check whether $TAG is released: $out"
+            exit 1
+          fi
+          if tagged=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha 2>&1)
+          then
+            if [ "$tagged" != "$GITHUB_SHA" ]; then
+              echo "::error::$TAG exists on $tagged, not $GITHUB_SHA."
+              exit 1
+            fi
+          elif [[ "$tagged" != *"HTTP 404"* ]]; then
+            echo "::error::Could not check whether $TAG exists: $tagged"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          # A release must not reuse a cache another workflow could have written.
+          cache: false
+      # The release lists the license of each of the web app's packages (.goreleaser.yaml). Only the
+      # packages that ship are installed, with install scripts off (web/pnpm-workspace.yaml).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.2
+          # As above, no cache that another workflow could have written.
+          package-manager-cache: false
+      - name: Install the web app's packages
+        working-directory: web
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+          # Installing packages needs no access to the repository.
+          GH_TOKEN: ""
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile --prod
+      # GoReleaser runs Syft to write each archive's SBOM. The digest is the one in Syft's
+      # checksums.txt for this version. The Sigstore signature on that file, from Anchore's release
+      # workflow, was checked when the version was chosen. Dependabot cannot update these. Check
+      # them by hand.
+      - name: Install Syft
+        env:
+          SYFT_VERSION: 1.57.1
+          SYFT_SHA256: bf52519eb57f675d47c07d43213cb6dff6449f3d6d1147ff6701ed91f44eef0c
+        run: |
+          archive="$RUNNER_TEMP/syft.tar.gz"
+          base="https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}"
+          curl -fsSL --proto '=https' -o "$archive" "$base/syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          echo "$SYFT_SHA256  $archive" | sha256sum --check --strict -
+          mkdir -p "$RUNNER_TEMP/syft"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/syft" syft
+          echo "$RUNNER_TEMP/syft" >> "$GITHUB_PATH"
+      # GoReleaser reads the version from a tag on the checked-out commit. This tag stays in the
+      # checkout. The tag on GitHub is created only once the release is complete. A tag that a
+      # failed run left is already in the checkout, on this commit as checked above.
+      - name: Tag the commit in the checkout
+        run: git tag --force "$TAG" "$GITHUB_SHA"
+      # GitHub drafts the notes from the pull requests merged since the last release, grouped
+      # by .github/release.yml. GoReleaser's own call to the same service names only the tag,
+      # which does not exist on GitHub yet, so the commit is passed here instead.
+      - name: Draft the release notes
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" \
+            -f target_commitish="$GITHUB_SHA" --jq .body > "$RUNNER_TEMP/release-notes.md"
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          # Dependabot cannot update this input. Check it by hand.
+          version: v2.18.3
+          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # The commit may carry an earlier tag too, such as a pre-release of this version;
+          # GoReleaser would otherwise choose between them by itself.
+          GORELEASER_CURRENT_TAG: ${{ env.TAG }}
+      # checksums.txt lists every archive and SBOM, so one attestation covers them all.
+      - name: Sign the artifacts and publish their provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: ./dist/checksums.txt
+      # Last, so nobody sees the release, or gets it as latest, before every file and its
+      # signature are in place. The draft is found before anything changes. A tag that already
+      # exists must point at this commit, so the release is never published against a tag on
+      # another commit. "legacy" lets GitHub mark the release latest only when it has the highest
+      # version and is not a pre-release, so a fix for an older line does not become latest.
+      - name: Create the tag and publish the release
+        run: |
+          # shellcheck disable=SC2016 # $ENV is jq's, not the shell's.
+          drafts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft and .tag_name == $ENV.TAG) | .id')
+          if [ "$(wc -w <<<"$drafts")" -ne 1 ]; then
+            echo "::error::Expected one draft release for $TAG, found: ${drafts:-none}."
+            exit 1
+          fi
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" --silent \
+            -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"; then
+            tagged=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha) ||
+              tagged=""
+            if [ "$tagged" != "$GITHUB_SHA" ]; then
+              echo "::error::$TAG exists and does not point at $GITHUB_SHA" \
+                "(found: ${tagged:-none})."
+              exit 1
+            fi
+          fi
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$drafts" --silent \
+            -F draft=false -f make_latest=legacy

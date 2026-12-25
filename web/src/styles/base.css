@@ -1,0 +1,267 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 15px/1.45 var(--font);
+  /* The type sizes were set in Source Sans 3. At this x-height Plex renders them the same way. */
+  font-size-adjust: 0.486;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--active);
+  color: var(--paper);
+}
+
+:focus-visible {
+  outline: 2px solid var(--active);
+  outline-offset: 2px;
+  border-radius: 1px;
+}
+
+* {
+  scrollbar-color: var(--rule) transparent;
+  scrollbar-width: thin;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  color: var(--active);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+input {
+  caret-color: var(--active);
+}
+
+code,
+kbd {
+  font-family: var(--font-code);
+  font-size: 0.9em;
+  background: var(--rule-soft);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.caps {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--ink-2);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  background: var(--sheet);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  padding: 6px 14px;
+  cursor: pointer;
+  color: var(--ink);
+  transition:
+    border-color 120ms ease-out,
+    filter 120ms ease-out;
+}
+
+a.btn {
+  text-decoration: none;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--ink-2);
+}
+
+.btn:disabled {
+  color: var(--ink-2);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.btn.primary {
+  background: var(--structure);
+  border-color: var(--structure);
+  color: var(--sheet);
+  font-weight: 600;
+}
+
+.btn.primary:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+/* Forms */
+.form {
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+}
+
+.form label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.form label small {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+/* Fields sit inside their bold label, and at that weight a placeholder reads like typed text.
+ * The label in the selector outranks page rules with one class, such as .add-source select, that
+ * reset a field's font to inherit. */
+.form label :is(input, select, textarea) {
+  font-weight: 400;
+}
+
+.form input {
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  padding: 7px 10px;
+}
+
+.form input::placeholder {
+  color: var(--ink-2);
+}
+
+.form input:focus {
+  outline: 2px solid transparent;
+  border-color: var(--active);
+  box-shadow: 0 0 0 1px var(--active);
+}
+
+.form input[aria-invalid="true"] {
+  border-color: var(--high);
+}
+
+.form-error {
+  margin: 0;
+  color: var(--high);
+  font-weight: 600;
+}
+
+/* Notes */
+.note {
+  border: 1px solid var(--rule);
+  background: var(--sheet);
+  padding: 12px 16px;
+  margin: 16px 0;
+  max-width: 80ch;
+}
+
+.note strong {
+  font-weight: 600;
+}
+
+/* Pages */
+.page {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 22px var(--page-pad) 64px;
+  box-sizing: content-box;
+}
+
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.page h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.lede {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  max-width: 75ch;
+}
+
+.block {
+  margin-top: 30px;
+  border-top: 1px solid var(--structure);
+  padding-top: 14px;
+  max-width: 75ch;
+}
+
+.block > h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  color: var(--structure);
+  font-weight: 700;
+}
+
+.block p {
+  margin: 0 0 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}

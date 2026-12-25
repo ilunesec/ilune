@@ -1,0 +1,393 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ilune.dev/schema/record/v0.json",
+  "title": "Ilune record stream line, schema version 0",
+  "description": "One line of an Ilune discovery stream. Version 0 carries no compatibility guarantee.",
+  "type": "object",
+  "required": ["type"],
+  "oneOf": [
+    { "$ref": "#/$defs/header" },
+    { "$ref": "#/$defs/identity" },
+    { "$ref": "#/$defs/credential" },
+    { "$ref": "#/$defs/secret_entry" },
+    { "$ref": "#/$defs/relationship" },
+    { "$ref": "#/$defs/usage" },
+    { "$ref": "#/$defs/coverage" },
+    { "$ref": "#/$defs/warning" },
+    { "$ref": "#/$defs/trailer" }
+  ],
+  "$defs": {
+    "key": {
+      "description": "A key of the form namespace:id, unique across all sources. The ID does not end in a slash. A key is at most 2,048 bytes long in UTF-8; this schema can count only characters, and the decoder counts bytes.",
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^[a-z][a-z0-9-]*:.*[^/]$"
+    },
+    "unit": {
+      "description": "A coverage unit instance of the form kind/sub-scope.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*/[a-z0-9][a-z0-9_-]*$"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T"
+    },
+    "refKind": {
+      "enum": ["identity", "human", "group", "resource", "definition", "external_subject"]
+    },
+    "status": {
+      "enum": ["complete", "partial", "failed", "skipped"]
+    },
+    "cause": {
+      "description": "Why a source could not be reached, from a fixed list so that no transport error text, address or response reaches a record: the connection was refused, the hostname did not resolve, the source's TLS certificate was not trusted, or the connection timed out.",
+      "enum": ["connection_refused", "dns", "tls_untrusted", "timeout"]
+    },
+    "attributes": {
+      "description": "Connector-declared attributes: text, a flag, a number, a list of at most 10,000 texts or a reference. Never secret values.",
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          { "$ref": "#/$defs/text" },
+          { "type": "boolean" },
+          { "type": "number" },
+          { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/text" } },
+          { "$ref": "#/$defs/ref" }
+        ]
+      }
+    },
+    "text": {
+      "description": "Text from the source. The runtime truncates it to 4096 characters, and ingestion truncates longer text instead of refusing it.",
+      "type": "string"
+    },
+    "ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "ref_kind"],
+      "properties": {
+        "key": { "$ref": "#/$defs/key" },
+        "ref_kind": { "$ref": "#/$defs/refKind" },
+        "display_name": { "$ref": "#/$defs/text" },
+        "contact": { "$ref": "#/$defs/text" },
+        "account_state": {
+          "description": "A human's account state at scan time, where the source states it.",
+          "enum": ["enabled", "disabled", "deleted"]
+        }
+      },
+      "if": { "properties": { "ref_kind": { "const": "human" } } },
+      "else": { "not": { "required": ["account_state"] } }
+    },
+    "assertion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "status"],
+      "properties": {
+        "unit": { "$ref": "#/$defs/unit" },
+        "status": { "$ref": "#/$defs/status" },
+        "reason": { "type": "string", "minLength": 1 },
+        "cause": { "$ref": "#/$defs/cause" }
+      },
+      "if": { "properties": { "status": { "const": "complete" } } },
+      "then": { "not": { "required": ["cause"] } },
+      "else": { "required": ["reason"] },
+      "dependentSchemas": {
+        "cause": { "properties": { "reason": { "const": "unreachable" } } }
+      }
+    },
+    "header": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "schema", "connector", "runtime", "source", "scope", "started_at"],
+      "properties": {
+        "type": { "const": "header" },
+        "schema": { "const": "0" },
+        "connector": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "version"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "version": { "type": "string", "minLength": 1 }
+          }
+        },
+        "runtime": { "type": "string", "minLength": 1 },
+        "source": {
+          "description": "Non-secret description of the scanned source.",
+          "type": ["object", "null"],
+          "additionalProperties": { "type": "string" }
+        },
+        "scope": {
+          "description": "The units requested; kind/* requests every instance of a fan-out kind.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*/([a-z0-9][a-z0-9_-]*|\\*)$" }
+        },
+        "started_at": { "$ref": "#/$defs/timestamp" },
+        "origin": {
+          "description": "Where the scanner says it ran. The control plane cannot verify it and shows it as reported by the scanner.",
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "hostname": {
+              "description": "The scanning machine's host name.",
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[!-~]+$"
+            },
+            "ci_job_url": {
+              "description": "A link to the CI job that ran the scan.",
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]+)?([/?#][!-~]*)?$"
+            }
+          }
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type", "key", "unit", "kind", "category", "agent", "display_name", "source_state",
+        "origin"
+      ],
+      "properties": {
+        "type": { "const": "identity" },
+        "key": { "$ref": "#/$defs/key" },
+        "unit": { "$ref": "#/$defs/unit" },
+        "kind": { "type": "string", "minLength": 1 },
+        "category": { "enum": ["workload", "application", "unknown"] },
+        "agent": { "type": "boolean" },
+        "display_name": { "$ref": "#/$defs/text" },
+        "source_state": { "enum": ["enabled", "disabled", "soft_deleted", "unknown"] },
+        "origin": { "enum": ["internal", "third_party", "platform", "unknown"] },
+        "created_at": { "$ref": "#/$defs/timestamp" },
+        "attributes": { "$ref": "#/$defs/attributes" }
+      }
+    },
+    "credential": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "key", "unit", "kind", "holder", "expiry", "state"],
+      "properties": {
+        "type": { "const": "credential" },
+        "key": { "$ref": "#/$defs/key" },
+        "unit": { "$ref": "#/$defs/unit" },
+        "kind": { "enum": ["secret", "certificate", "key", "token"] },
+        "holder": {
+          "description": "Provisional for human and resource holders (human-owned machine tokens and identity-less credentials): their shape may change incompatibly until more connectors have exercised them.",
+          "$ref": "#/$defs/ref",
+          "properties": { "ref_kind": { "enum": ["identity", "human", "resource"] } }
+        },
+        "created_at": { "$ref": "#/$defs/timestamp" },
+        "expiry": {
+          "anyOf": [{ "enum": ["none", "unknown"] }, { "$ref": "#/$defs/timestamp" }]
+        },
+        "state": { "enum": ["active", "inactive", "unknown"] },
+        "identifiers": {
+          "description": "Non-secret identifiers only, such as a key ID or thumbprint.",
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/text" }
+        },
+        "attributes": { "$ref": "#/$defs/attributes" }
+      }
+    },
+    "entryClass": {
+      "description": "What a secret-store entry holds.",
+      "enum": ["secret", "key", "certificate"]
+    },
+    "secret_entry": {
+      "description": "Metadata about an entry in a secret store, never its value. Provisional: its shape may change incompatibly until connectors have exercised it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type", "key", "unit", "kind", "class", "store", "display_name", "expiry", "state"
+      ],
+      "properties": {
+        "type": { "const": "secret_entry" },
+        "key": { "$ref": "#/$defs/key" },
+        "unit": { "$ref": "#/$defs/unit" },
+        "kind": { "type": "string", "minLength": 1 },
+        "class": { "$ref": "#/$defs/entryClass" },
+        "store": {
+          "$ref": "#/$defs/ref",
+          "properties": { "ref_kind": { "const": "resource" } }
+        },
+        "display_name": { "type": "string", "minLength": 1 },
+        "created_at": { "$ref": "#/$defs/timestamp" },
+        "updated_at": { "$ref": "#/$defs/timestamp" },
+        "expiry": {
+          "anyOf": [{ "enum": ["none", "unknown"] }, { "$ref": "#/$defs/timestamp" }]
+        },
+        "state": { "enum": ["active", "inactive", "unknown"] },
+        "key_info": {
+          "description": "A key's, or a certificate's key's, public properties as the store reports them. size is in bits; curve is a JOSE curve name, such as P-256.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["algorithm"],
+          "properties": {
+            "algorithm": { "enum": ["rsa", "ec", "symmetric"] },
+            "size": { "type": "integer", "minimum": 0 },
+            "curve": { "type": "string" },
+            "hardware_backed": { "type": "boolean" },
+            "exportable": { "type": "boolean" }
+          },
+          "if": { "properties": { "algorithm": { "const": "ec" } } },
+          "else": { "properties": { "curve": { "const": "" } } }
+        },
+        "certificate": {
+          "description": "A certificate's public properties as the store reports them. subject and issuer are RFC 4514 distinguished names; signature_algorithm is Go crypto/x509's name, such as SHA256-RSA; renewable is whether the store itself can renew it.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "subject": { "type": "string" },
+            "alt_names": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            "issuer": { "type": "string" },
+            "signature_algorithm": { "type": "string" },
+            "renewable": { "type": "boolean" },
+            "auto_renew": { "type": "boolean" }
+          }
+        },
+        "access_scopes": {
+          "description": "Keys of the scopes whose grants reach the entry, from the entry outwards. Scopes whose place in that order the connector cannot know follow, sorted. At most 10,000, none listed twice.",
+          "type": "array",
+          "maxItems": 10000,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/key" }
+        },
+        "inherited_access_unread": {
+          "description": "The connector could not read, on this run, the scopes above the store's account whose grants may reach the entry, so access_scopes may leave some out.",
+          "type": "boolean"
+        },
+        "earlier_access_scopes": {
+          "description": "Set by ingestion only: the access_scopes kept from the entry's stored record because this run did not read them. Each must be one of access_scopes, which this schema cannot express; the decoder checks it. At most 10,000, none listed twice.",
+          "type": "array",
+          "maxItems": 10000,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/key" }
+        },
+        "attributes": { "$ref": "#/$defs/attributes" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["earlier_access_scopes"],
+            "properties": { "earlier_access_scopes": { "minItems": 1 } }
+          },
+          "then": {
+            "required": ["inherited_access_unread"],
+            "properties": { "inherited_access_unread": { "const": true } }
+          }
+        },
+        {
+          "if": { "properties": { "class": { "const": "secret" } } },
+          "then": { "not": { "required": ["key_info"] } }
+        },
+        {
+          "if": { "properties": { "class": { "const": "certificate" } } },
+          "else": { "not": { "required": ["certificate"] } }
+        }
+      ]
+    },
+    "relationship": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "key", "unit", "rel", "from", "to"],
+      "properties": {
+        "type": { "const": "relationship" },
+        "key": { "$ref": "#/$defs/key" },
+        "unit": { "$ref": "#/$defs/unit" },
+        "rel": {
+          "enum": [
+            "instance_of", "authenticates_via", "owned_by", "federated_with", "assigned_to", "has_permission"
+          ]
+        },
+        "from": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key"],
+          "properties": {
+            "key": { "$ref": "#/$defs/key" },
+            "ref_kind": { "$ref": "#/$defs/refKind" },
+            "display_name": { "$ref": "#/$defs/text" },
+            "contact": { "$ref": "#/$defs/text" }
+          }
+        },
+        "to": { "$ref": "#/$defs/ref" },
+        "access": {
+          "description": "The entry classes a grant gives access to in the scope it points at.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/entryClass" }
+        },
+        "attributes": { "$ref": "#/$defs/attributes" }
+      },
+      "if": { "properties": { "rel": { "const": "has_permission" } } },
+      "else": { "not": { "required": ["access"] } }
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "key", "unit", "basis", "window"],
+      "properties": {
+        "type": { "const": "usage" },
+        "key": { "$ref": "#/$defs/key" },
+        "unit": { "$ref": "#/$defs/unit" },
+        "last_used_at": { "$ref": "#/$defs/timestamp" },
+        "basis": { "type": "string", "minLength": 1 },
+        "window": { "type": "string", "minLength": 1 }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "unit", "status"],
+      "properties": {
+        "type": { "const": "coverage" },
+        "unit": { "$ref": "#/$defs/unit" },
+        "status": { "$ref": "#/$defs/status" },
+        "reason": { "type": "string", "minLength": 1 },
+        "cause": { "$ref": "#/$defs/cause" }
+      },
+      "if": { "properties": { "status": { "const": "complete" } } },
+      "then": { "not": { "required": ["cause"] } },
+      "else": { "required": ["reason"] },
+      "dependentSchemas": {
+        "cause": { "properties": { "reason": { "const": "unreachable" } } }
+      }
+    },
+    "warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "code", "message", "count"],
+      "properties": {
+        "type": { "const": "warning" },
+        "code": { "type": "string", "minLength": 1 },
+        "unit": { "$ref": "#/$defs/unit" },
+        "message": { "type": "string", "minLength": 1 },
+        "count": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "trailer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "records", "coverage", "warnings", "finished_at", "outcome"],
+      "properties": {
+        "type": { "const": "trailer" },
+        "records": {
+          "type": ["object", "null"],
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "coverage": {
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/assertion" }
+        },
+        "warnings": { "type": "integer", "minimum": 0 },
+        "finished_at": { "$ref": "#/$defs/timestamp" },
+        "outcome": {
+          "enum": ["complete", "complete_with_warnings", "partial", "failed", "cancelled"]
+        }
+      }
+    }
+  }
+}

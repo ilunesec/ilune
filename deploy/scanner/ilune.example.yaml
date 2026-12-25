@@ -1,0 +1,20 @@
+# The scanner beside the control plane. Copy this file to ilune.yaml in this folder, put the
+# scanner's token in token, and start it: docker compose --profile scanner up -d
+server:
+  url: "http://ilune-server:8080"       # the control plane, on Compose's own network
+  plain_http: true                     # plain http is refused elsewhere unless allowed here
+  token: "${ILUNE_TOKEN}"               # read from the file ILUNE_TOKEN_FILE names
+sources:
+  # One entry per source, as the integration's page shows. Put key and certificate files in secrets/
+  # and give their path as /etc/ilune/secrets/<file>. Put the variables that a secret_env names in
+  # scanner.env.
+  my-tenant:
+    integration: "entra"
+    credential:
+      type: "client_certificate"
+      client_id: "<app ID>"
+      certificate_file: "/etc/ilune/secrets/entra.pem"
+    hosts: ["graph.microsoft.com"]
+    settings:
+      tenant_id: "<tenant ID>"
+    env: "production"

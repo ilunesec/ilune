@@ -1,0 +1,97 @@
+-- The control plane never runs a scan. Its scheduler holds a lock, writes a
+-- heartbeat and opens scan requests for due sources. Scanners get them in ping
+-- replies.
+
+-- name: ActiveRun :one
+-- The unfinished run of the source, if any.
+SELECT id FROM scan_runs
+WHERE source_id = sqlc.arg(source_id)
+  AND state = 'running';
+
+-- name: DueSources :many
+-- Sources that are due. A source is due if it is enabled, not past its end date,
+-- on an active scanner's list and has no scheduled request within its interval.
+-- Whether it is busy is checked under its lock.
+SELECT s.id, s.name, s.schedule_interval_hours
+FROM sources s
+WHERE s.deleted_at IS NULL AND s.enabled AND s.schedule_enabled
+  AND (s.ends_on IS NULL OR s.ends_on >= (now() AT TIME ZONE 'UTC')::date)
+  AND EXISTS (SELECT 1 FROM scanner_sources ss
+              JOIN scanners sc ON sc.workspace_id = ss.workspace_id AND sc.id = ss.scanner_id
+              WHERE ss.workspace_id = s.workspace_id AND ss.source_id = s.id
+                AND sc.retired_at IS NULL)
+  AND coalesce((SELECT max(q.requested_at) FROM scan_requests q
+                WHERE q.workspace_id = s.workspace_id AND q.source_id = s.id
+                  AND q.trigger = 'scheduled'), '-infinity')
+      <= now() - make_interval(hours => s.schedule_interval_hours)
+ORDER BY s.name;
+
+-- name: Heartbeat :exec
+INSERT INTO worker_status (workspace_id, instance, started_at, heartbeat_at)
+VALUES (sqlc.arg(workspace_id), sqlc.arg(instance), sqlc.arg(started_at), now())
+ON CONFLICT (workspace_id) DO UPDATE
+SET instance = EXCLUDED.instance, started_at = EXCLUDED.started_at, heartbeat_at = now();
+
+-- name: GetWorkerStatus :one
+SELECT instance, started_at, heartbeat_at FROM worker_status;
+
+-- name: LockSource :one
+-- Locks the source, as NextRunSequence does for uploads. This stops two callers
+-- from both finding no active run and both requesting a scan. ended is true if
+-- the source is past its end date (UTC).
+SELECT id,
+       (ends_on IS NOT NULL AND ends_on < (now() AT TIME ZONE 'UTC')::date)::boolean AS ended,
+       enabled
+FROM sources WHERE id = sqlc.arg(id) AND deleted_at IS NULL FOR UPDATE;
+
+-- name: SetSchedule :one
+UPDATE sources
+SET schedule_enabled = sqlc.arg(enabled), schedule_interval_hours = sqlc.arg(interval_hours),
+    updated_at = now()
+WHERE id = sqlc.arg(id) AND deleted_at IS NULL
+RETURNING id;
+
+-- name: LastScheduledRequests :many
+-- When each source last had a scheduled request.
+SELECT source_id, max(requested_at)::timestamptz AS requested_at FROM scan_requests
+WHERE trigger = 'scheduled'
+GROUP BY source_id;
+
+-- name: LatestRuns :many
+-- The latest run of each source, with the error of its latest attempt.
+SELECT DISTINCT ON (r.source_id) r.source_id, r.id, r.state, r.coverage, r.finished_at,
+       (SELECT a.error FROM job_attempts a WHERE a.run_id = r.id
+        ORDER BY a.number DESC LIMIT 1) AS attempt_error
+FROM scan_runs r
+ORDER BY r.source_id, r.sequence DESC;
+
+-- name: ScannedSources :many
+-- Sources that an active scanner has. Only these are scheduled.
+SELECT DISTINCT ss.source_id FROM scanner_sources ss
+JOIN scanners sc ON sc.workspace_id = ss.workspace_id AND sc.id = ss.scanner_id
+WHERE sc.retired_at IS NULL;
+
+-- name: AreaInstances :many
+-- Every area instance of every source, with its latest status, latest complete
+-- read and the reason it was not complete. Retired instances are left out. The
+-- server groups the rows into areas. Each run's coverage is expanded once, and
+-- only if an instance was not complete in it. If the run of a complete read is
+-- still finishing, the read counts from the run's start.
+WITH reasons AS (
+    SELECT r.workspace_id, r.id AS run_id, c->>'unit' AS unit, c->>'reason' AS reason
+    FROM scan_runs r
+    CROSS JOIN LATERAL jsonb_array_elements(COALESCE(r.coverage, '[]'::jsonb)) c
+    WHERE r.id IN (SELECT last_run FROM unit_status
+                   WHERE last_status <> 'complete' AND retired_run IS NULL)
+)
+SELECT us.source_id, us.unit, us.last_status,
+       cr.id AS complete_run, cr.finished_at AS complete_finished_at,
+       cr.started_at AS complete_started_at,
+       (CASE WHEN us.last_status = 'complete' THEN '' ELSE COALESCE(rs.reason, '') END)::text
+           AS reason
+FROM unit_status us
+LEFT JOIN scan_runs cr ON cr.workspace_id = us.workspace_id AND cr.id = us.last_complete_run
+LEFT JOIN reasons rs ON rs.workspace_id = us.workspace_id AND rs.run_id = us.last_run
+                    AND rs.unit = us.unit
+WHERE us.retired_run IS NULL
+ORDER BY us.source_id, us.unit;

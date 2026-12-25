@@ -1,0 +1,120 @@
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+repos:
+  - repo: local
+    hooks:
+      - id: betterleaks
+        name: betterleaks (staged changes)
+        entry: go tool -modfile=tools/go.mod betterleaks git --pre-commit --staged --redact --no-banner
+        language: system
+        pass_filenames: false
+      - id: golangci-lint-fmt
+        name: golangci-lint fmt
+        entry: go tool -modfile=tools/go.mod golangci-lint fmt --diff
+        language: system
+        types: [go]
+        pass_filenames: false
+      - id: golangci-lint
+        name: golangci-lint run
+        entry: go tool -modfile=tools/go.mod golangci-lint run
+        language: system
+        types: [go]
+        pass_filenames: false
+      - id: deadcode
+        name: deadcode (unreachable functions)
+        entry: tools/check-deadcode.sh
+        language: system
+        types: [go]
+        pass_filenames: false
+      - id: check-size
+        name: size ratchet (file cap, lint suppressions)
+        entry: tools/check-size.sh
+        language: system
+        always_run: true
+        pass_filenames: false
+      - id: go-test
+        name: go test
+        entry: go test -race ./...
+        language: system
+        types: [go]
+        pass_filenames: false
+      - id: actionlint
+        name: actionlint
+        entry: actionlint
+        language: system
+        files: ^\.github/workflows/
+        pass_filenames: false
+      - id: zizmor
+        name: zizmor
+        entry: zizmor .github/workflows/
+        language: system
+        files: ^\.github/workflows/
+        pass_filenames: false
+      - id: commit-message
+        name: commit message (Conventional Commits, sign-off)
+        entry: tools/check-commit-message.sh
+        language: system
+        stages: [commit-msg]
+      - id: commit-message-check
+        name: commit message check (shellcheck, shfmt, bats)
+        entry: bash -c 'shellcheck tools/check-commit-message.sh && go tool -modfile=tools/go.mod shfmt -i 2 -d tools/check-commit-message.sh tools/check-commit-message.bats && tools/bats/run tools/check-commit-message.bats'
+        language: system
+        files: ^tools/check-commit-message\.
+        pass_filenames: false
+      - id: tools-check
+        name: tool scripts (shellcheck, shfmt, bats)
+        entry: >-
+          bash -c 'shellcheck tools/check-size.sh tools/check-deadcode.sh tools/check-docker.sh
+          tools/check-private-refs.sh tools/bats/run
+          && go tool -modfile=tools/go.mod shfmt -i 2
+          -d tools/check-size.sh tools/check-size.bats tools/check-deadcode.sh
+          tools/check-docker.sh tools/check-docker.bats tools/check-private-refs.sh
+          tools/check-private-refs.bats tools/bats/run
+          && tools/bats/run tools/check-size.bats tools/check-docker.bats
+          tools/check-private-refs.bats'
+        language: system
+        files: ^tools/(check-(size|deadcode|docker|private-refs)\.|bats/run$)
+        pass_filenames: false
+      # The smoke test itself runs in its own workflow, smoke.yml, not in a hook, because it takes
+      # minutes and needs Docker.
+      - id: smoke-script
+        name: smoke test script (shellcheck, shfmt)
+        entry: >-
+          bash -c 'shellcheck tools/smoke/run.sh
+          && go tool -modfile=tools/go.mod shfmt -i 2 -d tools/smoke/run.sh'
+        language: system
+        files: ^tools/smoke/run\.sh$
+        pass_filenames: false
+      - id: private-refs
+        name: private references (IDs, issue numbers)
+        entry: tools/check-private-refs.sh
+        language: system
+        always_run: true
+        pass_filenames: false
+      - id: docker-checks
+        name: container checks (hadolint, checkov)
+        entry: tools/check-docker.sh
+        language: system
+        files: ^(deploy/|api/openapi\.yaml$|tools/check-docker\.sh$)
+        pass_filenames: false
+      - id: rumdl
+        name: rumdl (Markdown structure)
+        entry: uv run --locked --project tools/docs rumdl check .
+        language: system
+        files: (\.md$|^\.rumdl\.toml$|^tools/docs/)
+        pass_filenames: false
+      - id: docs-site
+        name: docs site (navigation check, strict Zensical build)
+        entry: >-
+          bash -c 'uv run --locked --project tools/docs python -I -m unittest discover -s tools/docs
+          && uv run --locked --project tools/docs python -I tools/docs/check_nav.py zensical.toml
+          && uv run --locked --project tools/docs zensical build --strict'
+        language: system
+        files: ^(docs/|zensical\.toml$|tools/docs/)
+        pass_filenames: false
+      - id: web-checks
+        name: web (typecheck, oxlint, oxfmt, knip, vitest)
+        entry: bash -c 'cd web && corepack pnpm typecheck && corepack pnpm lint && corepack pnpm format:check && corepack pnpm knip && corepack pnpm test'
+        language: system
+        files: ^web/
+        pass_filenames: false

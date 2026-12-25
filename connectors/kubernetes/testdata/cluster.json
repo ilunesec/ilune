@@ -1,0 +1,85 @@
+{
+  "kubeSystemUID": "c1u5t3r-0000-0000-0000-000000000001",
+  "serviceAccounts": [
+    [
+      {
+        "metadata": {
+          "name": "deployer", "namespace": "ci", "uid": "sa-1",
+          "creationTimestamp": "2026-01-01T00:00:00Z",
+          "annotations": { "note": "SECRET-VALUE-MUST-NEVER-APPEAR" }
+        },
+        "automountServiceAccountToken": false
+      }
+    ],
+    [
+      {
+        "metadata": {
+          "name": "default", "namespace": "payments", "uid": "sa-2",
+          "creationTimestamp": "2026-02-01T00:00:00Z"
+        }
+      },
+      {
+        "metadata": {
+          "name": "coredns", "namespace": "kube-system", "uid": "sa-3",
+          "creationTimestamp": "2026-01-01T00:00:00Z"
+        }
+      }
+    ]
+  ],
+  "secrets": [
+    {
+      "type": "kubernetes.io/service-account-token",
+      "metadata": {
+        "name": "deployer-token", "namespace": "ci", "uid": "secret-1",
+        "creationTimestamp": "2026-01-02T00:00:00Z",
+        "annotations": {
+          "kubernetes.io/service-account.name": "deployer",
+          "kubernetes.io/service-account.uid": "sa-1"
+        }
+      },
+      "data": { "token": "SECRET-VALUE-MUST-NEVER-APPEAR" }
+    },
+    {
+      "type": "Opaque",
+      "metadata": {
+        "name": "db-credentials", "namespace": "payments", "uid": "secret-2",
+        "creationTimestamp": "2026-02-02T00:00:00Z",
+        "annotations": {
+          "kubectl.kubernetes.io/last-applied-configuration": "{\"data\":{\"password\":\"SECRET-VALUE-MUST-NEVER-APPEAR\"}}"
+        }
+      },
+      "data": { "password": "SECRET-VALUE-MUST-NEVER-APPEAR" }
+    },
+    {
+      "type": "kubernetes.io/tls",
+      "metadata": {
+        "name": "ingress-tls", "namespace": "payments", "uid": "secret-3",
+        "creationTimestamp": "2026-03-01T00:00:00Z"
+      },
+      "data": { "tls.key": "SECRET-VALUE-MUST-NEVER-APPEAR" }
+    }
+  ],
+  "clusterRoleBindings": [
+    {
+      "metadata": { "name": "ci-admin", "uid": "crb-1" },
+      "roleRef": { "kind": "ClusterRole", "name": "cluster-admin" },
+      "subjects": [
+        { "kind": "ServiceAccount", "name": "deployer", "namespace": "ci" },
+        { "kind": "ServiceAccount", "name": "nowhere" },
+        { "kind": "User", "name": "ada@example.test" }
+      ]
+    }
+  ],
+  "roleBindings": [
+    {
+      "metadata": { "name": "read-config", "namespace": "payments", "uid": "rb-1" },
+      "roleRef": { "kind": "Role", "name": "config-reader" },
+      "subjects": [ { "kind": "ServiceAccount", "name": "default" } ]
+    },
+    {
+      "metadata": { "name": "people", "namespace": "payments", "uid": "rb-2" },
+      "roleRef": { "kind": "ClusterRole", "name": "view" },
+      "subjects": [ { "kind": "Group", "name": "developers" } ]
+    }
+  ]
+}

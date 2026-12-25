@@ -1,0 +1,48 @@
+name: Pull request caches
+
+# A closed pull request's Actions caches can serve nothing again, but they count against the
+# repository's cache space until GitHub evicts them, and eviction removes the oldest caches first,
+# which can be main's. This deletes them when the pull request closes, merged or not.
+on:
+  pull_request:
+    types: [closed]
+
+# Nothing by default: each job grants only what it needs.
+permissions: {}
+
+jobs:
+  delete:
+    name: Delete the caches
+    # A pull request from a fork gets a read-only token, which cannot delete caches.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      actions: write # list and delete the pull request's caches
+    # The job runs no code from the pull request, so Dependabot's pull requests can use Ilune's
+    # own runner too. That runner has curl and jq but not the GitHub CLI.
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    steps:
+      # A pull request has one cache per job and system at most, far below the 100 one listing
+      # returns. A cache already gone (404), as after a retried request, counts as deleted.
+      - name: Delete the caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHES: ${{ github.api_url }}/repos/${{ github.repository }}/actions/caches
+          REF: refs/pull/${{ github.event.pull_request.number }}/merge
+        run: |
+          set -euo pipefail
+          auth=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
+          listing=$(curl --fail-with-body --silent --show-error --retry 3 "${auth[@]}" \
+            -G --data-urlencode "ref=$REF" -d per_page=100 "$CACHES")
+          ids=$(jq -r '.actions_caches[].id' <<<"$listing")
+          for id in $ids; do
+            status=$(curl --silent --show-error --retry 3 --output "$RUNNER_TEMP/response" \
+              --write-out '%{http_code}' "${auth[@]}" -X DELETE "$CACHES/$id")
+            if [[ "$status" != 204 && "$status" != 404 ]]; then
+              cat "$RUNNER_TEMP/response"
+              echo
+              echo "::error::Deleting cache $id for $REF answered HTTP $status."
+              exit 1
+            fi
+          done
+          echo "Deleted $(wc -w <<<"$ids") of the $(jq .total_count <<<"$listing") caches for $REF."

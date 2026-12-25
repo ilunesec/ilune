@@ -1,0 +1,31 @@
+# Settings for lychee, which checks the links in the Markdown files. .github/workflows/links.yml
+# runs it in a pinned image with the repository mounted at /src, which the remap below relies on.
+# To run the same check locally, from the repository root, with the image links.yml names:
+#
+#   git ls-files -z '*.md' | xargs -0 docker run --rm -v "$PWD:/src:ro" -w /src <image>
+
+# A link to a heading must find that heading, in the same file or the file it names.
+include_fragments = "anchor-only"
+
+# Examples such as http://127.0.0.1:8080/ name a server the reader runs, not a page to check.
+exclude_all_private = true
+
+# A link to a file in this repository is checked against the checked-out tree, the version the
+# link ships with. While the repository is private, github.com answers 404 to the checker.
+remap = ['^https://github\.com/ilunesec/ilune/(?:blob|tree)/main/(.*) file:///src/$1']
+
+exclude = [
+  # The repository's other pages need a signed-in member while the repository is private.
+  '^https://github\.com/ilunesec/ilune(/|$)',
+  # The Entra admin center refuses clients that are not a browser.
+  '^https://entra\.microsoft\.com/',
+]
+
+# A site that asks the checker to slow down (429) or does not answer in time has not shown that the
+# link is broken. A 429 passes at once. A timeout is retried, then listed without failing the run.
+accept = ["100..=103", "200..=299", "429"]
+max_retries = 3
+retry_wait_time = 5
+timeout = 30
+accept_timeouts = true
+host_concurrency = 4

@@ -1,0 +1,86 @@
+{{/* Ilune's one-time code page. Derived from Dex v2.46.1 web/templates/totp_verify.html
+     (Apache License 2.0, https://github.com/dexidp/dex): Ilune's wording, the backup advice
+     at setup (Dex has no recovery codes), an error the screen reader announces, six digits
+     checked before sending, and one submission per click, as password.html. At setup the page
+     starts at the top, so the backup advice is read before the code field, and it offers the
+     setup key for people who cannot scan: Dex passes only the QR image, so setup-key.js reads
+     the key from it. */}}
+{{ template "header.html" . }}
+
+<div class="theme-panel">
+  {{ if not (eq .QRCode "") }}
+  <h1 class="theme-heading">Set up your authenticator app</h1>
+  <p>Scan this QR code with an authenticator app, then enter the six-digit code it shows.</p>
+  <img class="theme-qr" src="data:image/png;base64,{{ .QRCode }}"
+       alt="QR code for your authenticator app" width="200" height="200"/>
+  <details class="theme-setup-key" id="setup-key" hidden>
+    <summary>Can't scan the code? Enter this key in your app</summary>
+    <p>If your app asks, choose a time-based key.</p>
+    <div class="theme-setup-key-row">
+      <code class="theme-setup-key-value" id="setup-key-value"></code>
+      <button type="button" class="theme-icon-btn" id="setup-key-toggle"
+              aria-label="Show key" aria-pressed="false" aria-controls="setup-key-value">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/>
+          <circle cx="12" cy="12" r="3"/>
+          <path class="theme-eye-slash" d="M4 4l16 16"/>
+        </svg>
+      </button>
+      <button type="button" class="theme-btn" id="setup-key-copy">Copy</button>
+    </div>
+    <p class="theme-setup-key-status" id="setup-key-status" role="status"></p>
+  </details>
+  <p id="setup-key-unavailable" hidden>
+    The setup key could not be shown here. The QR code still works.
+  </p>
+  <p class="theme-backup">
+    <strong>Ilune has no recovery codes.</strong>
+    If you lose this device, an Administrator has to reset your authenticator. To keep a backup,
+    scan the same QR code on a second device too, such as another phone or a password manager,
+    now, before you verify. Both will show the same codes.
+  </p>
+  {{ else }}
+  <h1 class="theme-heading">Enter your one-time code</h1>
+  <p>Enter the six-digit code your authenticator app shows for {{ .Issuer }}.</p>
+  {{ end }}
+  <form method="post" action="{{ .PostURL }}">
+    <div class="theme-form-row">
+      <div class="theme-form-label">
+        <label for="totp">One-time code</label>
+      </div>
+      <input required id="totp" name="totp" type="text"
+             inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+             title="Six digits, with no spaces"
+             autocomplete="one-time-code"
+             class="theme-form-input" placeholder="000000"
+             {{ if or .Invalid (eq .QRCode "") }} autofocus {{ end }}
+             {{ if .Invalid }} aria-describedby="login-error" {{ end }}/>
+    </div>
+
+    {{ if .Invalid }}
+    <div id="login-error" class="dex-error-box" role="alert">
+      That code was not accepted. Check the digits and try again. A code works only once, so if
+      you just used it, wait for your app to show a new one.
+    </div>
+    {{ end }}
+
+    <button id="submit-login" type="submit" class="dex-btn theme-btn--primary">Verify</button>
+  </form>
+</div>
+
+{{ if not (eq .QRCode "") }}
+<script src="{{ url .ReqPath "theme/jsQR.js" }}"></script>
+<script src="{{ url .ReqPath "theme/setup-key.js" }}"></script>
+{{ end }}
+<script type="text/javascript">
+  var submit = document.querySelector('#submit-login');
+  document.querySelector('form').onsubmit = function() {
+    submit.setAttribute('disabled', 'disabled');
+  };
+  // A page the browser restores from its back/forward cache keeps the disabled button.
+  window.addEventListener('pageshow', function() {
+    submit.removeAttribute('disabled');
+  });
+</script>
+
+{{ template "footer.html" . }}

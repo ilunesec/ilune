@@ -1,0 +1,64 @@
+name: Report a wrong inventory or finding
+description: An identity, credential, or finding is missing, should not be there, or is wrong.
+title: "finding: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report a security vulnerability privately, not in an issue. That includes a secret value
+        that appears in Ilune or in a scan file. See
+        [SECURITY.md](https://github.com/ilunesec/ilune/blob/main/SECURITY.md).
+
+        Do not attach scan files or `ilune.yaml`. Replace tenant, subscription and account IDs and
+        real names with made-up values.
+  - type: input
+    id: source
+    attributes:
+      label: Source type
+      placeholder: "Azure"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Ilune version
+      description: The output of `ilune --version` or `ilune-server --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is wrong
+      options:
+        - "Something is missing"
+        - "Something is there that should not be"
+        - "Something is shown wrongly"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Which identity, credential, or finding
+      description: >-
+        What Ilune shows, and what the source itself shows. For a finding, name the check. Use
+        made-up names.
+    validations:
+      required: true
+  - type: textarea
+    id: coverage
+    attributes:
+      label: Scan coverage
+      description: >-
+        The area lines and the `Outcome` line that `ilune scan` prints, or the areas and their
+        status from the web app. They show whether Ilune read everything. Lines from `ilune scan`
+        start with your source name, so remove that, and remove any IDs.
+      render: text
+  - type: textarea
+    id: record
+    attributes:
+      label: Record, with real values removed
+      description: >-
+        The line for the identity or finding from the scan file or API response, if you have it.
+        Replace every ID, name, and address before you paste. Paste only the lines that matter.
+      render: json

@@ -1,0 +1,194 @@
+/* The User management page. Tables take the page's full width, and prose stays narrow enough to
+ * read. */
+.access .block {
+  max-width: none;
+}
+
+.access .block > p,
+.access .block > .note {
+  max-width: 80ch;
+}
+
+.access select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  padding: 6px 8px;
+}
+
+.access select:focus-visible {
+  outline: 2px solid transparent;
+  border-color: var(--active);
+  box-shadow: 0 0 0 1px var(--active);
+}
+
+/* A person waiting for a role, with who they are on the left and the choice on the right. */
+.pending-person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.pending-person .form-error {
+  grid-column: 1 / -1;
+}
+
+.row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 14px;
+}
+
+.dt.users td {
+  vertical-align: baseline;
+}
+
+.reset-panel {
+  margin: 0 0 14px;
+  max-width: 80ch;
+}
+
+.dt.users tr.expand > td {
+  padding: 4px 0 14px;
+}
+
+.dt.users .stale-callback {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  max-width: 80ch;
+}
+
+.dt.users .stale-callback p {
+  margin: 0;
+}
+
+.dt.users .confirm-panel {
+  margin: 0;
+  max-width: 80ch;
+}
+
+.access .block > p.fineprint {
+  margin-top: 12px;
+}
+
+.local-account .form.form-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.new-token .form.form-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.local-account .form-row input,
+.new-token .form-row input,
+.new-token .form-row select {
+  width: 100%;
+  min-width: 0;
+}
+
+.local-account .actions,
+.new-token .actions {
+  margin-top: 12px;
+}
+
+.local-account .form-error,
+.new-token .form-error {
+  margin-top: 8px;
+}
+
+@media (max-width: 700px) {
+  .local-account .form.form-row,
+  .new-token .form.form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pending-person {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dt.users tr.expand > td > * {
+    position: sticky;
+    left: 0;
+    max-width: calc(100vw - 2 * var(--page-pad) - 12px);
+  }
+}
+
+.access .subtabs {
+  margin-top: 4px;
+}
+
+/* Keeps a visually hidden header inside the scrolling table on a phone. */
+.access .dt-wrap {
+  position: relative;
+}
+
+.spent-toggle {
+  margin: 12px 0 0;
+}
+
+/* Add or edit a sign-in provider: the kinds, the redirect URI, then the fields in one column. */
+.provider-form .pick-grid {
+  max-width: 980px;
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+}
+
+.provider-form .fineprint {
+  margin-top: 10px;
+}
+
+.provider-form .redirect-uri {
+  max-width: 680px;
+  margin-top: 16px;
+}
+
+.provider-form .provider-fields {
+  max-width: 680px;
+  margin-top: 16px;
+}
+
+.provider-form .provider-fields input {
+  height: 38px;
+  box-sizing: border-box;
+}
+
+.provider-form .actions {
+  margin-top: 12px;
+}
+
+.provider-form .form-error {
+  margin-top: 8px;
+}
+
+.dt.providers .src {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dt.providers .src .mark {
+  width: 18px;
+  height: 18px;
+}
+
+/* The panel uses the shared form styles. Only its width and field height differ. */
+.replace-secret label {
+  width: min(100%, 420px);
+}
+
+.replace-secret input {
+  height: 38px;
+  box-sizing: border-box;
+}
+
+.dt.audit .when {
+  white-space: nowrap;
+}

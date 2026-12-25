@@ -1,0 +1,32 @@
+# The Vault the smoke test scans, added to deploy/compose.yaml with another -f by
+# tools/smoke/run.sh, so the test needs no service outside this machine.
+services:
+  # A Vault development server: in memory, unsealed, with a root token the script generates. The
+  # Vault connector sends its token only over https, so the server makes a certificate authority and
+  # a certificate for 127.0.0.1 at start. The script copies the authority out for the scanner's
+  # ca_file.
+  vault:
+    image: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
+    command:
+      - server
+      - -dev
+      - -dev-tls
+      - -dev-tls-cert-dir=/vault/file
+      - -dev-tls-san=127.0.0.1
+      - -dev-listen-address=0.0.0.0:8200
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: ${SMOKE_VAULT_ROOT_TOKEN:?}
+      # A development server keeps nothing on disk, so it needs no memory locking.
+      SKIP_SETCAP: "true"
+      VAULT_ADDR: https://127.0.0.1:8200
+      VAULT_CACERT: /vault/file/vault-ca.pem
+    ports:
+      - "127.0.0.1:${SMOKE_VAULT_PORT:?}:8200"
+    healthcheck:
+      test: ["CMD", "vault", "status"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 256m}

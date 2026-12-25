@@ -1,0 +1,3 @@
+# Check out text files with LF on every platform. gofmt and the tests compare Go sources and
+# testdata byte for byte, so a Windows checkout with CRLF would break both.
+* text=auto eol=lf

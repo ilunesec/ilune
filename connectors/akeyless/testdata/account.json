@@ -1,0 +1,33 @@
+{
+  "/auth-method-list": [
+    { "auth_methods": [
+        { "auth_method_name": "/ci/github", "auth_method_access_id": "p-jwt1",
+          "creation_date": "2026-01-01T00:00:00Z", "access_info": { "rules_type": "jwt" } } ],
+      "next_page": "page-2" },
+    { "auth_methods": [
+        { "auth_method_name": "/apps/billing", "auth_method_access_id": "p-key1",
+          "creation_date": "2026-02-01T00:00:00Z", "access_info": { "rules_type": "api_key" } } ] }
+  ],
+  "/list-items": [
+    { "items": [
+        { "item_name": "/prod/db-password", "item_id": 11, "item_type": "STATIC_SECRET",
+          "is_enabled": true, "creation_date": "2026-01-02T00:00:00Z",
+          "modification_date": "2026-03-01T00:00:00Z",
+          "item_metadata": "SECRET-VALUE-MUST-NEVER-APPEAR", "item_tags": ["SECRET-VALUE-MUST-NEVER-APPEAR"] },
+        { "item_name": "/prod/old-key", "item_id": 12, "item_type": "AES256GCM",
+          "is_enabled": false, "auto_rotate": true, "creation_date": "2025-01-01T00:00:00Z",
+          "public_value": "SECRET-VALUE-MUST-NEVER-APPEAR" },
+        { "item_name": "/prod/tls", "item_id": 13, "item_type": "CERTIFICATE",
+          "is_enabled": true, "creation_date": "2026-04-01T00:00:00Z" } ] }
+  ],
+  "/list-roles": [
+    { "roles": [
+        { "role_name": "prod-reader",
+          "rules": { "path_rules": [
+            { "path": "/prod/*", "type": "item-rule", "capabilities": ["read", "list"] },
+            { "path": "/audit/*", "type": "item-rule", "capabilities": ["list"] },
+            { "path": "/prod/root/*", "type": "item-rule", "capabilities": ["read", "deny"] } ] },
+          "role_auth_methods_assoc": [
+            { "auth_method_name": "/apps/billing", "auth_method_access_id": "p-key1" } ] } ] }
+  ]
+}

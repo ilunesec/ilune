@@ -1,0 +1,93 @@
+# The documentation site, built from docs/ with Zensical, which tools/docs/ pins. Build it with
+# `uv run --locked --project tools/docs zensical build --strict`. docs/contribute/development.md
+# shows how to serve it locally.
+[project]
+# The product name, the repository and the edit link are set here and nowhere else in the site.
+site_name = "Ilune"
+repo_url = "https://github.com/ilunesec/ilune"
+edit_uri = "edit/main/docs/"
+# docs/connect/ holds the Go tests that check its pages. They are not part of the site.
+exclude_docs = """
+*.go
+"""
+
+nav = [
+  { "Get started" = [
+    "index.md",
+    "get-started/install.md",
+    "get-started/first-scan.md",
+    "get-started/pipeline.md",
+    "get-started/verify.md",
+  ] },
+  { "Connect a source" = [
+    "connect/index.md",
+    "connect/entra.md",
+    "connect/azure.md",
+  ] },
+  { "Use Ilune" = [
+    "use/triage.md",
+    "use/access-graph.md",
+    "concepts/owners.md",
+    "use/reports.md",
+  ] },
+  { "Operate" = [
+    "operate/index.md",
+    "operate/configure.md",
+    "operate/accounts.md",
+    "operate/health.md",
+    "operate/scans.md",
+    "operate/secrets.md",
+    "operate/backup.md",
+    "operate/upgrade.md",
+    { "Sign-in providers" = [
+      "sign-in/index.md",
+      "sign-in/entra.md",
+      "sign-in/google.md",
+      "sign-in/github.md",
+      "sign-in/okta.md",
+      "sign-in/oidc.md",
+    ] },
+  ] },
+  { "Reference" = [
+    "reference/checks.md",
+    "reference/cli.md",
+    "reference/api.md",
+    "concepts/glossary.md",
+    "architecture.md",
+  ] },
+  { "Contribute" = [
+    "contribute/development.md",
+    "contribute/style.md",
+    "contribute/load-test.md",
+  ] },
+]
+
+[project.extra]
+# Pages that are built and linked to, but left out of the navigation on purpose. These are the
+# experimental integrations, which releases don't include. tools/docs/check_nav.py reads the list.
+unlisted_pages = [
+  "connect/vault.md",
+  "connect/kubernetes.md",
+  "connect/github.md",
+  "connect/gitlab.md",
+  "connect/aws.md",
+  "connect/gcp.md",
+  "connect/conjur.md",
+  "connect/akeyless.md",
+  "connect/delinea-secret-server.md",
+]
+
+[project.theme]
+language = "en"
+features = [
+  "content.action.edit",
+  "content.code.copy",
+  "content.tabs.link",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]

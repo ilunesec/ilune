@@ -1,0 +1,76 @@
+name: Propose a connector
+description: Ask Ilune to read a new source, or offer to write its connector.
+title: "connector: "
+labels: ["enhancement", "connector"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ilune only reads. A connector lists a source's non-human identities and their credentials,
+        owners and permissions through the source's API, with read-only access. Do not paste
+        tokens, keys, tenant or account IDs, or any other real value into this form.
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: The product or service, such as an identity provider, cloud, or secrets manager.
+      placeholder: "Okta"
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Product link
+      description: The product's home page.
+      placeholder: "https://www.okta.com"
+    validations:
+      required: true
+  - type: textarea
+    id: identities
+    attributes:
+      label: Non-human identities it holds
+      description: >-
+        What software, pipelines or AI agents use there to sign in: service accounts, API tokens,
+        keys, apps, and anything else Ilune should inventory.
+    validations:
+      required: true
+  - type: textarea
+    id: docs
+    attributes:
+      label: Documentation
+      description: >-
+        Links to the source's API documentation, and to the page that describes its roles or
+        permissions, if you know them. Name the read-only role that can list those identities,
+        if there is one.
+      placeholder: |
+        API: https://
+        Roles and permissions: https://
+  - type: dropdown
+    id: trial
+    attributes:
+      label: Free version or trial
+      description: Whether a connector can be built and tested without buying the product.
+      options:
+        - "Free version or free tier"
+        - "Free trial"
+        - "Developer or sandbox account"
+        - "None"
+        - "I do not know"
+  - type: textarea
+    id: use
+    attributes:
+      label: How your team uses it
+      description: Optional. How many identities, and what you would want Ilune to point out.
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you like to write the connector?
+      description: >-
+        Writing a connector in CONTRIBUTING.md explains how, and how to claim the connector so no
+        one else starts it too. No live account is needed to start.
+      options:
+        - "Yes, I would like to write it"
+        - "Maybe, with some guidance"
+        - "No, I am requesting it"
+    validations:
+      required: true

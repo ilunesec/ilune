@@ -1,0 +1,90 @@
+version: 2
+
+project_name: ilune
+
+# The license texts of the third-party code in the binaries, for the archives. The script needs
+# web/node_modules, and tools/licenses fails the release on a license that is missing or not
+# allowed.
+before:
+  hooks:
+    - >-
+      bash -c 'set -o pipefail; cd web && corepack pnpm licenses list --prod --json |
+      go -C ../tools run ./licenses >../THIRD_PARTY_LICENSES.txt'
+
+builds:
+  - id: ilune
+    main: ./cmd/ilune
+    binary: ilune
+    env:
+      # Static binaries, so ilune runs without system libraries.
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    # The commit's date rather than the build's, so that a rebuild of a commit gives the same
+    # binary.
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.commit={{ .FullCommit }}
+        -X main.commitDate={{ .CommitDate }}
+    # File times come from the commit, not the build machine, so that builds can be reproduced.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+  # The control plane runs on Linux only. Its archive has no web UI, which is in the container
+  # image.
+  - id: ilune-server
+    main: ./cmd/ilune-server
+    binary: ilune-server
+    env:
+      - CGO_ENABLED=0
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.commit={{ .FullCommit }}
+        -X main.commitDate={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  # The scanner, for every platform.
+  - id: ilune
+    ids: [ilune]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "ilune_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, NOTICE, README.md, THIRD_PARTY_LICENSES.txt]
+  - id: ilune-server
+    ids: [ilune-server]
+    formats: [tar.gz]
+    name_template: "ilune-server_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, NOTICE, README.md, THIRD_PARTY_LICENSES.txt]
+
+# One SPDX SBOM per archive, listing the Go modules built into its binary. checksums.txt lists
+# each SBOM, so the release workflow's provenance covers them as well as the archives.
+sboms:
+  - artifacts: archive
+    args: ["$artifact", "--output", "spdx-json=$document"]
+    env:
+      - SYFT_CHECK_FOR_APP_UPDATE=false
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  # GitHub drafts the notes from merged pull requests, grouped by .github/release.yml. The release
+  # workflow drafts them itself and passes them with --release-notes, which GoReleaser then uses
+  # instead. Disabling the changelog here would drop that file too.
+  use: github-native
+
+# The release workflow uploads everything to a draft and signs it, then creates the tag and
+# publishes the release. Until then the tag exists only in the workflow's checkout, or on GitHub
+# on the same commit when an earlier run failed just before publishing, so the draft names the
+# commit to tag.
+release:
+  draft: true
+  # A re-run of a failed release replaces the draft the failed run left.
+  replace_existing_draft: true
+  target_commitish: "{{ .FullCommit }}"
+  prerelease: auto
+  # The workflow lets GitHub choose the latest release once this one is published.
+  make_latest: "false"

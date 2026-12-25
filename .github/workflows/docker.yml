@@ -1,0 +1,76 @@
+name: Containers
+
+# Lints the Dockerfile, checks it and the OpenAPI contract (and Compose for secrets), builds both
+# images and scans them for fixable HIGH and CRITICAL vulnerabilities. Every push to main runs it,
+# Markdown-only ones included, because the release workflow releases a commit only when its checks
+# passed on main. A pull request runs it only when it changes what the scan or the build set-up
+# depends on: deploy/, .dockerignore, the Go and web dependency files, the API contract, the
+# license file generator or this check. A change to other source code alone is scanned on the push
+# to main.
+#
+# It also runs weekly for new advisories, on the runner the other jobs use. When that runner is off,
+# the weekly run waits for it. The tools and their pinned versions are in tools/check-docker.sh,
+# which the pre-commit hook also runs.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - deploy/**
+      - .dockerignore
+      - go.mod
+      - go.sum
+      - web/package.json
+      - web/pnpm-lock.yaml
+      - web/pnpm-workspace.yaml
+      - api/openapi.yaml
+      - tools/check-docker.sh
+      - tools/licenses/**
+      - .github/workflows/docker.yml
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+# Nothing by default: each job grants only what it needs.
+permissions: {}
+
+# The event is part of the group, so the weekly scan and a push to main do not cancel each other.
+concurrency:
+  group: containers-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  containers:
+    name: Containers
+    permissions:
+      contents: read # check out the repository
+    # As in ci.yml: Ilune's own runner unless LINUX_RUNNER is unset, and Dependabot's pull
+    # requests always on ubuntu-latest.
+    runs-on: >-
+      ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]'
+      && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 30
+    env:
+      # Unique per run, so runs that share the runner's Docker cannot swap each other's images.
+      SERVER_IMAGE: ilune-server:ci-${{ github.run_id }}-${{ github.run_attempt }}
+      SCANNER_IMAGE: ilune:ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint the Dockerfile and check the configuration
+        run: tools/check-docker.sh
+      # The Dockerfile's cache mounts need BuildKit, which the self-hosted runner's Docker lacks.
+      # This adds buildx, and --load puts the images where Trivy can read them.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the images
+        run: |
+          docker buildx build --load -f deploy/Dockerfile -t "$SERVER_IMAGE" .
+          docker buildx build --load -f deploy/Dockerfile --target scanner -t "$SCANNER_IMAGE" .
+      # On the self-hosted runner, the Trivy database stays in the home folder's cache between runs.
+      - name: Scan the images
+        run: tools/check-docker.sh --image "$SERVER_IMAGE" "$SCANNER_IMAGE"
+      # The self-hosted runner keeps its disk between jobs, so the images go when the job ends.
+      - name: Remove the images
+        if: always()
+        run: docker image rm --force "$SERVER_IMAGE" "$SCANNER_IMAGE" || true
