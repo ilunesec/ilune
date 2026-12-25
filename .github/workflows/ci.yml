@@ -1,16 +1,18 @@
 name: CI
 
-# A pull request that changes Markdown alone builds and tests nothing, so it skips this workflow;
-# docs/connect/ and connectors/*/SETUP.md are the exception, because the tests in
-# internal/docscheck read those pages. Every push to main runs it whatever it changes: the release
-# workflow releases a commit only when its checks passed on main, so a Markdown-only commit there
-# needs them too.
+# A pull request that changes Markdown alone has nothing to build or test, so its Lint, Test and Web
+# UI jobs are skipped. docs/connect/ and connectors/*/SETUP.md are the exception, because the tests
+# in internal/docscheck read those pages. Every push to main runs all the jobs whatever it changes:
+# the release workflow releases a commit only when its checks passed on main, so a Markdown-only
+# commit there needs them too.
+#
+# The rules for main require the CI passed job. It always runs, so a pull request never waits for a
+# check that was skipped.
 # Checks every pull request needs, whatever it changes, are in pr.yml and pr-details.yml.
 on:
   push:
     branches: [main]
   pull_request:
-    paths: ["**", "!**.md", "docs/connect/**", "connectors/*/SETUP.md"]
 
 # Nothing by default: each job grants only what it needs.
 permissions: {}
@@ -31,8 +33,36 @@ concurrency:
 # dependency code is unreviewed and the runner keeps its disk between jobs. Go jobs on Ilune's
 # runner use its own Go caches, not the Actions cache (see .github/actions/setup-go).
 jobs:
+  changes:
+    name: Find what changed
+    permissions:
+      contents: read # check out the repository
+    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      # The pull request's merge commit and its first parent, the base branch, are enough.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: files
+        name: Find whether there is something to build or test
+        run: |
+          code=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            changed=$(git diff --name-only HEAD^1 HEAD -- . ':(exclude,glob)**/*.md')
+            tested=$(git diff --name-only HEAD^1 HEAD -- \
+              docs/connect ':(glob)connectors/*/SETUP.md')
+            if [[ -z "$changed$tested" ]]; then code=false; fi
+          fi
+          echo "code=$code" >>"$GITHUB_OUTPUT"
+
   lint:
     name: Lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     permissions:
       contents: read # check out the repository
     runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
@@ -126,6 +156,8 @@ jobs:
 
   test:
     name: Test
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     permissions:
       contents: read # check out the repository
     runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
@@ -233,6 +265,8 @@ jobs:
   # web/package.json pins. Dependencies install with scripts off (pnpm-workspace.yaml).
   web:
     name: Web UI
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     permissions:
       contents: read # check out the repository
     runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
@@ -329,3 +363,27 @@ jobs:
         with:
           path: ${{ steps.go.outputs.paths }}
           key: ${{ steps.go.outputs.key }}
+
+  # A skipped job counts as passed for a required check, also when it is skipped because the job
+  # before it failed. So this job reads every result itself.
+  passed:
+    name: CI passed
+    permissions: {}
+    needs: [changes, lint, test, web]
+    if: always()
+    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    steps:
+      - name: Check the results
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          RESULTS: ${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.web.result }}
+        run: |
+          expected=success
+          if [[ "$CODE" == false ]]; then expected=skipped; fi
+          echo "Find what changed: $CHANGES. Lint, Test and Web UI: $RESULTS."
+          [[ "$CHANGES" == success && "$RESULTS" == "$expected $expected $expected" ]] || {
+            echo "::error::Lint, Test and Web UI must all end as $expected."
+            exit 1
+          }
