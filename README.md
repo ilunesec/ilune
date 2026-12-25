@@ -13,9 +13,9 @@ credentials stay on the host or pipeline running the scanner, and Ilune never lo
 hashes secret, private-key, or token values.
 
 > [!WARNING]
-> **Pre-release (`v0`):** the control plane, web app, `ilune` scanner CLI, and the Microsoft Entra
-> ID and Azure integrations are available today. Ilune currently builds from source, other
-> integrations are experimental, and the `v0` record schema and API might change before `1.0`.
+> **Ilune is in early development and isn't ready for production use.** Settings, the record format
+> and the API can change without notice. There are no releases yet, so you build it from source. Only
+> the Microsoft Entra ID and Azure integrations are ready to try, and the others are experimental.
 
 ## Capabilities
 
