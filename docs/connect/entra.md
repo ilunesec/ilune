@@ -437,6 +437,7 @@ docker compose -f deploy/compose.yaml --profile scanner run --rm --no-deps ilune
     - **Dedicated app registration (not shared with an [Azure](azure.md) source):** run
       `az ad app delete --id <app_id>`, which deletes both the app registration and its home-tenant
       service principal and revokes all Microsoft Graph permissions.
+
     - **App registration shared with an Azure source, or a managed identity:** do not delete the
       app registration, because deleting an application also deletes its home-tenant service
       principal and breaks Azure authentication. Keep the registration and remove only its

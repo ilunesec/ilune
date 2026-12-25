@@ -112,6 +112,7 @@ Administrator can apply the deletion:
 
 - In the web interface, open the source's page under **Scanner & Sources** and select
   **Scan and apply anyway**.
+
 - Through the API, trigger a new scan with override authorization:
 
     ```sh

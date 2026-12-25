@@ -307,6 +307,7 @@ assignments remain bound to the service principal and require no changes during 
 
 1. Disable the source schedule in Ilune, remove `my-azure` from every scanner's `ilune.yaml`, and
    re-create any running `ilune-scanner` container.
+
 2. Delete the Azure RBAC role assignments and any vault access policies. Set `scope` to the scope
    you assigned the roles at in [Assign read-only Azure roles](#2-assign-read-only-azure-roles).
    A role assignment is deleted only at the exact scope where it was created, so repeat the loop
@@ -368,18 +369,18 @@ assignments remain bound to the service principal and require no changes during 
   authentication is disabled on the account.
 - Deleted Key Vault entries reconcile to `absent` automatically when `Reader` is assigned at
   subscription scope or higher and the parent subscription remains visible:
-  - When a vault disappears from a subscription that Ilune still lists, Ilune retires the vault's
-    areas, marks its entries `absent`, and resolves their open findings (subject to the deletion
-    threshold). If `Reader` was assigned only on individual resource groups, revoking `Reader` on a
-    resource group or moving a vault to a subscription that Ilune does not list also causes the
-    vault to leave the listing and mark its entries `absent`.
-  - When a whole subscription disappears from discovery (where deletion and revoked `Reader` access
-    are indistinguishable), or on partial `--area` scans, or when vault listing fails on any
-    subscription (`vaults_unlisted`), Ilune holds back vault retirement and keeps existing vault
-    entries `present` with their findings open.
-  - When vault listing fails on a subscription, the scan cannot name that subscription's vaults.
-    Their areas show as not read in that scan (`skipped`, reason `not_listed`) instead of keeping
-    an earlier scan's status. Vaults the scan lists in the other subscriptions are read as usual.
+    - When a vault disappears from a subscription that Ilune still lists, Ilune retires the vault's
+      areas, marks its entries `absent`, and resolves their open findings (subject to the deletion
+      threshold). If `Reader` was assigned only on individual resource groups, revoking `Reader` on
+      a resource group or moving a vault to a subscription that Ilune does not list also causes the
+      vault to leave the listing and mark its entries `absent`.
+    - When a whole subscription disappears from discovery (where deletion and revoked `Reader` access
+      are indistinguishable), or on partial `--area` scans, or when vault listing fails on any
+      subscription (`vaults_unlisted`), Ilune holds back vault retirement and keeps existing vault
+      entries `present` with their findings open.
+    - When vault listing fails on a subscription, the scan cannot name that subscription's vaults.
+      Their areas show as not read in that scan (`skipped`, reason `not_listed`) instead of keeping
+      an earlier scan's status. Vaults the scan lists in the other subscriptions are read as usual.
 
 ## Troubleshooting
 
