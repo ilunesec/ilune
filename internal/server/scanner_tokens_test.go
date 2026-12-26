@@ -209,6 +209,14 @@ func TestAnUploadShowsTheSourceIsInTheScannersFile(t *testing.T) {
 	if got := states(); !maps.Equal(got, want) {
 		t.Errorf("after both uploads: states = %v, want %v", got, want)
 	}
+	f.expect(http.StatusOK, http.MethodPost, "/api/v1/ping", token, map[string]any{
+		"version": "0.4.0", "host": "scan01",
+		"sources": []map[string]string{{"name": "tenant-two", "integration": "fake"}},
+	})
+	want["tenant-one"] = "not_detected"
+	if got := states(); !maps.Equal(got, want) {
+		t.Errorf("after a ping without tenant-one: states = %v, want %v", got, want)
+	}
 }
 
 // Each scanner has its own token, and there is no built-in scanner. A retired
