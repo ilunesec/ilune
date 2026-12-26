@@ -25,3 +25,5 @@ dist/
 /site/
 # Python bytecode from running tools/docs/check_nav.py and its tests.
 __pycache__/
+# Downloaded by tools/docs/fetch_mermaid.py.
+/docs/javascripts/mermaid/mermaid.min.js

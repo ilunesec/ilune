@@ -34,6 +34,9 @@ jobs:
           enable-cache: false
       - name: Check the navigation
         run: uv run --no-build --locked --project tools/docs python -I tools/docs/check_nav.py zensical.toml
+      # Fails if the file cannot be had, so that no site is published without its diagrams.
+      - name: Fetch Mermaid
+        run: uv run --no-build --locked --project tools/docs python -I tools/docs/fetch_mermaid.py
       - name: Build the site
         run: uv run --no-build --locked --project tools/docs zensical build --strict
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

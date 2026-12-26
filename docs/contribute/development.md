@@ -222,9 +222,15 @@ uv run --locked --project tools/docs rumdl check .
 `tools/docs/check_nav.py` fails whenever a file in `docs/` is missing from `nav` in `zensical.toml`
 (or vice versa). It also fails when the `llms.txt` sections in `zensical.toml` differ from `nav`.
 
+Mermaid draws the diagrams. A local build shows them as text until you download it:
+
+```sh
+uv run --locked --project tools/docs python -I tools/docs/fetch_mermaid.py
+```
+
 A push to `main` that changes the site publishes it at <https://docs.ilune.dev/>
-(`.github/workflows/docs.yml`). A reader's browser must not contact another host, so link to
-images, scripts, and fonts in `docs/`, not on the web.
+(`.github/workflows/docs.yml`). A reader's browser must not contact another host, and the pages
+refuse to, so put images, scripts, and fonts in `docs/` instead of linking to the web.
 
 Under WSL, pass `--dev-addr localhost:<port>` to `zensical serve` if Windows Hyper-V reserves port
 `8000`.

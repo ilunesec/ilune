@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{#- The browser refuses anything from another host. Without this, the theme loads Mermaid from
+    unpkg.com when the site's own copy is missing. #}
+{% block site_meta %}
+  {{ super() }}
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+{% endblock %}
+
+{#- Mermaid is large, so only a page with a diagram loads it. It must come before the theme's
+    script (tools/docs/fetch_mermaid.py). #}
+{% block scripts %}
+  {% if page and '<pre class="mermaid">' in page.content %}
+    <script src="{{ 'javascripts/mermaid/mermaid.min.js' | url }}"></script>
+  {% endif %}
+  {{ super() }}
+{% endblock %}
