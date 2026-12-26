@@ -173,6 +173,16 @@ inactivity.
 
 ## Releasing
 
+Ilune ships macOS binaries, but its tests run on macOS only once a day. Before a release, run them
+on the latest commit of `main` and wait until they pass:
+
+```sh
+gh workflow run macos.yml --repo ilunesec/ilune --ref main
+```
+
+If GitHub cancels a job because it has no free Mac, rerun it with
+`gh run rerun <run_id> --repo ilunesec/ilune --failed`.
+
 The maintainer triggers releases from `main` through the **Release** GitHub Actions workflow (omit
 the leading `v` in `version`; versions with suffixes such as `0.1.0-rc.1` publish as pre-releases):
 
@@ -184,9 +194,9 @@ The workflow runs five gated steps against the `main` commit current when the ru
 
 1. Verifies that the workflow ran on `main`, that the `release` GitHub environment requires
    reviewer approval, that no `v<version>` release already exists (and any existing `v<version>`
-   tag points to this exact commit), and that all six required CI checks (**Lint**, **Test**,
-   **Web UI**, **Secrets in history**, **Private references**, and **Containers**) passed on `main`
-   for that commit.
+   tag points to this exact commit), and that every required CI check (**Lint**, **Test**,
+   **Test on Windows**, **Test on macOS** for both processors, **Web UI**, **Secrets in history**,
+   **Private references**, and **Containers**) passed on `main` for that commit.
 2. Pauses for maintainer approval in the `release` environment.
 3. Builds `ilune` (`linux`, `darwin`, and `windows` on `amd64` and `arm64`) and `ilune-server`
    (`linux` on `amd64` and `arm64`), generates SPDX SBOMs, and uploads assets to a draft GitHub

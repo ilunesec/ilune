@@ -92,9 +92,10 @@ jobs:
             echo "::error::Could not check whether $tag exists: $tagged"
             exit 1
           fi
-      # The checks that run on every push to main: lint, test and web UI in ci.yml, secrets in
-      # history and private references in pr.yml, containers in docker.yml. Each must have passed on
-      # this commit, and the release reuses those results rather than running them again. Only
+      # The checks that run on every push to main: lint, test, Windows and web UI in ci.yml, secrets
+      # in history and private references in pr.yml, containers in docker.yml. The macOS tests run
+      # once a day, so the maintainer starts them for the commit first. Each must have passed on this
+      # commit, and the release reuses those results rather than running them again. Only
       # GitHub Actions' runs for main count. No other app can post a passing check under the same
       # name, and a pull request's run tested a merge result, not this commit. A check suite names
       # its branch but not the repository the branch is in or the event, so a pull request from a
@@ -110,7 +111,9 @@ jobs:
             | select(.event | startswith("pull_request") | not)
             | .check_suite_id' | jq -sc .)
           export MAIN_SUITES
-          required=("Lint" "Test" "Web UI" "Secrets in history" "Private references" "Containers")
+          required=("Lint" "Test" "Test on Windows" "Test on macOS (macos-26)"
+            "Test on macOS (macos-26-intel)" "Web UI" "Secrets in history" "Private references"
+            "Containers")
           failed=0
           for name in "${required[@]}"; do
             # filter=latest would pick the newest run of the name in any suite, a fork's too,
@@ -133,7 +136,8 @@ jobs:
             fi
           done
           if [ "$failed" = 1 ]; then
-            echo "::error::Release once every CI check on main's latest commit has passed."
+            echo "::error::Release once every CI check on main's latest commit has passed." \
+              "Start the macOS tests with: gh workflow run macos.yml --ref main"
           fi
           exit "$failed"
 
