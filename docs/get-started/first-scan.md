@@ -58,8 +58,8 @@ Register the source in the control plane and upload `my-tenant.ndjson`:
     2. Open **Scanner & Sources** > **Source configurations** and select **Add a source**.
     3. Select **Microsoft Entra ID**, enter `my-tenant` as the **Name**, paste your Entra directory
        UUID into **Tenant ID**, and select **Create source**.
-    4. Open **User management** > **Tokens**. Under **Create an API token**, enter a **Name** (such
-       as `workstation`), keep the **Operator** or **Administrator** role, and select
+    4. Open the account menu and select **Your settings**. Under **Create an API token**, enter a
+       **Name** (such as `workstation`), keep the **Operator** or **Administrator** role, and select
        **Create token**.
     5. Copy the token shown once on screen, read it into `ILUNE_TOKEN` in your terminal, and upload
        the record stream:

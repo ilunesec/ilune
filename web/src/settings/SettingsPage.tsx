@@ -1,29 +1,12 @@
-import { Link } from "react-router";
-
 import { useCan, useMe } from "@/access/access";
+import { CreateToken } from "@/access/CreateToken";
 import { ROLE_LABELS } from "@/access/roles";
+import { OwnTokens } from "@/access/TokensTab";
 import { useServices } from "@/app/context";
 import { useDocumentTitle } from "@/screens/Screen";
 import { PasswordSection } from "@/settings/PasswordSection";
 import { ProfileSection } from "@/settings/ProfileSection";
 import { type SignIn, signInOf } from "@/settings/selfService";
-
-function TokensSection() {
-  const can = useCan();
-  return (
-    <section className="block" aria-labelledby="tokens-h">
-      <h2 id="tokens-h">Your API tokens</h2>
-      {can("createToken") ? (
-        <p className="settings-text">
-          For scripts that call Ilune&apos;s API, such as a report export. Create and revoke yours
-          on the <Link to="/access/tokens">Tokens tab of User management</Link>.
-        </p>
-      ) : (
-        <p className="muted settings-text">Creating API tokens needs the Operator role.</p>
-      )}
-    </section>
-  );
-}
 
 function signInWords(signIn: SignIn): string {
   if (signIn.kind === "local") return " · signs in with a local account";
@@ -31,9 +14,10 @@ function signInWords(signIn: SignIn): string {
   return "";
 }
 
-/** Your own display name, password and authenticator. */
+/** Your own display name, password, authenticator and tokens. */
 export function SettingsPage() {
   const me = useMe();
+  const can = useCan();
   const { session } = useServices();
   const signIn = signInOf(me);
   useDocumentTitle("Your settings");
@@ -56,7 +40,9 @@ export function SettingsPage() {
         <ProfileSection signIn={signIn} />
         <PasswordSection signIn={signIn} />
       </div>
-      <TokensSection />
+      <OwnTokens />
+      {/* An API token cannot create another token, so only a signed-in person gets the form. */}
+      {can("createToken") && me.kind === "user" ? <CreateToken /> : null}
     </div>
   );
 }

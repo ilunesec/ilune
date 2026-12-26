@@ -89,34 +89,29 @@ async function rowOf(name: string) {
   return row;
 }
 
+const viewer = { kind: "user", name: "Priya Nair", role: "viewer", issuer: ISSUER };
+
 describe("The Tokens tab for each role", () => {
-  it("sends a Viewer to the Overview, asking for no tokens", async () => {
-    const plane = controlPlane({ kind: "user", name: "Tom Becker", role: "viewer" });
-    renderApp("/access/tokens", { controlPlane: plane });
-    expect(await screen.findByRole("heading", { name: "Overview" })).toBeVisible();
-    expect(plane.requests.some((request) => request.url.includes("/tokens"))).toBe(false);
+  it.each([viewer, operator])("sends a $role who opens it to their settings", async (me) => {
+    const plane = controlPlane(me);
+    const { router } = renderApp("/access/tokens", { controlPlane: plane });
+    expect(await screen.findByRole("heading", { name: "Your settings" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/settings");
   });
 
-  it("opens an Operator's bare User management address on their tokens, without Users", async () => {
+  it("is not offered to an Operator, whose bare address opens the Overview", async () => {
     const plane = controlPlane(operator);
-    const { router } = renderApp("/access", { controlPlane: plane });
-    expect(await screen.findByRole("heading", { name: "Your tokens" })).toBeVisible();
-    expect(router.state.location.pathname).toBe("/access/tokens");
-    const tabs = screen.getByRole("navigation", { name: "User management" });
-    expect(
-      within(tabs)
-        .getAllByRole("link")
-        .map((link) => link.textContent),
-    ).toEqual(["Tokens"]);
-    expect(screen.queryByRole("columnheader", { name: "Created by" })).toBeNull();
-    expect(plane.requests.some((request) => request.url.includes("/users"))).toBe(false);
+    renderApp("/access", { controlPlane: plane });
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "User management" })).toBeNull();
   });
 
-  it("shows an Administrator every token with who created it", async () => {
+  it("shows an Administrator every token with who created it, and creates none", async () => {
     renderApp("/access/tokens", { controlPlane: controlPlane(admin) });
     expect(await screen.findByRole("heading", { name: "Every token" })).toBeVisible();
     expect(within(await rowOf("reporting-export")).getByText("Priya Nair")).toBeVisible();
     expect(within(await rowOf("scanner ci-entra-scan")).getByText("You")).toBeVisible();
+    expect(screen.queryByRole("form", { name: "Create an API token" })).toBeNull();
   });
 
   it("shows each token with the role it acts with, not its creator's", async () => {
@@ -134,9 +129,53 @@ describe("The Tokens tab for each role", () => {
     });
     expect(await within(await rowOf("reporting-export")).findByText("Unknown")).toBeVisible();
   });
+});
+
+describe("Your tokens in Settings for each role", () => {
+  it("shows an Administrator only their own, without asking for the people", async () => {
+    const plane = controlPlane(admin);
+    renderApp("/settings", { controlPlane: plane });
+    expect(await rowOf("scanner ci-entra-scan")).toBeVisible();
+    expect(screen.queryByText("reporting-export")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Created by" })).toBeNull();
+    expect(gets(plane, "/users")).toBe(0);
+  });
+
+  it("lets a Viewer see and revoke their token, but not create one", async () => {
+    const plane = controlPlane(viewer, {
+      [`DELETE /tokens/${exportToken.id}`]: { status: 204 },
+    });
+    renderApp("/settings", { controlPlane: plane });
+    const row = await rowOf("reporting-export");
+    expect(screen.queryByText("scanner ci-entra-scan")).toBeNull();
+    expect(screen.queryByRole("form", { name: "Create an API token" })).toBeNull();
+    await userEvent.click(within(row).getByRole("button", { name: "Revoke reporting-export" }));
+    await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    await waitFor(() => expect(deletes(plane)).toBe(1));
+  });
+
+  it("tells a Viewer without tokens that they have none", async () => {
+    renderApp("/settings", {
+      controlPlane: controlPlane(viewer, { "GET /tokens": { status: 200, body: [] } }),
+    });
+    const section = await screen.findByRole("region", { name: "Your tokens" });
+    expect(
+      await within(section).findByText(
+        "You have no tokens. Creating API tokens needs the Operator role.",
+      ),
+    ).toBeVisible();
+    expect(section.querySelectorAll("p")).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("offers an Operator the form to create one", async () => {
+    renderApp("/settings", { controlPlane: controlPlane(operator) });
+    expect(await screen.findByRole("form", { name: "Create an API token" })).toBeVisible();
+    expect(screen.queryByText("Creating API tokens needs the Operator role.")).toBeNull();
+  });
 
   it("offers no token to a caller signed in with an API token", async () => {
-    renderApp("/access/tokens", {
+    renderApp("/settings", {
       controlPlane: controlPlane({ ...operator, kind: "api_token" }),
     });
     expect(await screen.findByRole("heading", { name: "Your tokens" })).toBeVisible();
@@ -169,7 +208,7 @@ describe("The token list", () => {
   });
 
   it("names each token's type, expiry and use", async () => {
-    renderApp("/access/tokens", { controlPlane: controlPlane(operator) });
+    renderApp("/access/tokens", { controlPlane: controlPlane(admin) });
     const api = await rowOf("reporting-export");
     expect(within(api).getByText("API token, Operator access")).toBeVisible();
     expect(within(api).getByText("Yesterday")).toBeVisible();
@@ -191,7 +230,7 @@ describe("The token list", () => {
   });
 
   it("does not call the list empty when it did not load", async () => {
-    renderApp("/access/tokens", {
+    renderApp("/settings", {
       controlPlane: controlPlane(operator, {
         "GET /tokens": problem(500, "The database is down."),
       }),
@@ -203,7 +242,7 @@ describe("The token list", () => {
   });
 
   it("says when no token is usable", async () => {
-    renderApp("/access/tokens", {
+    renderApp("/settings", {
       controlPlane: controlPlane(operator, { "GET /tokens": { status: 200, body: [] } }),
     });
     expect(await screen.findByText("No usable tokens.")).toBeVisible();
@@ -236,7 +275,7 @@ describe("Revoking a token", () => {
   });
 
   it("keeps the keyboard in the revoke confirmation and back on Revoke after Cancel", async () => {
-    renderApp("/access/tokens", { controlPlane: controlPlane(operator) });
+    renderApp("/settings", { controlPlane: controlPlane(operator) });
     const row = await rowOf("reporting-export");
     await userEvent.click(within(row).getByRole("button", { name: "Revoke reporting-export" }));
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
@@ -257,7 +296,7 @@ describe("Revoking a token", () => {
       },
       [`DELETE /tokens/${exportToken.id}`]: { status: 204 },
     });
-    renderApp("/access/tokens", { controlPlane: plane });
+    renderApp("/settings", { controlPlane: plane });
     const row = await rowOf("reporting-export");
     await userEvent.click(within(row).getByRole("button", { name: "Revoke reporting-export" }));
     await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
@@ -268,7 +307,7 @@ describe("Revoking a token", () => {
     const plane = controlPlane(operator, {
       [`DELETE /tokens/${exportToken.id}`]: problem(502, "Bad gateway."),
     });
-    renderApp("/access/tokens", { controlPlane: plane });
+    renderApp("/settings", { controlPlane: plane });
     const row = await rowOf("reporting-export");
     await userEvent.click(within(row).getByRole("button", { name: "Revoke reporting-export" }));
     await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
@@ -281,7 +320,7 @@ describe("Revoking a token", () => {
     const plane = controlPlane(operator, {
       [`DELETE /tokens/${exportToken.id}`]: problem(403, "No such token."),
     });
-    renderApp("/access/tokens", { controlPlane: plane });
+    renderApp("/settings", { controlPlane: plane });
     const row = await rowOf("reporting-export");
     await userEvent.click(within(row).getByRole("button", { name: "Revoke reporting-export" }));
     expect(screen.queryByText(/the scanner is retired/)).toBeNull();
@@ -303,7 +342,7 @@ describe("A revoke answered not found", () => {
       },
       [`DELETE /tokens/${exportToken.id}`]: problem(404, "No such token."),
     });
-    renderApp("/access/tokens", { controlPlane: plane });
+    renderApp("/settings", { controlPlane: plane });
     const row = await rowOf("reporting-export");
     await userEvent.click(within(row).getByRole("button", { name: "Revoke reporting-export" }));
     await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
@@ -323,7 +362,7 @@ describe("A revoke answered not found", () => {
       [`DELETE /tokens/${exportToken.id}`]: problem(404, "No such token."),
       [`DELETE /tokens/${other.id}`]: { status: 204 },
     });
-    renderApp("/access/tokens", { controlPlane: plane });
+    renderApp("/settings", { controlPlane: plane });
     const row = await rowOf("reporting-export");
     await userEvent.click(within(row).getByRole("button", { name: "Revoke reporting-export" }));
     await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
@@ -347,7 +386,7 @@ describe("A revoke answered not found", () => {
       },
       [`DELETE /tokens/${exportToken.id}`]: problem(404, "No such token."),
     });
-    renderApp("/access/tokens", { controlPlane: plane });
+    renderApp("/settings", { controlPlane: plane });
     const row = await rowOf("reporting-export");
     await userEvent.click(within(row).getByRole("button", { name: "Revoke reporting-export" }));
     await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
@@ -367,7 +406,7 @@ const created = {
 };
 
 async function createToken(plane: ReturnType<typeof fakeControlPlane>) {
-  const view = renderApp("/access/tokens", { controlPlane: plane });
+  const view = renderApp("/settings", { controlPlane: plane });
   const form = await screen.findByRole("form", { name: "Create an API token" });
   await userEvent.type(within(form).getByRole("textbox", { name: "Name" }), " nightly-export ");
   await userEvent.click(within(form).getByRole("button", { name: "Create token" }));
@@ -393,7 +432,7 @@ describe("Creating an API token", () => {
 describe("Choosing a new token's role", () => {
   it("offers an Operator only the roles up to their own, and sends the one chosen", async () => {
     const plane = controlPlane(operator, { "POST /tokens": { status: 201, body: created } });
-    renderApp("/access/tokens", { controlPlane: plane });
+    renderApp("/settings", { controlPlane: plane });
     const form = await screen.findByRole("form", { name: "Create an API token" });
     const role = within(form).getByRole("combobox", { name: /Role/ });
     expect(role).toHaveValue("operator");
@@ -412,7 +451,7 @@ describe("Choosing a new token's role", () => {
 
   it("offers an Administrator every role, starting from their own again after Done", async () => {
     const plane = controlPlane(admin, { "POST /tokens": { status: 201, body: created } });
-    renderApp("/access/tokens", { controlPlane: plane });
+    renderApp("/settings", { controlPlane: plane });
     const form = await screen.findByRole("form", { name: "Create an API token" });
     const role = within(form).getByRole("combobox", { name: /Role/ });
     expect(role).toHaveValue("administrator");
@@ -465,7 +504,7 @@ describe("Creating an API token, once made", () => {
   });
 
   it("waits for a name and a date within 90 days", async () => {
-    renderApp("/access/tokens", { controlPlane: controlPlane(operator) });
+    renderApp("/settings", { controlPlane: controlPlane(operator) });
     const form = await screen.findByRole("form", { name: "Create an API token" });
     const create = within(form).getByRole("button", { name: "Create token" });
     expect(create).toBeDisabled();
@@ -519,7 +558,7 @@ describe("Creating an API token across midnight", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-18T23:50:00Z"));
     const plane = controlPlane(operator, { "POST /tokens": { status: 201, body: created } });
-    renderApp("/access/tokens", { controlPlane: plane });
+    renderApp("/settings", { controlPlane: plane });
     const form = await screen.findByRole("form", { name: "Create an API token" });
     await userEvent.type(within(form).getByRole("textbox", { name: "Name" }), "export");
     vi.setSystemTime(new Date("2026-11-19T00:10:00Z"));
@@ -533,7 +572,7 @@ describe("Creating an API token across midnight", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-18T23:50:00Z"));
     const plane = controlPlane(operator);
-    renderApp("/access/tokens", { controlPlane: plane });
+    renderApp("/settings", { controlPlane: plane });
     const form = await screen.findByRole("form", { name: "Create an API token" });
     await userEvent.type(within(form).getByRole("textbox", { name: "Name" }), "export");
     const date = within(form).getByLabelText(/Expires on/);

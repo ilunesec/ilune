@@ -103,20 +103,22 @@ describe("the Scanner & Sources section", () => {
     );
   });
 
-  it("shows User management only to a role that can create tokens", async () => {
-    const first = renderApp("/", {
-      controlPlane: fakeControlPlane({ "GET /me": { status: 200, body: viewer } }),
+  it.each(["viewer", "operator"])("offers no User management to a %s", async (role) => {
+    renderApp("/", {
+      controlPlane: fakeControlPlane({ "GET /me": { status: 200, body: { ...viewer, role } } }),
     });
     const nav = await screen.findByRole("navigation", { name: "Main" });
     expect(within(nav).queryByRole("link", { name: "User management" })).toBeNull();
-    first.unmount();
+  });
+
+  it("offers User management to an Administrator", async () => {
     renderApp("/", {
       controlPlane: fakeControlPlane({
-        "GET /me": { status: 200, body: { ...viewer, role: "operator" } },
+        "GET /me": { status: 200, body: { ...viewer, role: "administrator" } },
       }),
     });
-    const operatorNav = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(operatorNav).getByRole("link", { name: "User management" })).toBeVisible();
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(nav).getByRole("link", { name: "User management" })).toBeVisible();
   });
 
   it("sends a Viewer who opens User management to the Overview", async () => {
