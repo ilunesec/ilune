@@ -2,3 +2,4 @@
 *
 !.gitignore
 !ilune.example.yaml
+!start.sh

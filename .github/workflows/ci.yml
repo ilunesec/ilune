@@ -115,6 +115,12 @@ jobs:
             tools/check-private-refs.sh tools/check-private-refs.bats tools/bats/run
           tools/bats/run tools/check-size.bats tools/check-docker.bats tools/check-private-refs.bats
           tools/check-size.sh
+      - name: Scanner start script
+        run: |
+          shellcheck deploy/scanner/start.sh
+          go tool -modfile=tools/go.mod shfmt -i 2 -d deploy/scanner/start.sh \
+            tools/scanner-start.bats
+          tools/bats/run tools/scanner-start.bats
       # Every target .goreleaser.yaml ships, including arm64, which no CI runner here tests.
       - name: Build and vet every release target
         run: |

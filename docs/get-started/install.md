@@ -140,46 +140,68 @@ For one-off scans or [CI/CD pipeline scans](pipeline.md), the `ilune` CLI binary
 you need, and you can continue directly to [Your first scan](first-scan.md).
 
 To run scheduled 24-hour scans or trigger on-demand scans from the web interface, start the
-persistent `ilune-scanner` service (`ilune run`) in Docker Compose:
+persistent `ilune-scanner` service (`ilune run`) in Docker Compose. The
+`deploy/scanner/start.sh` script sets it up on Linux and macOS. Run it as your own user, not with
+`sudo`.
 
 1. In the web interface, open **Scanner & Sources** > **Scanners**, select **Add a scanner**, enter
    a name (such as `compose`), select any sources you have already created, and select
-   **Create scanner and token**.
+   **Create scanner and token**. Keep the token at hand, because it is shown only once.
 
-2. Copy the scanner token shown once on screen and save it to `deploy/scanner/token` with
-   restricted file permissions:
+2. Copy `deploy/scanner/ilune.example.yaml` to `deploy/scanner/ilune.yaml` and add a source entry
+   for each target system, following its guide in [Connect a source](../connect/index.md). Name the
+   variable that holds each secret in `secret_env`, and give each certificate or key file as
+   `/etc/ilune/secrets/<file>`, where `<file>` is its file name.
+
+3. Start the scanner:
 
     ```sh
-    mkdir -p deploy/scanner/secrets
-    printf 'Scanner token: '; stty -echo; read -r scanner_token; stty echo; echo
-    (umask 077; printf '%s\n' "$scanner_token" > deploy/scanner/token)
+    ./deploy/scanner/start.sh
     ```
 
-3. Copy `deploy/scanner/ilune.example.yaml` to `deploy/scanner/ilune.yaml` and add a source entry
-   for each target system, following its guide in [Connect a source](../connect/index.md). Place
-   certificate or key files in `deploy/scanner/secrets/` (mounted inside the container at
-   `/etc/ilune/secrets/`) and environment variables in `deploy/scanner/scanner.env` (one
-   `NAME=value` line per secret). Everything under `deploy/scanner/` except `ilune.example.yaml` is
-   ignored by Git.
+    The script asks for the scanner token, each secret, and the location of each certificate or key
+    file. What you type for a token or secret stays hidden. The script saves the answers in
+    `deploy/scanner/`, readable only by you, checks `ilune.yaml` with `ilune validate`, and starts
+    the container. If your user ID is not `1000`, it also adds `ILUNE_SCANNER_USER` to
+    `deploy/.env`.
 
-4. Start the scanner container and inspect its logs:
+    To use an `ilune.yaml` from another folder, give its path, such as
+    `./deploy/scanner/start.sh ~/Downloads/ilune.yaml`. The script asks before it replaces a
+    different `deploy/scanner/ilune.yaml`.
+
+4. Inspect the logs. The scanner checks in with `http://ilune-server:8080` over the internal
+   Compose network every 30 seconds:
 
     ```sh
-    docker compose -f deploy/compose.yaml --profile scanner up -d
     docker compose -f deploy/compose.yaml logs -f ilune-scanner
     ```
 
-    The container runs as UID `1000` by default so secret files remain readable only by your Linux
-    user. If `id -u` prints a different UID on your host, add `ILUNE_SCANNER_USER=<uid>:<gid>` (with
-    your numeric user and group IDs) to `deploy/.env`. The scanner checks in with
-    `http://ilune-server:8080` over the internal Compose network every 30 seconds.
+After you add a source to `deploy/scanner/ilune.yaml`, run `./deploy/scanner/start.sh` again. It
+asks only for what is missing, then restarts the scanner. To enter a secret again, run
+`./deploy/scanner/start.sh --replace <name>`, where `<name>` is the variable in `secret_env`.
 
-5. Whenever you edit `deploy/scanner/ilune.yaml`, `deploy/scanner/scanner.env`, or
-   `deploy/scanner/token`, re-create the container so it reloads the updated files and environment:
+??? note "Set up the scanner by hand"
 
-    ```sh
-    docker compose -f deploy/compose.yaml --profile scanner up -d --force-recreate ilune-scanner
-    ```
+    1. Save the scanner token in `deploy/scanner/token`:
+
+        ```sh
+        mkdir -p deploy/scanner/secrets
+        printf 'Scanner token: '; stty -echo; read -r scanner_token; stty echo; echo
+        (umask 077; printf '%s\n' "$scanner_token" > deploy/scanner/token)
+        ```
+
+    2. Put certificate and key files in `deploy/scanner/secrets/`, and each secret in
+       `deploy/scanner/scanner.env` as a `NAME='value'` line. Keep these files readable only by
+       you.
+
+    3. The container runs as UID `1000`. If `id -u` prints a different number, add
+       `ILUNE_SCANNER_USER=<uid>:<gid>` (your numeric user and group IDs) to `deploy/.env`.
+
+    4. Start the container. Run the same command after you change any of these files:
+
+        ```sh
+        docker compose -f deploy/compose.yaml --profile scanner up -d --force-recreate ilune-scanner
+        ```
 
 ## Next steps
 
