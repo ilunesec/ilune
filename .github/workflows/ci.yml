@@ -330,26 +330,18 @@ jobs:
 
   # Ilune ships macOS and Windows binaries, so its tests run there too. The database tests need the
   # Postgres service and run on Linux only. So does the race detector, which needs a C toolchain on
-  # Windows. macOS runs on Intel, because Apple Silicon runners never start for this private
-  # repository (October 2026). The cross-build step in lint covers arm64 compilation.
-  #
-  # A private repository pays 10x for macOS and 2x for Windows minutes. So this job runs on pushes
-  # to main while the repository variable OTHER_PLATFORMS is "on", and on pull requests labelled
-  # full-ci. Add the label, then push a commit: labelling alone starts nothing, and a re-run keeps
-  # the labels the run started with. Unset OTHER_PLATFORMS while the Actions allowance is spent, so
-  # main is not marked failed by jobs that cannot start.
+  # Windows. CI passed does not wait for this job until it has proved reliable.
   test-other-platforms:
     name: Test on other platforms
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     permissions:
       contents: read # check out the repository
-    if: >-
-      (github.event_name == 'push' && vars.OTHER_PLATFORMS == 'on') ||
-      contains(github.event.pull_request.labels.*.name, 'full-ci')
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26-intel, windows-latest]
+        os: [macos-26, macos-26-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
