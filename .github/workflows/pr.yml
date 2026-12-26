@@ -70,6 +70,7 @@ jobs:
   # site from docs/ in strict mode, which fails on a link to a missing page or heading, and
   # tools/docs/check_nav.py fails on a page missing from the navigation or listed without a page.
   # tools/docs/uv.lock pins both tools and every package they need, with their hashes.
+  # --no-build refuses a package that would have to run its own build code to install.
   docs:
     name: Docs (rumdl, Zensical)
     permissions:
@@ -95,13 +96,13 @@ jobs:
           version: "0.13.8"
           enable-cache: false
       - name: Check the Markdown
-        run: uv run --locked --project tools/docs rumdl check --output-format github .
+        run: uv run --no-build --locked --project tools/docs rumdl check --output-format github .
       - if: steps.files.outputs.site == 'true'
         name: Test the navigation check
-        run: uv run --locked --project tools/docs python -I -m unittest discover -s tools/docs
+        run: uv run --no-build --locked --project tools/docs python -I -m unittest discover -s tools/docs
       - if: steps.files.outputs.site == 'true'
         name: Check the navigation
-        run: uv run --locked --project tools/docs python -I tools/docs/check_nav.py zensical.toml
+        run: uv run --no-build --locked --project tools/docs python -I tools/docs/check_nav.py zensical.toml
       - if: steps.files.outputs.site == 'true'
         name: Build the site
-        run: uv run --locked --project tools/docs zensical build --strict
+        run: uv run --no-build --locked --project tools/docs zensical build --strict
