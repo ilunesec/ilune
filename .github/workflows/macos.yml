@@ -2,13 +2,19 @@ name: macOS tests
 
 # Ilune ships macOS binaries, so its tests run there too, once a day on main. They do not run for
 # each pull request, because GitHub often has no free Mac and the job is then cancelled. A pull
-# request that changes this workflow runs it, so the change is tried before main has it.
+# request from a fork does run them, so that its author hears of a failure before the merge.
 on:
   schedule:
     - cron: "11 3 * * *"
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/macos.yml]
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - deploy/scanner/start.sh
+      - tools/scanner-start.bats
+      - .github/workflows/macos.yml
 
 # Nothing by default: each job grants only what it needs.
 permissions: {}
@@ -24,6 +30,9 @@ jobs:
   # The database tests need the Postgres service and run on Linux only.
   test:
     name: Test on macOS
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository
     permissions:
       contents: read # check out the repository
     timeout-minutes: 20
