@@ -36,6 +36,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.files.outputs.code }}
+      workflows: ${{ steps.files.outputs.workflows }}
     steps:
       # The pull request's merge commit and its first parent, the base branch, are enough.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,16 +44,21 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - id: files
-        name: Find whether there is something to build or test
+        name: Find whether there is something to build, test or check
         run: |
           code=true
+          workflows=true
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             changed=$(git diff --name-only HEAD^1 HEAD -- . ':(exclude,glob)**/*.md')
             tested=$(git diff --name-only HEAD^1 HEAD -- \
               docs/connect ':(glob)connectors/*/SETUP.md')
             if [[ -z "$changed$tested" ]]; then code=false; fi
+            if git diff --quiet HEAD^1 HEAD -- .github tools/workflows .pre-commit-config.yaml; then
+              workflows=false
+            fi
           fi
           echo "code=$code" >>"$GITHUB_OUTPUT"
+          echo "workflows=$workflows" >>"$GITHUB_OUTPUT"
 
   lint:
     name: Lint
@@ -360,12 +366,38 @@ jobs:
           path: ${{ steps.go.outputs.paths }}
           key: ${{ steps.go.outputs.key }}
 
+  # The zizmor hook of .pre-commit-config.yaml, with the version that tools/workflows/uv.lock pins,
+  # for people without the hooks. It finds unsafe patterns in workflows, composite actions and the
+  # Dependabot settings. Here it also asks GitHub about the actions they use, such as whether a
+  # pinned hash belongs to the action and not to a fork. The hook stays offline, so that a commit
+  # needs no network or token. If GitHub cannot be reached, zizmor fails with an error.
+  workflows:
+    name: Workflow security
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    permissions:
+      contents: read # check out the repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.8"
+          enable-cache: false
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }} # to read public repositories within the rate limit
+        run: uv run --no-build --locked --project tools/workflows zizmor .github/
+
   # A skipped job counts as passed for a required check, also when it is skipped because the job
   # before it failed. So this job reads every result itself.
   passed:
     name: CI passed
     permissions: {}
-    needs: [changes, lint, test, web]
+    needs: [changes, lint, test, web, workflows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -375,11 +407,16 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
           RESULTS: ${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.web.result }}
+          WORKFLOWS: ${{ needs.changes.outputs.workflows }}
+          ZIZMOR: ${{ needs.workflows.result }}
         run: |
           expected=success
           if [[ "$CODE" == false ]]; then expected=skipped; fi
-          echo "Find what changed: $CHANGES. Lint, Test and Web UI: $RESULTS."
-          [[ "$CHANGES" == success && "$RESULTS" == "$expected $expected $expected" ]] || {
-            echo "::error::Lint, Test and Web UI must all end as $expected."
+          zizmor=success
+          if [[ "$WORKFLOWS" == false ]]; then zizmor=skipped; fi
+          echo "Find what changed: $CHANGES. Lint, Test and Web UI: $RESULTS. Workflow security: $ZIZMOR."
+          [[ "$CHANGES" == success && "$RESULTS" == "$expected $expected $expected" &&
+            "$ZIZMOR" == "$zizmor" ]] || {
+            echo "::error::Lint, Test and Web UI must end as $expected, Workflow security as $zizmor."
             exit 1
           }

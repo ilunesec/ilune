@@ -1,0 +1,13 @@
+[project]
+name = "workflow-tools"
+version = "0"
+requires-python = "==3.13.*"
+dependencies = [
+  "zizmor==1.33.1",
+]
+
+[tool.uv]
+# The relative exclude-newer below needs a recent uv.
+required-version = ">=0.13.7"
+package = false
+exclude-newer = "1 week"
