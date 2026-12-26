@@ -41,7 +41,7 @@ Use "ilune [command] --help" for more information about a command.
 
 ## ilune check
 
-Predict, for each source --source selects, which coverage units its credential can read, with the missing permission where Ilune can tell. Exits with the worst result among the sources: 3 when one could not be set up, 1 when a check failed.
+Predict, for each source --source selects, which coverage units its credential can read, with the missing permission where Ilune can tell. Exits with the worst result among the sources: 3 when one could not be set up, 1 when a check failed or could not determine access to any area of a source.
 
 ```text
 Usage:

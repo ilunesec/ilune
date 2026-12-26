@@ -196,6 +196,11 @@ jobs:
           ILUNE_DB_PASSWORD: ci
       - name: Check generated database code is up to date
         run: go tool -modfile=tools/go.mod sqlc diff -f internal/store/sqlc.yaml
+      # An update of the generator in tools/go.mod changes its output too.
+      - name: Check generated API code is up to date
+        run: |
+          go generate ./internal/apiserver
+          git diff --exit-code -- internal/apiserver
       # Without -race, because under the race detector its generator tests take about three minutes,
       # against twelve seconds without. Run it with -race locally after you change its concurrency.
       - name: Test the load test tool

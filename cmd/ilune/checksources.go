@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -31,7 +32,8 @@ func newCheckCmd() *cobra.Command {
 		Short: "Predict which areas each selected source's credential can read",
 		Long: "Predict, for each source --source selects, which coverage units its credential " +
 			"can read, with the missing permission where Ilune can tell. Exits with the worst " +
-			"result among the sources: 3 when one could not be set up, 1 when a check failed.",
+			"result among the sources: 3 when one could not be set up, 1 when a check failed or " +
+			"could not determine access to any area of a source.",
 		Example: checkExample,
 		Args:    cli.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -96,9 +98,13 @@ func checkAll(
 		if result.code == cli.ExitFailed && ctx.Err() != nil {
 			result.code = cli.ExitCancelled
 		}
-		if result.Error != "" {
+		switch {
+		case result.Error != "":
 			cli.WriteString(stderr, fmt.Sprintf("ilune check: %s: %s\n", source.Key,
 				cli.EscapeControl(result.Error)))
+		case result.code == cli.ExitFailed:
+			cli.WriteString(stderr, fmt.Sprintf(
+				"ilune check: %s: could not determine access to any area\n", source.Key))
 		}
 		worst = worse(worst, result.code)
 		results = append(results, result)
@@ -107,7 +113,7 @@ func checkAll(
 }
 
 // checkSource predicts one source's access. A source that cannot be set up is a usage error (3). A
-// check that fails is a failure (1).
+// check that fails, or that determines no area, is a failure (1).
 func checkSource(ctx context.Context, source scanconfig.Source) checkResult {
 	result := checkResult{
 		Source: source.Key, Integration: source.Integration,
@@ -132,7 +138,16 @@ func checkSource(ctx context.Context, source scanconfig.Source) checkResult {
 		result.Predictions = append(result.Predictions,
 			prediction{Unit: string(p.Unit), Access: p.Access, Detail: p.Detail})
 	}
+	// An unreachable source is not an error from Check: every area comes back undetermined.
+	if !slices.ContainsFunc(predictions, determined) {
+		result.code = cli.ExitFailed
+	}
 	return result
+}
+
+// determined reports whether a prediction says if the credential can read the area.
+func determined(p sdk.Prediction) bool {
+	return p.Access == sdk.AccessSufficient || p.Access == sdk.AccessInsufficient
 }
 
 // describeChecks lists each source's predictions for people.
