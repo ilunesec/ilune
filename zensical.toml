@@ -89,7 +89,7 @@ logo = "assets/symbol.svg"
 favicon = "assets/favicon.svg"
 # No Google Fonts: the site serves its own (docs/stylesheets/extra.css).
 font = false
-# Replaces one part of the theme that would call another host.
+# Keeps the reader's browser on this site, and loads Mermaid on the pages with a diagram.
 custom_dir = "tools/docs/overrides"
 features = [
   "content.action.edit",
