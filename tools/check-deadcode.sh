@@ -10,9 +10,9 @@ set -euo pipefail
 # tag, because without it no program registers the unfinished connectors.
 found=$(go tool -modfile=tools/go.mod deadcode -tags=experimental \
   -filter '^github.com/ilunesec/ilune/(api|cmd|connectors|internal)(/|$)' ./...) || {
-  echo "deadcode: the tool itself failed (see its error above); this is not a finding" >&2
-  exit 1
-}
+    echo "deadcode: the tool itself failed (see its error above); this is not a finding" >&2
+    exit 1
+  }
 if [[ -n "$found" ]]; then
   printf '%s\n' "$found" >&2
   echo "deadcode: delete these, or call them from a program if they are meant to be used" >&2

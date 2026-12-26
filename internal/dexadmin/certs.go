@@ -245,6 +245,7 @@ func writeSet(dir, dexHost string, now time.Time) (bool, error) {
 	if moved, err := publish(dir, staged); err != nil {
 		return moved > 0, errors.Join(err, discard(staged))
 	}
+	//nolint:gosec // G302: the group must be able to open the folder.
 	if err := os.Chmod(dir, dirMode); err != nil {
 		return true, fmt.Errorf("let the group read %s: %w", dir, err)
 	}

@@ -157,7 +157,8 @@ func (g *githubAppSigner) installationToken(ctx context.Context) (string, error)
 	if err != nil {
 		return "", err
 	}
-	endpoint := g.api.JoinPath("app", "installations", g.settings.InstallationID, "access_tokens")
+	endpoint := g.api.JoinPath("app", "installations",
+		url.PathEscape(g.settings.InstallationID), "access_tokens")
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), nil)
 	if err != nil {
 		return "", fmt.Errorf("build GitHub App sign-in: %w", err)

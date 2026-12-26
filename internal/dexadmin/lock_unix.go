@@ -59,6 +59,7 @@ func openLockFile(path string) (*os.File, error) {
 		return nil, err
 	}
 	path = filepath.Clean(path)
+	//nolint:gosec // G302: other users must be able to open the file, see lockMode.
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|noFollow, lockMode)
 	if errors.Is(err, fs.ErrPermission) || errors.Is(err, syscall.EROFS) {
 		if _, statErr := os.Lstat(path); errors.Is(statErr, fs.ErrNotExist) {

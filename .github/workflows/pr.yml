@@ -43,7 +43,7 @@ jobs:
       - id: go
         uses: ./.github/actions/setup-go
       - name: Scan
-        run: go tool -modfile=tools/go.mod betterleaks git --redact --no-banner .
+        run: go tool -modfile=tools/go.mod betterleaks git -c .betterleaks.toml --redact --no-banner .
       - if: github.event_name == 'push' && steps.go.outputs.key != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

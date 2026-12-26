@@ -1,8 +1,8 @@
 package scanconfig_test
 
 import (
-	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -32,10 +32,8 @@ func newFakeTokenEndpoint(t *testing.T) *fakeTokenEndpoint {
 			r.PostForm.Get("client_id")+user)
 		f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		//nolint:gosec // G101: a fake token answer in a test, not a credential.
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"access_token": "fake-oauth2-token", "token_type": "bearer", "expires_in": 1200,
-		})
+		_, _ = io.WriteString(w,
+			`{"access_token":"fake-oauth2-token","token_type":"bearer","expires_in":1200}`)
 	}))
 	t.Cleanup(f.server.Close)
 	return f

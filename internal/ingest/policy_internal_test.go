@@ -238,7 +238,9 @@ func TestOneCallerCannotTakeEveryPlace(t *testing.T) {
 	}
 	leave()
 	for range callerUploadLimit {
-		<-errs
+		if err := <-errs; err == nil {
+			t.Error("a stalled upload succeeded")
+		}
 	}
 	if len(s.callers) != 0 {
 		t.Errorf("callers still counted after every upload ended: %v", s.callers)
@@ -293,7 +295,9 @@ func TestHeaderReadsAreBounded(t *testing.T) {
 		t.Errorf("an upload with every header place taken = %v, want it to wait", err)
 	}
 	for range headerReadLimit {
-		<-errs
+		if err := <-errs; err == nil {
+			t.Error("a stalled upload succeeded")
+		}
 	}
 }
 

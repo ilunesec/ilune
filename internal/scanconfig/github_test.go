@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -81,9 +82,8 @@ func (f *fakeGitHubApp) serve(t *testing.T) func(http.ResponseWriter, *http.Requ
 		f.issued++
 		f.mu.Unlock()
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"token": "ghs_installation", "expires_at": time.Now().Add(time.Hour),
-		})
+		_, _ = fmt.Fprintf(w, `{"token":"ghs_installation","expires_at":%q}`,
+			time.Now().Add(time.Hour).Format(time.RFC3339))
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -37,10 +38,8 @@ func newFakeGoogleToken(t *testing.T) *fakeGoogleToken {
 		f.issued++
 		f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		//nolint:gosec // G101: a fake token answer in a test, not a credential.
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"access_token": "fake-google-access-token", "expires_in": 3600, "token_type": "Bearer",
-		})
+		_, _ = io.WriteString(w, `{"access_token":"fake-google-access-token","expires_in":3600,`+
+			`"token_type":"Bearer"}`)
 	}))
 	t.Cleanup(f.server.Close)
 	return f
