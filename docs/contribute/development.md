@@ -220,8 +220,14 @@ uv run --locked --project tools/docs rumdl check .
 
 `zensical build --strict` fails on any broken relative link or `#heading` anchor, and
 `tools/docs/check_nav.py` fails whenever a file in `docs/` is missing from `nav` in `zensical.toml`
-(or vice versa). Under WSL, pass `--dev-addr localhost:<port>` to `zensical serve` if Windows
-Hyper-V reserves port `8000`.
+(or vice versa). It also fails when the `llms.txt` sections in `zensical.toml` differ from `nav`.
+
+A push to `main` that changes the site publishes it at <https://docs.ilune.dev/>
+(`.github/workflows/docs.yml`). A reader's browser must not contact another host, so link to
+images, scripts, and fonts in `docs/`, not on the web.
+
+Under WSL, pass `--dev-addr localhost:<port>` to `zensical serve` if Windows Hyper-V reserves port
+`8000`.
 
 ## Repository layout
 
