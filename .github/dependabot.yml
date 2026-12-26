@@ -15,8 +15,11 @@ updates:
       go-dependencies:
         group-by: dependency-name
 
+  # `/` covers the workflows but not the composite actions, so their folders are listed too.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
     cooldown:
