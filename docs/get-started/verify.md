@@ -66,9 +66,15 @@ alone does not prove build provenance.
     ```
 
     If your shell does not find `ilune`, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.profile`
-    or your shell startup file. On Windows, set `archive="ilune_${version}_windows_amd64.zip"` (or
-    `_arm64.zip`), verify with the same `gh attestation verify` command, extract with
-    `tar -xf "$archive" ilune.exe`, and move `ilune.exe` to a directory on your `PATH`.
+    or your shell startup file.
+
+    On macOS, set `archive="ilune_${version}_darwin_arm64.tar.gz"` for Apple silicon, or
+    `_darwin_amd64.tar.gz` for Intel. If macOS blocks `ilune`, see
+    [Allow ilune on macOS](#allow-ilune-on-macos).
+
+    On Windows, set `archive="ilune_${version}_windows_amd64.zip"` (or `_arm64.zip`), verify with
+    the same `gh attestation verify` command, extract with `tar -xf "$archive" ilune.exe`, and move
+    `ilune.exe` to a directory on your `PATH`.
 
 ## Verify an archive with `cosign`
 
@@ -106,3 +112,26 @@ gh attestation verify "$sbom" --repo ilunesec/ilune \
 
 For automated verification inside CI/CD jobs before running a scan, see the GitHub Actions workflow
 in [Scan from a pipeline](pipeline.md#3-configure-the-ci-workflow).
+
+## Allow ilune on macOS
+
+Ilune's macOS binaries aren't signed with an Apple Developer ID or notarized by Apple. So macOS may
+block a downloaded `ilune` the first time you run it, for example after you download the archive
+with a web browser. The message says that macOS can't verify the developer or check the app for
+malicious software.
+
+1. [Verify the archive](#verify-an-archive-with-github-cli-gh) that you downloaded. Don't go on if
+   the check fails.
+2. Run `ilune --version`, and close the warning without moving `ilune` to the Trash.
+3. Open **System Settings** > **Privacy & Security**, and scroll to **Security**.
+4. Click **Open Anyway**. The button is there for about an hour after step 2.
+5. Enter your login password, and click **OK**.
+6. Run `ilune --version` again. If macOS asks once more, click **Open**.
+
+This makes an exception for `ilune` only. Leave Gatekeeper and the other security settings as they
+are. If macOS says that `ilune` will damage your computer or is damaged, don't open it. On a
+managed Mac, ask your administrator if you don't see the button.
+
+Apple describes these steps in
+[Open an app by overriding security settings](https://support.apple.com/guide/mac-help/open-an-app-by-overriding-security-settings-mh40617/mac)
+and [Safely open apps on your Mac](https://support.apple.com/en-us/102445).
