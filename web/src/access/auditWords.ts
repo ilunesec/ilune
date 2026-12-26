@@ -35,6 +35,7 @@ const ACTIONS: Readonly<Record<string, string>> = {
   "api_token.created": "Created an API token",
   "api_token.revoked": "Revoked a token",
   "api_token.expired_presented": "Used an expired token",
+  "api_token.revoked_presented": "Used a revoked token",
   "scanner.added": "Added a scanner",
   "scanner.changed": "Changed a scanner",
   "scanner.retired": "Retired a scanner",

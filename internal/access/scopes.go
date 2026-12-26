@@ -50,15 +50,16 @@ func (s TokenScope) Known() bool {
 	return s == ScopeRole || s == ScopeScanner
 }
 
-// noteExpiredToken records in the audit log that someone presented an expired
-// token that was not revoked, so that an administrator can see why a pipeline
-// fails. It records each token at most once every five minutes. The record is
-// written even if the caller disconnects.
-func (s *Service) noteExpiredToken(ctx context.Context, workspace uuid.UUID, raw string) error {
+// noteRefusedToken records in the audit log that someone presented a revoked or
+// expired token, so that an administrator can see that a leaked token is being
+// tried or why a pipeline fails. A token that is both is recorded as revoked,
+// because someone chose to stop it. It records each token at most once every
+// five minutes. The record is written even if the caller disconnects.
+func (s *Service) noteRefusedToken(ctx context.Context, workspace uuid.UUID, raw string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditTimeout)
 	defer cancel()
 	err := s.Store.InWorkspace(ctx, workspace, func(q *db.Queries) error {
-		token, err := q.MarkExpiredTokenPresented(ctx, hash(raw))
+		token, err := q.MarkRefusedTokenPresented(ctx, hash(raw))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -66,13 +67,17 @@ func (s *Service) noteExpiredToken(ctx context.Context, workspace uuid.UUID, raw
 			return err
 		}
 		p := Principal{Workspace: workspace, Kind: KindAPIToken, TokenID: token.ID, Name: token.Name}
+		action := "api_token.expired_presented"
+		if token.Revoked {
+			action = "api_token.revoked_presented"
+		}
 		return Record(ctx, q, p, Event{
-			Action: "api_token.expired_presented", Target: token.ID.String(),
+			Action: action, Target: token.ID.String(),
 			Outcome: OutcomeDenied, Detail: map[string]any{"name": token.Name},
 		})
 	})
 	if err != nil {
-		return fmt.Errorf("record an expired token's use: %w", err)
+		return fmt.Errorf("record a refused token's use: %w", err)
 	}
 	return nil
 }

@@ -3,6 +3,7 @@ package access_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -104,7 +105,7 @@ func TestExpiringAndExpiredTokensAreReported(t *testing.T) {
 		t.Errorf("expired token audited %d times for 3 uses, want once", n)
 	}
 
-	// A forged or revoked token is not recorded.
+	// A forged token is not recorded.
 	if _, err := authenticate(service, later.Value+"x"); !errors.Is(err, access.ErrUnauthenticated) {
 		t.Fatalf("a forged token: %v", err)
 	}
@@ -113,5 +114,96 @@ func TestExpiringAndExpiredTokensAreReported(t *testing.T) {
 	}
 	if health := tokenHealth(t, service); health.ExpiredInUse != 0 {
 		t.Errorf("health = %+v; want a revoked token not counted", health)
+	}
+}
+
+// A revoked token may have leaked, so an administrator needs to see that
+// someone still presents it. It is audited like an expired one, at most every
+// five minutes, and a token that is also expired is reported only as revoked.
+func TestARevokedTokenIsReported(t *testing.T) {
+	for name, expired := range map[string]bool{"revoked": false, "revoked and expired": true} {
+		t.Run(name, func(t *testing.T) {
+			service, alice := newService(t)
+			value := createToken(t, service, alice)
+			token, err := authenticate(service, value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = service.RevokeAPIToken(context.Background(), alice, token.TokenID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if expired {
+				inWorkspaceSQL(t, service.Workspace,
+					`UPDATE api_tokens SET expires_at = now() - interval '1 day' WHERE id = $1`,
+					token.TokenID)
+			}
+			present(t, service, value, 3)
+			if n := auditActions(t, service, "api_token.revoked_presented"); n != 1 {
+				t.Fatalf("revoked token audited %d times for 3 uses, want once", n)
+			}
+			assertNamesToken(t, service, "api_token.revoked_presented", token, value)
+
+			// A token that never existed adds no entry, though it names the workspace.
+			present(t, service, value+"x", 1)
+			if n := auditActions(t, service, "api_token.revoked_presented"); n != 1 {
+				t.Errorf("an unknown token was audited: %d entries, want 1", n)
+			}
+
+			inWorkspaceSQL(t, service.Workspace,
+				`UPDATE api_tokens SET expired_presented_at = now() - interval '6 minutes'
+				 WHERE id = $1`, token.TokenID)
+			present(t, service, value, 1)
+			if n := auditActions(t, service, "api_token.revoked_presented"); n != 2 {
+				t.Errorf("revoked token audited %d times after five minutes, want 2", n)
+			}
+			if n := auditActions(t, service, "api_token.expired_presented"); n != 0 {
+				t.Errorf("a revoked token was also audited as expired %d times", n)
+			}
+			if health := tokenHealth(t, service); health.ExpiredInUse != 0 {
+				t.Errorf("health = %+v; want a revoked token not counted", health)
+			}
+		})
+	}
+}
+
+// present authenticates with a token that must be refused, without saying why.
+func present(t *testing.T, service *access.Service, value string, times int) {
+	t.Helper()
+	for range times {
+		_, err := authenticate(service, value)
+		if err == nil || err.Error() != access.ErrUnauthenticated.Error() {
+			t.Fatalf("a refused token: error = %v; want only %v", err, access.ErrUnauthenticated)
+		}
+	}
+}
+
+// assertNamesToken checks that the action's entries name the token and do not
+// hold its value.
+func assertNamesToken(
+	t *testing.T, service *access.Service, action string, token access.Principal, value string,
+) {
+	t.Helper()
+	secret := value[len(value)-20:]
+	err := service.Store.InWorkspace(context.Background(), service.Workspace,
+		func(q *db.Queries) error {
+			events, err := q.ListAudit(context.Background(), db.ListAuditParams{PageSize: 100})
+			for _, e := range events {
+				if e.Action != action {
+					continue
+				}
+				if e.Target != token.TokenID.String() || e.Actor != token.Actor() ||
+					e.Outcome != access.OutcomeDenied ||
+					!strings.Contains(string(e.Detail), token.Name) {
+					t.Errorf("entry = %+v %s; want it to deny and name the token", e, e.Detail)
+				}
+				if strings.Contains(fmt.Sprintf("%s %s %s", e.Actor, e.Target, e.Detail), secret) {
+					t.Error("the entry holds the token's value")
+				}
+			}
+			return err
+		})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
