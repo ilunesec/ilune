@@ -17,9 +17,8 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       actions: write # list and delete the pull request's caches
-    # The job runs no code from the pull request, so Dependabot's pull requests can use Ilune's
-    # own runner too. That runner has curl and jq but not the GitHub CLI.
-    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    # The job runs no code from the pull request.
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       # A pull request has one cache per job and system at most, far below the 100 one listing

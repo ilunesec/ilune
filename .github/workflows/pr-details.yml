@@ -15,8 +15,6 @@ concurrency:
   group: pr-details-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-# Linux jobs run where the repository variable LINUX_RUNNER says. Dependabot's pull requests always
-# use ubuntu-latest (see pr.yml).
 jobs:
   # Rebase-merging keeps the commits, but the title is what a squash or a release
   # note shows.
@@ -24,9 +22,7 @@ jobs:
     name: Title
     permissions:
       contents: read # check out the repository
-    runs-on: >-
-      ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]'
-      && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,9 +41,7 @@ jobs:
     name: Commit messages
     permissions:
       contents: read # check out the repository and its history
-    runs-on: >-
-      ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]'
-      && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

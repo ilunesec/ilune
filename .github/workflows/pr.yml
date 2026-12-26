@@ -2,8 +2,7 @@ name: Pull request
 
 # The checks every pull request needs, whatever it changes. ci.yml skips changes to Markdown alone.
 # The title and commit message checks are in pr-details.yml, the only workflow that runs when a pull
-# request is edited. The secret scan also runs on main, which keeps its cache warm on GitHub-hosted
-# runners.
+# request is edited. The secret scan also runs on main, which keeps its cache warm.
 on:
   pull_request:
     types: [opened, reopened, synchronize]
@@ -20,12 +19,6 @@ concurrency:
 env:
   GOTELEMETRY: "off"
 
-# Linux jobs run where the repository variable LINUX_RUNNER says. Unset means GitHub's
-# ubuntu-latest. ["self-hosted","ilune"] means Ilune's own runner, which needs Docker, gcc,
-# psql, shellcheck, npm, curl and unzip. Dependabot's pull requests always use ubuntu-latest,
-# because their dependency code is unreviewed and the runner keeps its disk between jobs. Go
-# jobs on Ilune's runner use its own Go caches, not the Actions cache (see
-# .github/actions/setup-go).
 jobs:
   # Betterleaks scans the whole history, Markdown included. It is pinned in
   # tools/go.mod, where Dependabot updates it.
@@ -33,7 +26,7 @@ jobs:
     name: Secrets in history
     permissions:
       contents: read # check out the repository
-    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,7 +37,7 @@ jobs:
         uses: ./.github/actions/setup-go
       - name: Scan
         run: go tool -modfile=tools/go.mod betterleaks git -c .betterleaks.toml --redact --no-banner .
-      - if: github.event_name == 'push' && steps.go.outputs.key != ''
+      - if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.go.outputs.paths }}
@@ -56,7 +49,7 @@ jobs:
     name: Private references
     permissions:
       contents: read # check out the repository
-    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -75,7 +68,7 @@ jobs:
     name: Docs (rumdl, Zensical)
     permissions:
       contents: read # check out the repository
-    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       # The pull request's merge commit and its first parent, the base branch, are enough.
