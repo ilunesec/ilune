@@ -129,6 +129,11 @@ write() {
   [ "$status" -eq 0 ]
 }
 
+@test "accepts a pull request title longer than 72 characters" {
+  run "$check" --title "build(deps): bump postgres from 18.6-alpine to 18.7-alpine in /deploy in the group"
+  [ "$status" -eq 0 ]
+}
+
 @test "refuses a plain pull request title" {
   run "$check" --title "Reap a stuck run"
   [ "$status" -eq 1 ]
