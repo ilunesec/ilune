@@ -608,12 +608,23 @@ func uploadServer(t *testing.T, name string) (string, *atomic.Int32) {
 
 // A folder sends every .ndjson file in it, each to the source that matches its header. A file that
 // matches no source is refused and named in the summary, and the others are still sent.
+// realTempDir returns a temporary folder without links in its path. On macOS, t.TempDir is reached
+// through one, and upload prints the path that a folder leads to.
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestUploadSendsAFolder(t *testing.T) {
 	address, uploads := uploadServer(t, "tenant-one")
 	t.Setenv(tokenVariable, "t")
 	t.Setenv(tokenVariable+cli.FileSuffix, "")
 	useFake(t, nil)
-	dir := t.TempDir()
+	dir := realTempDir(t)
 	other := strings.Replace(fakeHeader, "1111", "2222", 1)
 	for name, content := range map[string]string{
 		"a.ndjson": fakeHeader, "b.ndjson": fakeHeader, "other.ndjson": other,
@@ -709,8 +720,27 @@ func TestUploadStopsWhenCancelled(t *testing.T) {
 //   - A file reached by several paths, a link among them, is sent once.
 //   - A folder with a name that ends in .ndjson is not a scan file.
 //   - link/.. goes where the system takes it.
+//
+// A file is sent once when the current folder is reached through a link, as macOS's /tmp is.
+func TestStreamFilesFromALinkedFolder(t *testing.T) {
+	dir := realTempDir(t)
+	file := filepath.Join(dir, "a.ndjson")
+	if err := os.WriteFile(file, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "linked")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	t.Chdir(link)
+	got, err := streamFiles([]string{file, "a.ndjson"})
+	if err != nil || len(got) != 1 || got[0] != file {
+		t.Errorf("streamFiles = %v, %v; want only %s", got, err, file)
+	}
+}
+
 func TestStreamFiles(t *testing.T) {
-	root := t.TempDir()
+	root := realTempDir(t)
 	dir := filepath.Join(root, "scans[prod]")
 	if err := os.MkdirAll(filepath.Join(dir, "old.ndjson"), 0o700); err != nil {
 		t.Fatal(err)
