@@ -2040,8 +2040,13 @@ components:
         state:
           type: string
           enum: [configured, not_detected]
-          description: Whether the latest ping named the source.
-        reported_at: { type: string, format: date-time }
+          description: |
+            `configured` if the scanner's latest ping named the source, or the scanner has
+            uploaded it since that ping.
+        reported_at:
+          type: string
+          format: date-time
+          description: When a ping last named the source or the scanner last uploaded it.
 
     ReportedSource:
       type: object

@@ -44,7 +44,10 @@ export function StateLabel({ tone, children }: { tone: Tone; children: ReactNode
   );
 }
 
-/** `configured` is true if the scanner's latest check-in named the source. */
+/**
+ * `configured` is true if the scanner's latest check-in named the source, or the scanner has
+ * uploaded it since.
+ */
 export type Listing = { scanner: Scanner; configured: boolean };
 
 export function listingsBySource(scanners: Scanner[]): Map<string, Listing[]> {
@@ -81,8 +84,8 @@ export function loadOf(query: { data: unknown; isError: boolean }): Load {
 /** Scanner tokens and API tokens this close to expiry, in days, are flagged. */
 export const EXPIRING_DAYS = 30;
 
-/** For a source on a scanner's list that no check-in of that scanner has named yet. */
-export const NOT_NAMED = "Not in its ilune.yaml yet: no check-in has named this source.";
+/** For a source on a scanner's list that the scanner has not shown to be in its file. */
+export const NOT_NAMED = "Not in its ilune.yaml yet: no check-in or upload has named this source.";
 
 export function ScannersCell({ listings }: { listings: Listing[] }) {
   if (listings.length === 0) {

@@ -211,7 +211,7 @@ describe("the Sources tab", () => {
       controlPlane: controlPlane(viewer, { "GET /scanners": { status: 200, body: [pending] } }),
     });
     const contoso = await row("contoso.onmicrosoft.com");
-    expect(contoso.getByText(/no check-in has named this source/)).toBeVisible();
+    expect(contoso.getByText(/no check-in or upload has named this source/)).toBeVisible();
   });
 
   it("offers Add a source and editable end dates only to an Operator", async () => {
