@@ -366,9 +366,11 @@ jobs:
           path: ${{ steps.go.outputs.paths }}
           key: ${{ steps.go.outputs.key }}
 
-  # The same check as the zizmor hook in .pre-commit-config.yaml, with the version that
-  # tools/workflows/uv.lock pins, for people without the hooks. It finds unsafe patterns in
-  # workflows, composite actions and the Dependabot settings.
+  # The zizmor hook of .pre-commit-config.yaml, with the version that tools/workflows/uv.lock pins,
+  # for people without the hooks. It finds unsafe patterns in workflows, composite actions and the
+  # Dependabot settings. Here it also asks GitHub about the actions they use, such as whether a
+  # pinned hash belongs to the action and not to a fork. The hook stays offline, so that a commit
+  # needs no network or token. If GitHub cannot be reached, zizmor fails with an error.
   workflows:
     name: Workflow security
     needs: changes
@@ -386,7 +388,9 @@ jobs:
           version: "0.13.8"
           enable-cache: false
       - name: zizmor
-        run: uv run --no-build --locked --project tools/workflows zizmor --offline .github/
+        env:
+          GH_TOKEN: ${{ github.token }} # to read public repositories within the rate limit
+        run: uv run --no-build --locked --project tools/workflows zizmor .github/
 
   # A skipped job counts as passed for a required check, also when it is skipped because the job
   # before it failed. So this job reads every result itself.
