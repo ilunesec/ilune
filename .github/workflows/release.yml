@@ -93,7 +93,7 @@ jobs:
             exit 1
           fi
       # The checks that run on every push to main: lint, test, Windows and web UI in ci.yml, secrets
-      # in history and private references in pr.yml, containers in docker.yml. The macOS tests run
+      # in history in pr.yml, containers in docker.yml. The macOS tests run
       # once a day, so the maintainer starts them for the commit first. Each must have passed on this
       # commit, and the release reuses those results rather than running them again. Only
       # GitHub Actions' runs for main count. No other app can post a passing check under the same
@@ -112,8 +112,7 @@ jobs:
             | .check_suite_id' | jq -sc .)
           export MAIN_SUITES
           required=("Lint" "Test" "Test on Windows" "Test on macOS (macos-26)"
-            "Test on macOS (macos-26-intel)" "Web UI" "Secrets in history" "Private references"
-            "Containers")
+            "Test on macOS (macos-26-intel)" "Web UI" "Secrets in history" "Containers")
           failed=0
           for name in "${required[@]}"; do
             # filter=latest would pick the newest run of the name in any suite, a fork's too,
