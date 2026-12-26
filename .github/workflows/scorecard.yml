@@ -1,0 +1,40 @@
+name: OpenSSF Scorecard
+
+# Scores the repository's security practices once a week and publishes the result to
+# api.scorecard.dev, which the README's badge shows. The service refuses a result unless this
+# workflow keeps its rules: no top-level env or defaults, and in the Scorecard job only a few
+# approved actions, with no run steps.
+# https://github.com/ossf/scorecard-action#workflow-restrictions
+on:
+  schedule:
+    - cron: "41 4 * * 2"
+  workflow_dispatch:
+
+# Nothing by default: each job grants only what it needs.
+permissions: {}
+
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scorecard:
+    name: Scorecard
+    # Scorecard scores only the default branch.
+    if: github.ref_name == github.event.repository.default_branch
+    permissions:
+      contents: read # check out the repository
+      id-token: write # sign the published result
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+          # Otherwise a refused result leaves the run green and the badge out of date.
+          fail_on_publish_error: true

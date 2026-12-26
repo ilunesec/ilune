@@ -46,9 +46,9 @@ repos:
         pass_filenames: false
       - id: zizmor
         name: zizmor
-        entry: zizmor .github/workflows/
+        entry: uv run --locked --project tools/workflows zizmor --offline .github/
         language: system
-        files: ^\.github/workflows/
+        files: ^(\.github/|tools/workflows/)
         pass_filenames: false
       - id: commit-message
         name: commit message (Conventional Commits, sign-off)
