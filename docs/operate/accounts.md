@@ -81,8 +81,8 @@ API:
 
 | Endpoint | Effect |
 | --- | --- |
-| `POST /api/v1/users/password?issuer=...&subject=...` | Generates a new one-time password and terminates active Dex sessions |
-| `POST /api/v1/users/mfa-reset?issuer=...&subject=...` | Clears a lost TOTP authenticator device so the user enrolls a new one at next sign-in |
+| `POST /api/v1/users/password?issuer=...&subject=...` | Generates a new one-time password and ends sign-in sessions. [Open pages stay signed in](#after-a-stolen-device) |
+| `POST /api/v1/users/mfa-reset?issuer=...&subject=...` | Clears a lost TOTP authenticator device so the user enrolls a new one at next sign-in. Sessions and open pages stay signed in |
 | `POST /api/v1/users/disable?issuer=...&subject=...` | Removes the user's Ilune role, revokes their API tokens, and locks their password |
 | `DELETE /api/v1/users?issuer=...&subject=...` | Deletes the user from Ilune and removes the local account from Dex |
 
@@ -101,8 +101,8 @@ display name, change their password, or reset their authenticator from **Your se
 | Endpoint | Effect |
 | --- | --- |
 | `PATCH /api/v1/me` (`{"name": "..."}`) | Updates the user's display name (up to 100 bytes) |
-| `POST /api/v1/me/password` (`{"current_password": "...", "new_password": "..."}`) | Verifies the current password, sets a new password (15 characters to 72 bytes), and ends existing sessions |
-| `POST /api/v1/me/mfa-reset` (`{"current_password": "..."}`) | Verifies the current password and clears the enrolled TOTP device |
+| `POST /api/v1/me/password` (`{"current_password": "...", "new_password": "..."}`) | Verifies the current password, sets a new password (15 characters to 72 bytes), and ends sign-in sessions. [Open pages stay signed in](#after-a-stolen-device) |
+| `POST /api/v1/me/mfa-reset` (`{"current_password": "..."}`) | Verifies the current password and clears the enrolled TOTP device. Sessions and open pages stay signed in |
 
 After five failed current-password checks within 15 minutes across password and MFA endpoints, Ilune
 returns HTTP `429` with a `Retry-After` header until the 15-minute window expires.
@@ -155,11 +155,28 @@ These recovery steps apply to local Dex accounts. Users who sign in through an e
 - **Reset a local password:** On **User management** > **Users**, select **Reset password** next to
   the user (or call `POST /api/v1/users/password` with `issuer` and `subject` query parameters).
   Share the one-time generated password securely so the user can sign in and set a new password
-  under **Your settings**. Existing browser tokens can remain valid until they expire.
+  under **Your settings**. The reset ends the user's sign-in sessions, but a page that is already
+  open stays signed in for up to 24 hours.
 - **Reset a lost authenticator device:** On **User management** > **Users**, select
   **Reset authenticator** next to the user (or call `POST /api/v1/users/mfa-reset` with `issuer`
   and `subject`, which returns HTTP `204`). The user enrolls a new authenticator device on their
-  next sign-in.
+  next sign-in. The reset does not sign the user out anywhere.
+
+### After a stolen device
+
+A page that is signed in to Ilune stays signed in for up to 24 hours after its sign-in. Resetting
+the password or the authenticator does not change that. If the stolen device may be signed in, or
+has the password saved, disable the account:
+
+1. On **User management** > **Users**, select **Disable** next to the user (or call
+   `POST /api/v1/users/disable`). Open pages lose access at once. This also revokes every token
+   the user created, so scripts and scanners that use one stop working.
+2. Wait 24 hours. An old page gets its access back if you give the role back sooner.
+3. Select **Reset password to enable**, and give the role back.
+4. Select **Reset authenticator**.
+
+You cannot disable your own account, so ask another Administrator. If you are the only one, create
+a second Administrator account, sign in to it, and disable your first account from there.
 
 ## Regain the Administrator role
 
