@@ -258,7 +258,7 @@ func failureCode(err error) int {
 // given, a folder as every .ndjson file directly in it, in name order.
 func streamFiles(args []string) ([]string, error) {
 	var paths []string
-	seen := map[string]bool{}
+	var seen []os.FileInfo
 	for _, arg := range args {
 		info, err := os.Stat(arg)
 		if err != nil {
@@ -270,30 +270,31 @@ func streamFiles(args []string) ([]string, error) {
 				return nil, err
 			}
 		}
-		if paths, err = addOnce(paths, seen, found); err != nil {
+		if paths, seen, err = addOnce(paths, seen, found); err != nil {
 			return nil, err
 		}
 	}
 	return paths, nil
 }
 
-// addOnce appends each file of found that is not in seen. seen holds real paths, so a file reached
-// through a relative path and a link is sent once.
-func addOnce(paths []string, seen map[string]bool, found []string) ([]string, error) {
+// addOnce appends each file of found that is not in seen. It compares files, not paths, so a file
+// reached through a relative path or a link is sent once.
+func addOnce(paths []string, seen []os.FileInfo, found []string) (
+	[]string, []os.FileInfo, error,
+) {
 	for _, path := range found {
-		key, err := filepath.EvalSymlinks(path)
-		if err == nil {
-			key, err = filepath.Abs(key)
-		}
+		info, err := os.Stat(path)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if !seen[key] {
-			seen[key] = true
+		if !slices.ContainsFunc(seen, func(other os.FileInfo) bool {
+			return os.SameFile(info, other)
+		}) {
+			seen = append(seen, info)
 			paths = append(paths, path)
 		}
 	}
-	return paths, nil
+	return paths, seen, nil
 }
 
 // folderStreams lists the regular .ndjson files directly in dir, in name order. It follows the

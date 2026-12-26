@@ -14,6 +14,23 @@ import (
 	"github.com/ilunesec/ilune/internal/cli"
 )
 
+// If a source's output path leads to a device such as /dev/null, the scan is refused and the
+// message suggests --output-dir -. Renaming the new file over that path would replace it.
+func TestScanRefusesADeviceAsOutput(t *testing.T) {
+	config := useFake(t, assertAll(nil))
+	dir := t.TempDir()
+	if err := os.Symlink(os.DevNull, filepath.Join(dir, "test.ndjson")); err != nil {
+		t.Skipf("cannot make a symbolic link here: %v", err)
+	}
+	code, _, stderr := runCommand(t, context.Background(), "scan",
+		"--source", "test", "--config", config, "--output-dir", dir)
+	if code != cli.ExitUsage || !strings.Contains(stderr, "is not a regular file") ||
+		!strings.Contains(stderr, "--output-dir - > ") {
+		t.Errorf("exit code = %d, stderr = %s; want a usage error pointing to --output-dir -",
+			code, stderr)
+	}
+}
+
 // A named pipe is refused like a device and left in place.
 func TestScanRefusesANamedPipeAsOutput(t *testing.T) {
 	dir := t.TempDir()
