@@ -9,19 +9,17 @@ WHERE source_id = sqlc.arg(source_id)
   AND state = 'running';
 
 -- name: ScheduledSources :many
--- The sources that are scheduled, with when each is next due: a source that is
--- enabled, not past its end date and on an active scanner's list. The scheduler
--- and the next scan shown to people both read this.
+-- When each scheduled source is next due: one interval after its last scheduled
+-- request or the start of its last scan that read something, whichever is later,
+-- or from its creation if it has neither. The scheduler and the next scan shown
+-- to people both read this.
 --
--- The interval counts from the later of the last scheduled request and the start
--- of the last scan that read something. Without either, the source is due from
--- its creation. The scan that answers a request counts from the request, or each
--- request would be later than the last. It counts from its own start only if it
--- started an interval or more after the request.
+-- A scan that answers a request does not count, or each request would be later
+-- than the last. It does count if it started an interval or more after the
+-- request, because an offline scanner would otherwise be asked again at once.
 --
--- Only the latest such scan is read, and only if it was stored within the
--- interval: an older one cannot put off a request. The start is the scanner's
--- clock, so it never counts as later than the upload.
+-- Older runs cannot put off a request, so only the last interval is read. A
+-- scanner's clock may be fast, so a start is never later than its upload.
 SELECT id, name, schedule_interval_hours, next_scan_at, (next_scan_at <= now())::boolean AS due
 FROM (
     SELECT s.id, s.name, s.schedule_interval_hours,

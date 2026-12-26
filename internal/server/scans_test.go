@@ -254,7 +254,7 @@ func TestTheNextScanCountsFromAnUpload(t *testing.T) {
 	}
 	hours, _ := schedule["interval_hours"].(float64)
 	want := started.Add(time.Duration(hours) * time.Hour)
-	if next.Sub(want).Abs() > time.Second {
+	if next.Before(time.Now()) || next.Sub(want).Abs() > time.Second {
 		t.Errorf("next scan = %v, want %v, one interval after the upload's scan", next, want)
 	}
 }
