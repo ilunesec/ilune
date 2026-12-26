@@ -1,0 +1,66 @@
+name: macOS tests
+
+# Ilune ships macOS binaries, so its tests run there too, once a day on main. They do not run for
+# each pull request, because GitHub often has no free Mac and the job is then cancelled. A pull
+# request from a fork does run them, so that its author hears of a failure before the merge.
+on:
+  schedule:
+    - cron: "11 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - deploy/scanner/start.sh
+      - tools/scanner-start.bats
+      - .github/workflows/macos.yml
+
+# Nothing by default: each job grants only what it needs.
+permissions: {}
+
+env:
+  GOTELEMETRY: "off"
+
+concurrency:
+  group: macos-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The database tests need the Postgres service and run on Linux only.
+  test:
+    name: Test on macOS
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository
+    permissions:
+      contents: read # check out the repository
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - name: Test
+        run: go test ./...
+      # The script promises to work with the tools macOS has, which differ from Linux's.
+      - name: Scanner start script
+        if: ${{ !cancelled() }}
+        run: tools/bats/run tools/scanner-start.bats
+
+  report:
+    name: Report a failure
+    needs: test
+    if: always() && github.event_name == 'schedule' && needs.test.result != 'success'
+    permissions:
+      actions: read # read which steps of the run failed
+      issues: write # open or comment on the issue
+    uses: ./.github/workflows/report-failure.yml
+    with:
+      title: "ci: the daily macOS tests failed"
+      message: The daily tests on macOS failed on main.

@@ -75,64 +75,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # A failed weekly run opens an issue, or comments on the one still open, so a
-  # failing input is not left in an artifact nobody looks at. A run started by
-  # hand reports to whoever started it. A cancelled run opens no issue, as most are
-  # cancelled by hand. Its artifact still keeps any input a
-  # target found before then.
+  # A run started by hand reports to whoever started it. The artifact of a cancelled run still keeps
+  # any input a target found before then.
   report:
     name: Report a failing input
     needs: fuzz
-    if: >-
-      always() && github.event_name == 'schedule' && needs.fuzz.result == 'failure'
-    # The job checks out nothing and runs no repository code.
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    if: always() && github.event_name == 'schedule' && needs.fuzz.result != 'success'
     permissions:
-      issues: write # find the open report and the milestone, open or comment on the issue
-    steps:
-      - name: Open or update the issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          API: ${{ github.api_url }}
-          REPO: ${{ github.repository }}
-          SERVER: ${{ github.server_url }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          auth=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
-          # api METHOD PATH [JSON]. DRY_RUN=1 prints a write instead of sending it, to try
-          # the step by hand without opening an issue.
-          api() {
-            local request=(-X "$1" "$API/$2")
-            if [[ $# -gt 2 ]]; then
-              if [[ "${DRY_RUN:-}" == 1 ]]; then
-                echo "dry run: $1 $2 $3" >&2
-                return
-              fi
-              request+=(--data "$3")
-            fi
-            curl --fail-with-body --silent --show-error --retry 3 "${auth[@]}" "${request[@]}"
-          }
-          prefix="fuzz: weekly run found a failing input"
-          message="The weekly fuzz run failed: $SERVER/$REPO/actions/runs/$RUN_ID. Its failing"
-          message+=" inputs are in the fuzz-failing-inputs artifact of the run;"
-          message+=" docs/contribute/development.md says how to reproduce one."
-          query=$(jq -rn --arg q "repo:$REPO is:issue is:open in:title \"$prefix\"" '$q | @uri')
-          open=$(api GET "search/issues?q=$query" |
-            jq -r --arg p "$prefix" 'first(.items[] | select(.title | startswith($p))) | .number')
-          if [[ -n "$open" ]]; then
-            api POST "repos/$REPO/issues/$open/comments" "$(jq -n --arg b "$message" '{body: $b}')"
-            echo "Commented on issue $open."
-            exit 0
-          fi
-          milestone=$(api GET "repos/$REPO/milestones?state=open&per_page=100" |
-            jq -r 'first(.[] | select(.title == "v0.1")) | .number')
-          if [[ -z "$milestone" ]]; then
-            echo "::warning::No open milestone v0.1; the issue is opened without one."
-          fi
-          issue=$(jq -n --arg t "$prefix ($(date -u +%Y-%m-%d))" --arg b "$message" \
-            --arg m "$milestone" '{title: $t, body: $b} +
-              (if $m == "" then {} else {milestone: ($m | tonumber)} end)')
-          api POST "repos/$REPO/issues" "$issue" >/dev/null
-          echo "Opened an issue."
+      actions: read # read which steps of the run failed
+      issues: write # open or comment on the issue
+    uses: ./.github/workflows/report-failure.yml
+    with:
+      title: "fuzz: weekly run found a failing input"
+      message: >-
+        The weekly fuzz run failed. Its failing inputs are in the fuzz-failing-inputs artifact of
+        the run. docs/contribute/development.md says how to reproduce one.

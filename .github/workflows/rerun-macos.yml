@@ -1,0 +1,48 @@
+name: Rerun macOS tests
+
+# GitHub is often short of Macs. It then cancels a job after about 15 minutes, before the first
+# step, and does not try again. This reruns the daily macOS tests in that case, at most twice. A run
+# with a failed test is left alone, and so is a job that someone cancelled.
+on:
+  # A run cannot be rerun while it is in progress, so this has to start after it. It is safe here:
+  # the job checks out nothing, runs no repository code and acts only on scheduled runs.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [macOS tests]
+    types: [completed]
+
+# Nothing by default: each job grants only what it needs.
+permissions: {}
+
+jobs:
+  rerun:
+    name: Rerun the jobs that got no Mac
+    if: >-
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # read the run's jobs and rerun them
+      checks: read # read why a job was cancelled
+    steps:
+      - name: Rerun if the only problem was a missing Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')
+          [[ -n "$jobs" ]] || { echo "No job to rerun."; exit 0; }
+          for job in $jobs; do
+            no_mac=$(gh api "repos/$GH_REPO/check-runs/$job/annotations" \
+              --jq 'any(.[]; .message | contains("was not acquired by Runner"))')
+            if [[ "$no_mac" != true ]]; then
+              echo "Job $job ended for another reason, so nothing is rerun."
+              exit 0
+            fi
+          done
+          gh run rerun "$RUN" --failed

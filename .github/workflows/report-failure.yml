@@ -1,0 +1,58 @@
+name: Report a failed run
+
+# Opens an issue for a failed scheduled run, or comments on the one still open, so that a failure is
+# not left in a run nobody looks at. fuzz.yml and macos.yml call it. A run without a failed step
+# opens no issue: someone cancelled it, or GitHub had no runner for it.
+on:
+  workflow_call:
+    inputs:
+      title:
+        description: The issue's title. An open issue with this title gets a comment instead.
+        required: true
+        type: string
+      message:
+        description: What failed and what to do. A link to the run follows it.
+        required: true
+        type: string
+
+# Nothing by default: each job grants only what it needs.
+permissions: {}
+
+jobs:
+  report:
+    name: Open or update the issue
+    # The job checks out nothing and runs no repository code.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # read which steps of the run failed
+      issues: write # find the open report and the milestone, open or comment on the issue
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ inputs.title }}
+          MESSAGE: ${{ inputs.message }}
+          RUN: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          failed=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" \
+            --jq '.jobs[] | select(any(.steps[]?; .conclusion == "failure")) | .name')
+          if [[ -z "$failed" ]]; then
+            echo "::notice::No step failed, so there is nothing to report."
+            exit 0
+          fi
+          jobs="- ${failed//$'\n'/$'\n'- }"
+          body=$(printf '%s\n\nFailed jobs:\n%s\n\nRun: %s' "$MESSAGE" "$jobs" "$URL")
+          open=$(gh issue list --state open --limit 1000 --json number,title |
+            jq -r --arg t "$TITLE" 'first(.[] | select(.title == $t)) | .number // empty')
+          if [[ -n "$open" ]]; then
+            gh issue comment "$open" --body "$body"
+            exit 0
+          fi
+          milestone=$(gh api "repos/$GH_REPO/milestones?per_page=100" \
+            --jq 'first(.[] | select(.title == "v0.1")) | .title // empty')
+          gh issue create --title "$TITLE" --body "$body" ${milestone:+--milestone "$milestone"}
