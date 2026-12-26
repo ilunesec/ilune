@@ -21,8 +21,9 @@ concurrency:
 jobs:
   scorecard:
     name: Scorecard
-    # Scorecard scores only the default branch.
-    if: github.ref_name == github.event.repository.default_branch
+    # Scorecard scores only the default branch. A scheduled run is always on it, and is named here
+    # so that the weekly run does not depend on what its event payload holds.
+    if: github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch
     permissions:
       contents: read # check out the repository
       id-token: write # sign the published result
