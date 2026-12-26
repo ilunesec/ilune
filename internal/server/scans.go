@@ -47,47 +47,29 @@ func (h *handlers) source(
 	return toSource(row, plan)
 }
 
-// scheduling is what is needed to work out each source's next scan.
-type scheduling struct {
-	last    map[uuid.UUID]time.Time
-	scanned map[uuid.UUID]bool
-}
+// scheduling is when each scheduled source is next due.
+type scheduling map[uuid.UUID]time.Time
 
 func loadScheduling(ctx context.Context, q *db.Queries) (scheduling, error) {
-	rows, err := q.LastScheduledRequests(ctx)
+	rows, err := q.ScheduledSources(ctx)
 	if err != nil {
-		return scheduling{}, fmt.Errorf("read the latest scheduled requests: %w", err)
+		return nil, fmt.Errorf("read the schedule: %w", err)
 	}
-	plan := scheduling{last: make(map[uuid.UUID]time.Time, len(rows)), scanned: map[uuid.UUID]bool{}}
+	plan := make(scheduling, len(rows))
 	for _, row := range rows {
-		plan.last[row.SourceID] = row.RequestedAt
-	}
-	scanned, err := q.ScannedSources(ctx)
-	if err != nil {
-		return scheduling{}, fmt.Errorf("read which sources a scanner may scan: %w", err)
-	}
-	for _, id := range scanned {
-		plan.scanned[id] = true
+		plan[row.ID] = row.NextScanAt
 	}
 	return plan, nil
 }
 
-// A source is next due one interval after its last scheduled request, or at
-// once if it never had one. It has no next scan if the schedule or the source
-// is off, it is past its end date, or no scanner may scan it.
+// A source that is not scheduled has no next scan.
 func scheduleOf(row db.Source, plan scheduling) apiserver.Schedule {
 	schedule := apiserver.Schedule{
 		Enabled: row.ScheduleEnabled, IntervalHours: int(row.ScheduleIntervalHours),
 	}
-	ended := row.EndsOn.Valid && row.EndsOn.Time.Before(today())
-	if !row.ScheduleEnabled || !row.Enabled || ended || !plan.scanned[row.ID] {
-		return schedule
+	if next, ok := plan[row.ID]; ok {
+		schedule.NextScanAt = &next
 	}
-	next := row.CreatedAt
-	if last, ok := plan.last[row.ID]; ok {
-		next = last.Add(time.Duration(row.ScheduleIntervalHours) * time.Hour)
-	}
-	schedule.NextScanAt = &next
 	return schedule
 }
 
@@ -120,11 +102,6 @@ func environmentOf(stored pgtype.Text) *apiserver.Environment {
 	}
 	environment := apiserver.Environment(stored.String)
 	return &environment
-}
-
-// End dates are UTC days.
-func today() time.Time {
-	return time.Now().UTC().Truncate(24 * time.Hour)
 }
 
 // RequestScan implements apiserver.StrictServerInterface. Ilune never scans
