@@ -89,9 +89,11 @@ rotation steps:
 - [Microsoft Entra ID](../connect/entra.md#replace-the-credential)
 - [Azure](../connect/azure.md#replace-the-credential)
 
-After updating credentials for a persistent `ilune-scanner` container, re-create `ilune-scanner`
-with
-`--force-recreate` and run `ilune check` to confirm every expected area remains `sufficient`.
+For the persistent `ilune-scanner` container, run
+`./deploy/scanner/start.sh --replace <name>`, where `<name>` is the variable in `secret_env`. For a
+new certificate or key file, run `./deploy/scanner/start.sh deploy/scanner/ilune.yaml` and give the
+file's path when asked. Both restart the scanner. Then run `ilune check` to confirm every expected
+area remains `sufficient`.
 
 ## Issue a new bootstrap token
 

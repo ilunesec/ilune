@@ -19,7 +19,8 @@ func localOnly(name string) bool {
 		return true
 	}
 	dir, base := path.Split(name)
-	return dir == "deploy/scanner/" && base != ".gitignore" && base != "ilune.example.yaml"
+	return dir == "deploy/scanner/" && base != ".gitignore" && base != "ilune.example.yaml" &&
+		base != "start.sh"
 }
 
 // skip passes over a file, or a folder and everything in it.

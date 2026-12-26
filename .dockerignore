@@ -13,3 +13,4 @@ web/dist
 # passwords.
 deploy/scanner
 **/.env
+**/.env.*

@@ -85,6 +85,16 @@ repos:
         language: system
         files: ^tools/smoke/run\.sh$
         pass_filenames: false
+      - id: scanner-start
+        name: scanner start script (shellcheck, shfmt, bats)
+        entry: >-
+          bash -c 'shellcheck deploy/scanner/start.sh
+          && go tool -modfile=tools/go.mod shfmt -i 2
+          -d deploy/scanner/start.sh tools/scanner-start.bats
+          && tools/bats/run tools/scanner-start.bats'
+        language: system
+        files: ^(deploy/scanner/start\.sh|tools/scanner-start\.bats|tools/bats/run)$
+        pass_filenames: false
       - id: private-refs
         name: private references (IDs, issue numbers)
         entry: tools/check-private-refs.sh

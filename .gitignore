@@ -17,6 +17,8 @@ dist/
 
 # Compose reads the database passwords from here (docs/get-started/install.md).
 /deploy/.env
+# A copy that deploy/scanner/start.sh leaves if it is killed while it changes that file.
+/deploy/.env.*
 
 # The docs site, which Zensical builds from docs/ (zensical.toml).
 /site/
