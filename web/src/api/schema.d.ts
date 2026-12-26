@@ -1320,11 +1320,15 @@ export interface components {
             name: string;
             integration: string;
             /**
-             * @description Whether the latest ping named the source.
+             * @description `configured` if the scanner's latest ping named the source, or the scanner has
+             *     uploaded it since that ping.
              * @enum {string}
              */
             state: "configured" | "not_detected";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When a ping last named the source or the scanner last uploaded it.
+             */
             reported_at?: string;
         };
         ReportedSource: {

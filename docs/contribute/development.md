@@ -3,8 +3,10 @@
 Building and testing Ilune requires Go (the version declared in `go.mod`) and
 [prek](https://github.com/j178/prek) for Git pre-commit and commit-msg hooks. Go developer tools
 (such as `golangci-lint`, `sqlc`, and `betterleaks`) are pinned in `tools/go.mod` and
-invoked with `go tool -modfile=tools/go.mod`. Container and OpenAPI security checks (`hadolint` and
-`checkov`) run in digest-pinned Docker images via `tools/check-docker.sh`.
+invoked with `go tool -modfile=tools/go.mod`. The `zizmor` hook, which checks the workflows, runs
+through [uv](https://docs.astral.sh/uv/) 0.13.7+ from the lockfile in `tools/workflows`. The
+`actionlint` hook needs `actionlint` on your `PATH`. Container and OpenAPI security checks
+(`hadolint` and `checkov`) run in digest-pinned Docker images via `tools/check-docker.sh`.
 
 ```sh
 prek install                                       # install pre-commit and commit-msg hooks
@@ -252,5 +254,5 @@ and synthetic load testing (`tools/loadtest/`):
 | `internal/docscheck/` | Automated tests verifying `docs/connect/` and `connectors/*/SETUP.md` permission tables and YAML examples against connector code |
 | `web/` | React and TypeScript web interface embedded into `ilune-server` |
 | `deploy/` | Hardened container image, Docker Compose stack, and development overrides |
-| `tools/` | Pinned build linters, `tools/licenses/`, `tools/docs/` Zensical and `rumdl` environment, `tools/loadtest/`, and `tools/smoke/` |
+| `tools/` | Pinned build linters, `tools/licenses/`, `tools/docs/` Zensical and `rumdl` environment, `tools/workflows/` `zizmor` environment, `tools/loadtest/`, and `tools/smoke/` |
 | `docs/` | User, operator, integration, reference, architecture, and contributor documentation |

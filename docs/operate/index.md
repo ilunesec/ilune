@@ -5,7 +5,7 @@ This section covers day-to-day administration of a self-hosted Ilune deployment 
 
 Commands in these guides assume the Docker Compose stack in `deploy/compose.yaml` run from the
 repository root. API examples authenticate with a bearer token in `$token`, created under
-**User management** > **Tokens** (see
+**Your settings** (see
 [Manage users and access](accounts.md#give-others-access)). Placeholders such as `<source_id>`,
 `<run_id>`, and `<scanner_id>` refer to UUIDs returned by `GET /api/v1/sources`,
 `GET /api/v1/runs`, and `GET /api/v1/scanners`.

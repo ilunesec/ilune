@@ -1,15 +1,15 @@
-/* The User management page. Tables take the page's full width, and prose stays narrow enough to
- * read. */
-.access .block {
+/* User management and Your settings. Tables take the page's full width, and prose stays narrow
+ * enough to read. */
+:is(.access, .settings) .block {
   max-width: none;
 }
 
-.access .block > p,
-.access .block > .note {
+:is(.access, .settings) .block > p,
+:is(.access, .settings) .block > .note {
   max-width: 80ch;
 }
 
-.access select {
+:is(.access, .settings) select {
   font: inherit;
   color: var(--ink);
   background: var(--sheet);
@@ -18,7 +18,7 @@
   padding: 6px 8px;
 }
 
-.access select:focus-visible {
+:is(.access, .settings) select:focus-visible {
   outline: 2px solid transparent;
   border-color: var(--active);
   box-shadow: 0 0 0 1px var(--active);
@@ -74,7 +74,7 @@
   max-width: 80ch;
 }
 
-.access .block > p.fineprint {
+:is(.access, .settings) .block > p.fineprint {
   margin-top: 12px;
 }
 
@@ -125,7 +125,7 @@
 }
 
 /* Keeps a visually hidden header inside the scrolling table on a phone. */
-.access .dt-wrap {
+:is(.access, .settings) .dt-wrap {
   position: relative;
 }
 

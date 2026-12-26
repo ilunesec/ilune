@@ -134,8 +134,9 @@ type Uploaded struct {
 //   - A stopped scan closes only the uploading scanner's request, so that
 //     other scanners still try.
 //
-// For a scanner token, it also records that the scanner was in contact, and
-// returns the scans still waiting for it.
+// For a scanner token, it also records that the scanner was in contact and has
+// the source in its file, and returns the scans still waiting for it. A pipeline
+// scanner never pings, so only its uploads show which sources its file has.
 func (s *Service) RecordUpload(
 	ctx context.Context, p Principal, upload Uploaded, report ScannerReport,
 ) ([]PendingScan, error) {
@@ -150,28 +151,40 @@ func (s *Service) RecordUpload(
 	}
 	var pending []PendingScan
 	err := s.Store.InWorkspace(ctx, p.Workspace, func(q *db.Queries) error {
-		if _, err := lockScanner(ctx, q, p.ScannerID); err != nil {
-			return err
-		}
-		if err := recordContact(ctx, q, p.ScannerID, report, nil); err != nil {
-			return err
-		}
-		if err := q.LinkRunToScanRequest(ctx, db.LinkRunToScanRequestParams{
-			RunID: upload.Run, ScannerID: p.ScannerID,
-		}); err != nil {
-			return err
-		}
-		if err := closeRequests(ctx, q, p.ScannerID, upload); err != nil {
-			return err
-		}
 		var err error
-		pending, err = deliverScanRequests(ctx, q, p.ScannerID, false)
+		pending, err = recordScannerUpload(ctx, q, p.ScannerID, upload, report)
 		return err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("record the scanner's upload: %w", err)
 	}
 	return pending, nil
+}
+
+// recordScannerUpload is RecordUpload for a scanner token.
+func recordScannerUpload(
+	ctx context.Context, q *db.Queries, scanner uuid.UUID, upload Uploaded, report ScannerReport,
+) ([]PendingScan, error) {
+	if _, err := lockScanner(ctx, q, scanner); err != nil {
+		return nil, err
+	}
+	if err := recordContact(ctx, q, scanner, report, nil); err != nil {
+		return nil, err
+	}
+	if err := q.MarkUploadedSource(ctx, db.MarkUploadedSourceParams{
+		ScannerID: scanner, SourceID: upload.Source,
+	}); err != nil {
+		return nil, err
+	}
+	if err := q.LinkRunToScanRequest(ctx, db.LinkRunToScanRequestParams{
+		RunID: upload.Run, ScannerID: scanner,
+	}); err != nil {
+		return nil, err
+	}
+	if err := closeRequests(ctx, q, scanner, upload); err != nil {
+		return nil, err
+	}
+	return deliverScanRequests(ctx, q, scanner, false)
 }
 
 // closeRequests closes the source's open requests after an upload. If the scan

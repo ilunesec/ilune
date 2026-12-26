@@ -41,11 +41,14 @@ in a **pending** state with no access until an Administrator grants a role:
 Operators and Administrators can create API tokens for scripts and automation (Viewers cannot
 create API tokens):
 
-1. Open **User management** > **Tokens**.
+1. Open the account menu and select **Your settings**.
 2. Under **Create an API token**, enter a **Name**, select a **Role** up to your own role (choose
    **Viewer** for read-only reporting scripts), pick an expiration date (up to 90 days), and select
    **Create token**.
 3. Copy the token immediately. Ilune displays it once and stores only its hash.
+
+**Your settings** lists the tokens that you created, and every role can revoke its own there.
+Administrators see and revoke everyone's tokens under **User management** > **Tokens**.
 
 API tokens cannot create other API tokens, register scanners, rotate scanner tokens, or modify your
 own account profile. Lowering or revoking a user's role automatically revokes any API tokens they
@@ -141,7 +144,7 @@ Compose.
 
 On their next sign-in, each local user scans a QR code to enroll an authenticator app. Enabling
 `ILUNE_REQUIRE_TOTP` also disables Dex's OAuth2 `password` grant; sign in through the web interface
-and create an API token under **User management** > **Tokens** when running `curl` commands:
+and create an API token under **Your settings** when running `curl` commands:
 
 ```sh
 printf 'API token: '; stty -echo; read -r token; stty echo; echo

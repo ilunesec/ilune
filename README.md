@@ -1,5 +1,7 @@
 # Ilune
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ilunesec/ilune/badge)](https://scorecard.dev/viewer/?uri=github.com/ilunesec/ilune)
+
 Ilune is a free, open source, self-hosted platform for non-human identity (NHI) and AI agent
 security posture management. Traditional IAM tools focus on human users, while service accounts,
 applications, machine users, service principals, keys, tokens, and AI agents accumulate across

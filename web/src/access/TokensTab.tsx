@@ -1,10 +1,9 @@
-import { createContext, use, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { useCan, useMe } from "@/access/access";
 import { ApiError } from "@/api/client";
-import { actorName, byActor } from "@/access/actors";
-import { CreateToken } from "@/access/CreateToken";
+import { actorName, byActor, isMyActor } from "@/access/actors";
 import { type User, useUsers } from "@/access/queries";
 import { ROLE_LABELS } from "@/access/roles";
 import { type APIToken, useRevokeToken, useTokens } from "@/access/tokens";
@@ -21,8 +20,8 @@ import {
 } from "@/sources/parts";
 
 /**
- * Names the person who created each token. It is undefined unless the role may list users, which
- * only an Administrator needs, because other people see only their own tokens.
+ * Names the person who created each token. It is undefined for a list of the caller's own
+ * tokens.
  */
 type Creators =
   | { people: ReadonlyMap<string, User>; load: Load; query: ReturnType<typeof useUsers> }
@@ -260,9 +259,13 @@ function TokenTable({ tokens, creators }: { tokens: APIToken[]; creators: Creato
   );
 }
 
-function Tokens(props: { query: ReturnType<typeof useTokens>; creators: Creators }) {
-  const { query } = props;
-  if (query.data === undefined) {
+function Tokens(props: {
+  query: ReturnType<typeof useTokens>;
+  shown: APIToken[] | undefined;
+  creators: Creators;
+}) {
+  const { query, shown } = props;
+  if (shown === undefined) {
     if (query.isError) {
       return (
         <p className="problem" role="alert">
@@ -272,7 +275,7 @@ function Tokens(props: { query: ReturnType<typeof useTokens>; creators: Creators
     }
     return <p className="nogap">Loading tokens…</p>;
   }
-  return <TokenLists tokens={query.data} creators={props.creators} />;
+  return <TokenLists tokens={shown} creators={props.creators} />;
 }
 
 function usable(token: APIToken): boolean {
@@ -308,20 +311,8 @@ function TokenLists({ tokens, creators }: { tokens: APIToken[]; creators: Creato
   );
 }
 
-/**
- * Only an Administrator sees other people's tokens, so only an Administrator needs the list of
- * people.
- */
-function useCreators(): Creators {
-  const can = useCan();
-  const all = can("listUsers");
-  const users = useUsers(all);
-  if (!all) return undefined;
-  return { people: byActor(users.data ?? []), load: loadOf(users), query: users };
-}
-
 /** Refresh also reloads the people, which names the creators. */
-function TabTools(props: {
+function ListTools(props: {
   what: string;
   tokens: ReturnType<typeof useTokens>;
   creators: Creators;
@@ -344,40 +335,79 @@ function TabTools(props: {
   );
 }
 
+/** The list of tokens, or why there is none to show yet. */
+function TokenList(props: Parameters<typeof Tokens>[0]) {
+  return (
+    <>
+      <Tokens {...props} />
+      <p className="muted fineprint">
+        Ilune never shows a token&apos;s value again after creating it.
+      </p>
+    </>
+  );
+}
+
 /**
- * The Tokens tab: the list of tokens and the form to create an API token. `what` is the sentence
- * that explains the tab.
+ * A section of tokens under `heading`. It holds the note that a revoke leaves behind. `above` goes
+ * before the section.
  */
-export function TokensTab({ what }: { what: string }) {
-  const me = useMe();
-  const can = useCan();
-  const tokens = useTokens();
-  const creators = useCreators();
-  const everyone = creators !== undefined;
+function TokenSection(props: { heading: string; above?: ReactNode; children: ReactNode }) {
   const [notice, setNotice] = useState<string | undefined>(undefined);
   return (
     <NoticeContext value={setNotice}>
-      <TabTools what={what} tokens={tokens} creators={creators} />
+      {props.above}
       {/* Mounted while empty, so screen readers announce the note when it appears. */}
       <div aria-live="polite">{notice === undefined ? null : <p className="note">{notice}</p>}</div>
       <section className="block" aria-labelledby="tokens-h">
         <h2 id="tokens-h" tabIndex={-1}>
-          {everyone ? "Every token" : "Your tokens"}
+          {props.heading}
         </h2>
-        {everyone ? (
-          <p className="muted">
-            Scanner tokens are made when someone adds a scanner under Scanner &amp; Sources; API
-            tokens, by each person here. Revoke any of them. A scanner whose last usable token is
-            revoked is retired.
-          </p>
-        ) : null}
-        <Tokens query={tokens} creators={creators} />
-        <p className="muted fineprint">
-          Ilune never shows a token&apos;s value again after creating it.
-        </p>
+        {props.children}
       </section>
-      {/* An API token cannot create another token, so only a signed-in person gets the form. */}
-      {can("createToken") && me.kind === "user" ? <CreateToken /> : null}
     </NoticeContext>
+  );
+}
+
+/**
+ * The caller's own tokens, for Settings. The list is filtered here because an Administrator is
+ * sent everyone's. Someone who has none and may not create one gets one line that says so.
+ */
+export function OwnTokens() {
+  const me = useMe();
+  const can = useCan();
+  const tokens = useTokens();
+  const shown = tokens.data?.filter((token) => isMyActor(me, token.created_by));
+  const cannotCreate = !can("createToken");
+  const needsRole = "Creating API tokens needs the Operator role.";
+  const what =
+    "Tokens you created: API tokens call Ilune's API with the role shown, and scanner tokens " +
+    "only report and upload for one scanner.";
+  return (
+    <TokenSection heading="Your tokens">
+      {cannotCreate && shown?.length === 0 ? (
+        <p className="muted settings-text">You have no tokens. {needsRole}</p>
+      ) : (
+        <>
+          <ListTools what={what} tokens={tokens} creators={undefined} />
+          <TokenList query={tokens} shown={shown} creators={undefined} />
+          {cannotCreate ? <p className="muted settings-text">{needsRole}</p> : null}
+        </>
+      )}
+    </TokenSection>
+  );
+}
+
+/** The Tokens tab of User management: everyone's tokens, for an Administrator. */
+export function TokensTab({ what }: { what: string }) {
+  const tokens = useTokens();
+  const users = useUsers();
+  const creators = { people: byActor(users.data ?? []), load: loadOf(users), query: users };
+  return (
+    <TokenSection
+      heading="Every token"
+      above={<ListTools what={what} tokens={tokens} creators={creators} />}
+    >
+      <TokenList query={tokens} shown={tokens.data} creators={creators} />
+    </TokenSection>
   );
 }
