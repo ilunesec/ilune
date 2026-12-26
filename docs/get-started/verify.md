@@ -122,15 +122,15 @@ malicious software.
 
 1. [Verify the archive](#verify-an-archive-with-github-cli-gh) that you downloaded. Don't go on if
    the check fails.
-2. Run `ilune --version`, and close the warning without moving `ilune` to the Trash.
+2. Run `ilune --version`, and close the warning.
 3. Open **System Settings** > **Privacy & Security**, and scroll to **Security**.
-4. Click **Open Anyway**. The button is there for about an hour after step 2.
-5. Enter your login password, and click **OK**.
-6. Run `ilune --version` again. If macOS asks once more, click **Open**.
+4. Click **Open Anyway**. The button is there for about an hour after you try to run `ilune`.
+5. If macOS asks you to confirm, confirm that you want to open `ilune`. If it asks for your login
+   password, enter it.
+6. Run `ilune --version` again.
 
 This makes an exception for `ilune` only. Leave Gatekeeper and the other security settings as they
-are. If macOS says that `ilune` will damage your computer or is damaged, don't open it. On a
-managed Mac, ask your administrator if you don't see the button.
+are. If macOS says that `ilune` will damage your computer or is damaged, don't open it.
 
 Apple describes these steps in
 [Open an app by overriding security settings](https://support.apple.com/guide/mac-help/open-an-app-by-overriding-security-settings-mh40617/mac)
