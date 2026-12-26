@@ -9,9 +9,10 @@ dist/
 /tools/bats/node_modules/
 
 # Impeccable's local state: review screenshots and answers (they can show tenant data), and
-# working mocks. The approved v1 mockup is the one mock kept in the repository.
+# working notes and mocks. The approved v1 mockup is the one mock kept in the repository.
 .impeccable/review/
 .impeccable/questions/
+.impeccable/surfaces/
 .impeccable/mocks/*
 !.impeccable/mocks/v1-web-ui-mockup.html
 
