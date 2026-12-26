@@ -59,6 +59,11 @@ updates:
     groups:
       compose-images:
         patterns: ["*"]
+    ignore:
+      # A new major version of PostgreSQL cannot read the old version's data folder. It needs
+      # upgrade steps for people who already run Ilune, not only a new tag.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
 
   # The Vault image the smoke test scans.
   - package-ecosystem: docker-compose
