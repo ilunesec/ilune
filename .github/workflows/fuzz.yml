@@ -22,10 +22,7 @@ concurrency:
 jobs:
   fuzz:
     name: Fuzz
-    # LINUX_RUNNER as in ci.yml: unset means GitHub's ubuntu-latest. A self-hosted
-    # runner keeps Go's fuzz cache between runs, so each week starts from the inputs
-    # earlier weeks found.
-    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     # Three targets at five minutes each, plus building them.
     timeout-minutes: 45
     permissions:
@@ -80,17 +77,16 @@ jobs:
 
   # A failed weekly run opens an issue, or comments on the one still open, so a
   # failing input is not left in an artifact nobody looks at. A run started by
-  # hand reports to whoever started it. A cancelled run opens no issue, as most are a
-  # runner stopped or a run cancelled by hand. Its artifact still keeps any input a
+  # hand reports to whoever started it. A cancelled run opens no issue, as most are
+  # cancelled by hand. Its artifact still keeps any input a
   # target found before then.
   report:
     name: Report a failing input
     needs: fuzz
     if: >-
       always() && github.event_name == 'schedule' && needs.fuzz.result == 'failure'
-    # The job checks out nothing and runs no repository code. Ilune's own runner has
-    # curl and jq but not the GitHub CLI, so the job calls the API with curl.
-    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    # The job checks out nothing and runs no repository code.
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: write # find the open report and the milestone, open or comment on the issue

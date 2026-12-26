@@ -27,17 +27,12 @@ concurrency:
 
 # Every job has a time limit well above its usual run, so a hang stops there and
 # not at GitHub's six-hour limit.
-# Linux jobs run where the repository variable LINUX_RUNNER says. Unset means GitHub's
-# ubuntu-latest. ["self-hosted","ilune"] means Ilune's own runner, which needs Docker, gcc,
-# psql, shellcheck and npm. Dependabot's pull requests always use ubuntu-latest, because their
-# dependency code is unreviewed and the runner keeps its disk between jobs. Go jobs on Ilune's
-# runner use its own Go caches, not the Actions cache (see .github/actions/setup-go).
 jobs:
   changes:
     name: Find what changed
     permissions:
       contents: read # check out the repository
-    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       code: ${{ steps.files.outputs.code }}
@@ -65,7 +60,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     permissions:
       contents: read # check out the repository
-    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -148,7 +143,7 @@ jobs:
           # -count=1, because Go would replay a cached pass after a dependency changed. The test
           # reads the dependencies through other programs, which the test cache does not follow.
           go test -count=1 ./licenses
-      - if: github.event_name == 'push' && steps.go.outputs.key != ''
+      - if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.go.outputs.paths }}
@@ -160,7 +155,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     permissions:
       contents: read # check out the repository
-    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
       postgres:
@@ -256,7 +251,7 @@ jobs:
       - name: Vulnerability check
         # With the tag, so that it also follows calls into the unfinished connectors.
         run: go tool -modfile=tools/go.mod govulncheck -tags experimental ./...
-      - if: github.event_name == 'push' && steps.go.outputs.key != ''
+      - if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.go.outputs.paths }}
@@ -270,7 +265,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     permissions:
       contents: read # check out the repository
-    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
@@ -359,7 +354,7 @@ jobs:
         uses: ./.github/actions/setup-go
       - name: Test
         run: go test ./...
-      - if: github.event_name == 'push' && steps.go.outputs.key != ''
+      - if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.go.outputs.paths }}
@@ -372,7 +367,7 @@ jobs:
     permissions: {}
     needs: [changes, lint, test, web]
     if: always()
-    runs-on: ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]' && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Check the results

@@ -27,12 +27,7 @@ jobs:
     name: govulncheck
     permissions:
       contents: read # check out the repository
-    # As in ci.yml: Ilune's own runner unless LINUX_RUNNER is unset, and Dependabot's pull
-    # requests always on ubuntu-latest. A weekly run that waits more than a day for Ilune's own
-    # runner fails.
-    runs-on: >-
-      ${{ fromJSON(github.event.pull_request.user.login != 'dependabot[bot]'
-      && vars.LINUX_RUNNER || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
