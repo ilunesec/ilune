@@ -245,3 +245,36 @@ func (q *Queries) SetUnitStatus(ctx context.Context, arg SetUnitStatusParams) er
 	)
 	return err
 }
+
+const setUnreconciledUnitStatus = `-- name: SetUnreconciledUnitStatus :exec
+INSERT INTO unit_status (workspace_id, source_id, unit, last_run, asserted_run, last_status)
+VALUES ($1, $2, $3, $4,
+        $4, $5)
+ON CONFLICT (workspace_id, source_id, unit) DO UPDATE
+SET last_run = EXCLUDED.last_run, last_status = EXCLUDED.last_status
+WHERE $6::boolean
+`
+
+type SetUnreconciledUnitStatusParams struct {
+	WorkspaceID uuid.UUID
+	SourceID    uuid.UUID
+	Unit        string
+	RunID       uuid.UUID
+	Status      string
+	Lower       bool
+}
+
+// Records a unit of a run that may not be reconciled. A unit without a row gets
+// one. An existing row changes only if lower is set, and then only its last run
+// and status.
+func (q *Queries) SetUnreconciledUnitStatus(ctx context.Context, arg SetUnreconciledUnitStatusParams) error {
+	_, err := q.db.Exec(ctx, setUnreconciledUnitStatus,
+		arg.WorkspaceID,
+		arg.SourceID,
+		arg.Unit,
+		arg.RunID,
+		arg.Status,
+		arg.Lower,
+	)
+	return err
+}
