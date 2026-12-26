@@ -250,8 +250,8 @@ selecting the scanner and choosing **Replace token** (or by calling
 grace period so you can update `ILUNE_TOKEN` in CI without failing scheduled runs.
 
 If a script uploads manually with a role-scoped API token instead of a scanner token, mint a
-replacement token under **User management** > **Tokens**, update the CI secret, and revoke the old
-token (`<old_token_id>`):
+replacement token under **Your settings**, update the CI secret, and revoke the old token
+(`<old_token_id>`):
 
 ```sh
 curl -s -H "Authorization: Bearer $token" http://127.0.0.1:8080/api/v1/tokens \
