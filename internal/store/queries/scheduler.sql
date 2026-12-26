@@ -8,23 +8,49 @@ SELECT id FROM scan_runs
 WHERE source_id = sqlc.arg(source_id)
   AND state = 'running';
 
--- name: DueSources :many
--- Sources that are due. A source is due if it is enabled, not past its end date,
--- on an active scanner's list and has no scheduled request within its interval.
--- Whether it is busy is checked under its lock.
-SELECT s.id, s.name, s.schedule_interval_hours
-FROM sources s
-WHERE s.deleted_at IS NULL AND s.enabled AND s.schedule_enabled
-  AND (s.ends_on IS NULL OR s.ends_on >= (now() AT TIME ZONE 'UTC')::date)
-  AND EXISTS (SELECT 1 FROM scanner_sources ss
-              JOIN scanners sc ON sc.workspace_id = ss.workspace_id AND sc.id = ss.scanner_id
-              WHERE ss.workspace_id = s.workspace_id AND ss.source_id = s.id
-                AND sc.retired_at IS NULL)
-  AND coalesce((SELECT max(q.requested_at) FROM scan_requests q
-                WHERE q.workspace_id = s.workspace_id AND q.source_id = s.id
-                  AND q.trigger = 'scheduled'), '-infinity')
-      <= now() - make_interval(hours => s.schedule_interval_hours)
-ORDER BY s.name;
+-- name: ScheduledSources :many
+-- When each scheduled source is next due: one interval after its last scheduled
+-- request or the start of its last scan that read something, whichever is later,
+-- or from its creation if it has neither. The scheduler and the next scan shown
+-- to people both read this.
+--
+-- A scan that answers a request does not count, or each request would be later
+-- than the last. It does count if it started an interval or more after the
+-- request, because an offline scanner would otherwise be asked again at once.
+--
+-- Older runs cannot put off a request, so only the last interval is read. A
+-- scanner's clock may be fast, so a start is never later than its upload.
+SELECT id, name, schedule_interval_hours, next_scan_at, (next_scan_at <= now())::boolean AS due
+FROM (
+    SELECT s.id, s.name, s.schedule_interval_hours,
+           coalesce(
+               greatest(asked.at, CASE
+                   WHEN scan.trigger <> 'scheduled'
+                        OR scan.at >= asked.at + every.length THEN scan.at
+               END) + every.length,
+               s.created_at)::timestamptz AS next_scan_at
+    FROM sources s
+    CROSS JOIN LATERAL (
+        SELECT make_interval(hours => s.schedule_interval_hours) AS length) every
+    CROSS JOIN LATERAL (
+        SELECT max(q.requested_at) AS at FROM scan_requests q
+        WHERE q.workspace_id = s.workspace_id AND q.source_id = s.id
+          AND q.trigger = 'scheduled') asked
+    LEFT JOIN LATERAL (
+        SELECT r.trigger, least(r.started_at, r.created_at) AS at FROM scan_runs r
+        WHERE r.workspace_id = s.workspace_id AND r.source_id = s.id
+          AND r.state IN ('complete', 'complete_with_warnings', 'partial')
+          AND r.created_at > now() - every.length
+        ORDER BY r.created_at DESC, r.id DESC
+        LIMIT 1) scan ON true
+    WHERE s.deleted_at IS NULL AND s.enabled AND s.schedule_enabled
+      AND (s.ends_on IS NULL OR s.ends_on >= (now() AT TIME ZONE 'UTC')::date)
+      AND EXISTS (SELECT 1 FROM scanner_sources ss
+                  JOIN scanners sc ON sc.workspace_id = ss.workspace_id AND sc.id = ss.scanner_id
+                  WHERE ss.workspace_id = s.workspace_id AND ss.source_id = s.id
+                    AND sc.retired_at IS NULL)
+) scheduled
+ORDER BY name;
 
 -- name: Heartbeat :exec
 INSERT INTO worker_status (workspace_id, instance, started_at, heartbeat_at)
@@ -51,12 +77,6 @@ SET schedule_enabled = sqlc.arg(enabled), schedule_interval_hours = sqlc.arg(int
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL
 RETURNING id;
 
--- name: LastScheduledRequests :many
--- When each source last had a scheduled request.
-SELECT source_id, max(requested_at)::timestamptz AS requested_at FROM scan_requests
-WHERE trigger = 'scheduled'
-GROUP BY source_id;
-
 -- name: LatestRuns :many
 -- The latest run of each source, with the error of its latest attempt.
 SELECT DISTINCT ON (r.source_id) r.source_id, r.id, r.state, r.coverage, r.finished_at,
@@ -64,12 +84,6 @@ SELECT DISTINCT ON (r.source_id) r.source_id, r.id, r.state, r.coverage, r.finis
         ORDER BY a.number DESC LIMIT 1) AS attempt_error
 FROM scan_runs r
 ORDER BY r.source_id, r.sequence DESC;
-
--- name: ScannedSources :many
--- Sources that an active scanner has. Only these are scheduled.
-SELECT DISTINCT ss.source_id FROM scanner_sources ss
-JOIN scanners sc ON sc.workspace_id = ss.workspace_id AND sc.id = ss.scanner_id
-WHERE sc.retired_at IS NULL;
 
 -- name: AreaInstances :many
 -- Every area instance of every source, with its latest status, latest complete
