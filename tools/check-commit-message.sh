@@ -2,7 +2,8 @@
 # Checks a commit message: a Conventional Commits 1.0.0 subject of at most 72 characters and a
 # Signed-off-by line naming a person and an email. Runs as prek's commit-msg hook with the message
 # file as its argument. With --strict, as CI runs it, merge and fixup subjects are refused too.
-# With --title TITLE it checks a pull request title: the subject rules only.
+# With --title TITLE it checks a pull request title: the subject rules without the length limit,
+# which is there for git's one-line views.
 set -euo pipefail
 
 types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
@@ -44,4 +45,6 @@ if [[ -n "$file" && "$strict" == false ]]; then
   esac
 fi
 [[ "$subject" =~ $pattern ]] || fail "the subject is not a Conventional Commits subject"
-((${#subject} <= 72)) || fail "the subject is ${#subject} characters; the limit is 72"
+if [[ -n "$file" ]] && ((${#subject} > 72)); then
+  fail "the subject is ${#subject} characters; the limit is 72"
+fi
