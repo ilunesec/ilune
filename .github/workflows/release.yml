@@ -186,14 +186,14 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           # A release must not reuse a cache another workflow could have written.
           cache: false
       # The release lists the license of each of the web app's packages (.goreleaser.yaml). Only the
       # packages that ship are installed, with install scripts off (web/pnpm-workspace.yaml).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.22.2
           # As above, no cache that another workflow could have written.
