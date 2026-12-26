@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -230,6 +231,30 @@ func TestAnEndedSourceIsNotScanned(t *testing.T) {
 	all := f.expect(http.StatusAccepted, http.MethodPost, scans, aliceToken, nil)
 	if strings.Contains(all.raw, `"state":"pending"`) {
 		t.Errorf("scanner = %s, want no request of the ended source", all.raw)
+	}
+}
+
+// A source that was just scanned is next due one interval after that scan.
+func TestTheNextScanCountsFromAnUpload(t *testing.T) {
+	f := newInventoryFixture(t)
+	f.newScanner()
+	f.upload(f.stream([]record.Line{app(1, "Billing")}, record.StatusComplete, "tenant-1"),
+		http.StatusCreated)
+	runs, _ := f.get("/api/v1/runs?source_id=" + f.source).body["runs"].([]any)
+	run, _ := runs[0].(map[string]any)
+	schedule, _ := f.get("/api/v1/sources/" + f.source).body["schedule"].(map[string]any)
+	next, err := time.Parse(time.RFC3339, fmt.Sprint(schedule["next_scan_at"]))
+	if err != nil {
+		t.Fatalf("schedule = %v: %v", schedule, err)
+	}
+	started, err := time.Parse(time.RFC3339, fmt.Sprint(run["started_at"]))
+	if err != nil {
+		t.Fatalf("run = %v: %v", run, err)
+	}
+	hours, _ := schedule["interval_hours"].(float64)
+	want := started.Add(time.Duration(hours) * time.Hour)
+	if next.Sub(want).Abs() > time.Second {
+		t.Errorf("next scan = %v, want %v, one interval after the upload's scan", next, want)
 	}
 }
 

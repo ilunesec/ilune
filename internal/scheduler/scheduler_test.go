@@ -2,6 +2,7 @@ package scheduler_test
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"slices"
@@ -270,6 +271,118 @@ func TestSecondInstanceSchedulesNothing(t *testing.T) {
 	if got := h.requests(scn); len(got) != 0 {
 		t.Fatalf("a scheduler without the lock requested %v", got)
 	}
+}
+
+// past is a run or a scheduled request of a source, its age before now. A
+// negative age is in the future, as a scanner with a fast clock reports.
+type past struct {
+	asked   time.Duration // the age of the scheduled request; zero means none
+	ran     time.Duration // the age of the run's start on the scanner's clock
+	trigger string        // empty means no run
+	state   string
+}
+
+// history stores what happened to the source. The run is stored when it started,
+// or now if its start is in the future.
+func (h *harness) history(source, scanner uuid.UUID, p past) {
+	h.t.Helper()
+	ago := func(age time.Duration) string {
+		return fmt.Sprintf("now() - make_interval(secs => %f)", age.Seconds())
+	}
+	if p.asked != 0 {
+		h.exec(`INSERT INTO scan_requests (workspace_id, scanner_id, source_id, requested_by,
+			trigger, requested_at, closed_at, outcome)
+			VALUES (current_setting('ilune.workspace_id')::uuid, '` + scanner.String() + `', '` +
+			source.String() + `', 'scheduler', 'scheduled', ` + ago(p.asked) + `, ` + ago(p.asked) +
+			`, 'uploaded')`)
+	}
+	if p.trigger != "" {
+		h.exec(`INSERT INTO scan_runs (workspace_id, source_id, sequence, trigger, actor, state,
+			created_at, started_at, finished_at)
+			VALUES (current_setting('ilune.workspace_id')::uuid, '` + source.String() + `', 1, '` +
+			p.trigger + `', 'test', '` + p.state + `', ` + ago(max(p.ran, 0)) + `, ` + ago(p.ran) +
+			`, now())`)
+	}
+}
+
+// The interval of every case is 24 hours.
+func TestTheIntervalCountsFromTheLastScan(t *testing.T) {
+	const hour = time.Hour
+	uploaded := func(age time.Duration, state string) past {
+		return past{ran: age, trigger: "upload", state: state}
+	}
+	cases := map[string]struct {
+		past past
+		due  bool
+	}{
+		"never scanned":                 {past{}, true},
+		"first upload just now":         {uploaded(time.Minute, "complete"), false},
+		"upload with warnings":          {uploaded(hour, "complete_with_warnings"), false},
+		"partial upload":                {uploaded(hour, "partial"), false},
+		"failed upload":                 {uploaded(hour, "failed"), true},
+		"cancelled upload":              {uploaded(hour, "cancelled"), true},
+		"upload older than an interval": {uploaded(25*hour, "complete"), true},
+		"on demand scan": {
+			past{ran: hour, trigger: "on_demand", state: "complete"}, false,
+		},
+		"upload after the request": {
+			past{asked: 30 * hour, ran: 2 * hour, trigger: "upload", state: "complete"}, false,
+		},
+		// The request's time counts, or each request would be later than the last.
+		"scheduled scan started after its request": {
+			past{asked: 24*hour + time.Minute, ran: 23 * hour, trigger: "scheduled", state: "complete"},
+			true,
+		},
+		// The scanner was offline, so another request right after its scan is no use.
+		"scheduled scan an interval after its request": {
+			past{asked: 30 * hour, ran: hour, trigger: "scheduled", state: "complete"}, false,
+		},
+		"request within the interval, older upload": {
+			past{asked: hour, ran: 40 * hour, trigger: "upload", state: "complete"}, false,
+		},
+		// A fast clock counts as the time of the upload, not later.
+		"upload from a scanner with a fast clock": {uploaded(-240*hour, "complete"), false},
+	}
+	h := newHarness(t)
+	sources, ids := map[string]uuid.UUID{}, []uuid.UUID{}
+	for name := range cases {
+		sources[name] = h.source(name, true, 0)
+		ids = append(ids, sources[name])
+	}
+	// Sources are scheduled by name, so this one is last.
+	control := h.source("zz-control", true, 0)
+	scn := h.scanner("ilune-run", append(ids, control)...)
+	for name, c := range cases {
+		h.history(sources[name], scn, c.past)
+	}
+	h.start(h.config())
+
+	deadline := time.Now().Add(10 * time.Second)
+	requested := map[uuid.UUID]bool{}
+	for !requested[control] && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+		for _, r := range h.requests(scn) {
+			requested[r.source] = true
+		}
+	}
+	if !requested[control] {
+		t.Fatal("the scheduler requested nothing")
+	}
+	for name, c := range cases {
+		if got := requested[sources[name]]; got != c.due {
+			t.Errorf("%s: requested = %v, want %v", name, got, c.due)
+		}
+	}
+	// The next scan shown must not follow a fast clock either.
+	h.in(func(q *db.Queries) error {
+		rows, err := q.ScheduledSources(context.Background())
+		for _, row := range rows {
+			if row.NextScanAt.After(time.Now().Add(24 * hour)) {
+				t.Errorf("%s: next scan = %v, more than an interval away", row.Name, row.NextScanAt)
+			}
+		}
+		return err
+	})
 }
 
 func (h *harness) audited(action, outcome string) int {
