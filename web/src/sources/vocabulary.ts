@@ -153,7 +153,7 @@ export function settingLabel(name: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** Requirements beyond what /integrations says, as the integration pages state them. */
+/** What /integrations does not say about a permission, in the words of the integration pages. */
 export const PERMISSION_NOTES: Record<string, string> = {
   "AuditLog.Read.All": "The tenant also needs Microsoft Entra ID P1 or P2.",
   "User.Read.All":
