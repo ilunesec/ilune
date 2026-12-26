@@ -27,6 +27,8 @@ const (
 	maxVersionLength  = 100
 	// Finished scan requests are shown this long, so that failures are seen.
 	closedRequestsShown = 7 * 24 * time.Hour
+	// ilune run is in contact every 30 seconds while it scans.
+	inContactFor = 2 * time.Minute
 )
 
 // ListScanners implements apiserver.StrictServerInterface.
@@ -391,6 +393,7 @@ func remoteScanner(row db.Scanner, parts scannerDetails) (apiserver.Scanner, err
 		NotAllowed: notAllowed, Sources: orEmpty(parts.sources[row.ID]),
 		ScanRequests: orEmpty(parts.requests[row.ID]),
 	}
+	markInProgress(scanner.ScanRequests, row.LastContactAt)
 	if expiry, ok := parts.expiries[row.ID]; ok {
 		scanner.TokenExpiresAt = &expiry
 	}
@@ -401,6 +404,19 @@ func remoteScanner(row db.Scanner, parts scannerDetails) (apiserver.Scanner, err
 			isLate(row.LastContactAt, row.CreatedAt, time.Duration(hours)*time.Hour)
 	}
 	return scanner, nil
+}
+
+// markInProgress says, for each pending request that the scanner picked up,
+// whether it has been in contact recently enough to still be working on it.
+func markInProgress(
+	requests []apiserver.ScannerScanRequestState, lastContact pgtype.Timestamptz,
+) {
+	inContact := lastContact.Valid && time.Since(lastContact.Time) < inContactFor
+	for i := range requests {
+		if requests[i].State == "pending" && requests[i].Tries > 0 {
+			requests[i].InProgress = &inContact
+		}
+	}
 }
 
 // A scanner that never reported is measured from when it was added.

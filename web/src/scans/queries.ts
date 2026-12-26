@@ -4,6 +4,7 @@ import { SHOWN_ONCE } from "@/access/queries";
 import { unwrap } from "@/api/client";
 import type { components } from "@/api/schema";
 import { useServices } from "@/app/context";
+import { pollWhilePending, reloadAfterScans } from "@/sources/queries";
 
 export type Run = components["schemas"]["Run"];
 
@@ -51,9 +52,17 @@ export type ScannerSettings = components["schemas"]["ScannerSettings"];
 /** Returns the scanner even if retired. An unknown one answers 404. */
 export function useScanner(id: string) {
   const { api } = useServices();
+  const client = useQueryClient();
   return useQuery({
     queryKey: ["scanners", "one", id],
-    queryFn: async () => unwrap(await api.GET("/scanners/{id}", { params: { path: { id } } })),
+    queryFn: async () => {
+      const scanner = unwrap(await api.GET("/scanners/{id}", { params: { path: { id } } }));
+      const before = client.getQueryData<Scanner>(["scanners", "one", id]);
+      reloadAfterScans(client, before === undefined ? [] : [before], [scanner]);
+      return scanner;
+    },
+    refetchInterval: (query) =>
+      pollWhilePending(query.state.data === undefined ? [] : [query.state.data]),
   });
 }
 

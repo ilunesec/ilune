@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeControlPlane, renderApp } from "@/test/render";
 
@@ -742,7 +742,7 @@ describe("a source's requested scans", () => {
     expect(await screen.findByText(/Not cancelled: the request already closed/)).toBeVisible();
   });
 
-  it("offers to request a scan again after a scanner did not pick it up", async () => {
+  it("offers to request a scan again after a scanner did not upload a scan", async () => {
     const failed = { ...pending, state: "failed", tries: 3 };
     const plane = controlPlane(operator, {
       "GET /scanners": { status: 200, body: [{ ...scanner, scan_requests: [failed] }] },
@@ -750,7 +750,7 @@ describe("a source's requested scans", () => {
     });
     renderApp(PAGE, { controlPlane: plane });
     const requests = await section("Requested scan");
-    expect(requests.getByText("Not picked up")).toBeVisible();
+    expect(requests.getByText("Not scanned")).toBeVisible();
     await userEvent.click(requests.getByRole("button", { name: "Request again" }));
     await waitFor(() => expect(requestsOf(plane, "POST")).toHaveLength(1));
     expect(await requestsOf(plane, "POST")[0]?.json()).toEqual({
@@ -770,7 +770,7 @@ describe("a source's failed scan requests", () => {
     // The scanners, which hold the requests, have loaded once the scanner is named.
     await screen.findByText("ci-runner");
     expect(await screen.findByText("No problem reported")).toBeVisible();
-    expect(screen.queryByText("Not picked up")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not scanned")).not.toBeInTheDocument();
   });
 
   it("keeps a failed request when the later scan failed too", async () => {
@@ -793,7 +793,7 @@ describe("a source's failed scan requests", () => {
         },
       }),
     });
-    expect(await screen.findByText("Not picked up")).toBeVisible();
+    expect(await screen.findByText("Not scanned")).toBeVisible();
   });
 
   it("compares request and scan times as times, not as text", async () => {
@@ -812,7 +812,7 @@ describe("a source's failed scan requests", () => {
         },
       }),
     });
-    expect(await screen.findByText("Not picked up")).toBeVisible();
+    expect(await screen.findByText("Not scanned")).toBeVisible();
   });
 
   it("says why a request again was refused", async () => {
@@ -1164,5 +1164,74 @@ describe("a source its scans could not reach", () => {
     ).toBeVisible();
     expect(health.getAllByText("The source answered with an error.")).toHaveLength(1);
     expect(health.queryByText("ilune.yaml")).not.toBeInTheDocument();
+  });
+});
+
+const picked = (request: object) =>
+  controlPlane(operator, {
+    "GET /scanners": { status: 200, body: [{ ...scanner, scan_requests: [request] }] },
+  });
+
+describe("a scan request that a scanner picked up", () => {
+  it("says the scanner is working on it", async () => {
+    renderApp(PAGE, { controlPlane: picked({ ...pending, in_progress: true }) });
+    const requests = await section("Requested scan");
+    expect(requests.getByText("ci-runner is working on it")).toBeVisible();
+    expect(requests.queryByText(/Waiting for/)).not.toBeInTheDocument();
+    expect(requests.getByRole("button", { name: /^Cancel/ })).toBeVisible();
+  });
+
+  it("says when the scanner was last in contact, and that it tries again", async () => {
+    renderApp(PAGE, { controlPlane: picked({ ...pending, in_progress: false }) });
+    const requests = await section("Requested scan");
+    expect(
+      requests.getByText(/ci-runner picked it up, but has not been in contact since/),
+    ).toHaveTextContent("since 15 Nov 2026, 08:30 UTC");
+    expect(requests.getByText("It tries again at its next check-in.")).toBeVisible();
+    expect(requests.queryByText(/is working on it/)).not.toBeInTheDocument();
+  });
+
+  it("promises no other try after the last one", async () => {
+    renderApp(PAGE, { controlPlane: picked({ ...pending, in_progress: false, tries: 3 }) });
+    const requests = await section("Requested scan");
+    expect(requests.getByText(/has not been in contact since/)).toBeVisible();
+    expect(requests.queryByText(/tries again/)).not.toBeInTheDocument();
+  });
+
+  it("says how a request that was given up ended", async () => {
+    renderApp(PAGE, { controlPlane: picked({ ...pending, state: "failed", tries: 3 }) });
+    const requests = await section("Requested scan");
+    expect(requests.getByText("ci-runner did not upload a scan after 3 tries")).toBeVisible();
+  });
+});
+
+describe("a page with a pending scan request", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("asks again every 10 seconds until the request ends, then reloads the runs", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let state = "pending";
+    const plane = controlPlane(operator, {
+      "GET /scanners": () => ({
+        status: 200,
+        body: [{ ...scanner, scan_requests: [{ ...pending, state, in_progress: true }] }],
+      }),
+    });
+    const sent = (path: string) =>
+      plane.requests.filter((request) => new URL(request.url).pathname.endsWith(path)).length;
+    renderApp(PAGE, { controlPlane: plane });
+    expect(await screen.findByText("ci-runner is working on it")).toBeVisible();
+    const runsBefore = sent("/runs");
+
+    state = "uploaded";
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    await waitFor(() => expect(screen.queryByText(/is working on it/)).not.toBeInTheDocument());
+    await waitFor(() => expect(sent("/runs")).toBeGreaterThan(runsBefore));
+
+    const scannersAfter = sent("/scanners");
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(sent("/scanners")).toBe(scannersAfter);
   });
 });

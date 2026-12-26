@@ -15,12 +15,41 @@ export type Source = components["schemas"]["Source"];
 type NewSource = components["schemas"]["NewSource"];
 export type Scanner = components["schemas"]["Scanner"];
 
+const POLL_MS = 10_000;
+
+function pendingRequests(scanners: Scanner[]): string[] {
+  return scanners
+    .flatMap((scanner) => scanner.scan_requests)
+    .filter((request) => request.state === "pending")
+    .map((request) => request.id);
+}
+
+/** A scanner can pick up or finish a pending request at any moment, so ask again while one is. */
+export function pollWhilePending(scanners: Scanner[]): number | false {
+  return pendingRequests(scanners).length > 0 ? POLL_MS : false;
+}
+
+/** Once a request is no longer pending, reloads what its scan may have changed. */
+export function reloadAfterScans(client: QueryClient, before: Scanner[], after: Scanner[]) {
+  const pending = new Set(pendingRequests(after));
+  if (pendingRequests(before).every((id) => pending.has(id))) return;
+  for (const key of ["runs", "health", "sources", "identities", "identity-facets"]) {
+    void client.invalidateQueries({ queryKey: [key] });
+  }
+}
+
 /** Includes retired scanners. The lists say which sources each may scan. */
 export function useScanners() {
   const { api } = useServices();
+  const client = useQueryClient();
   return useQuery({
     queryKey: ["scanners"],
-    queryFn: async () => unwrap(await api.GET("/scanners")),
+    queryFn: async () => {
+      const scanners = unwrap(await api.GET("/scanners"));
+      reloadAfterScans(client, client.getQueryData<Scanner[]>(["scanners"]) ?? [], scanners);
+      return scanners;
+    },
+    refetchInterval: (query) => pollWhilePending(query.state.data ?? []),
   });
 }
 

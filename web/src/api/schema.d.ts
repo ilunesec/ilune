@@ -1362,6 +1362,12 @@ export interface components {
             state: "pending" | "uploaded" | "failed" | "cancelled";
             /** Format: date-time */
             closed_at?: string;
+            /**
+             * @description The scanner picked up the request and has been in contact within the last 2 minutes.
+             *     It may still be scanning other sources first. Present only on a pending request that
+             *     was picked up.
+             */
+            in_progress?: boolean;
         };
         Ping: {
             /** @description Printable ASCII without spaces. */
