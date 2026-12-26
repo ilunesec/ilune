@@ -373,8 +373,13 @@ func TestTheIntervalCountsFromTheLastScan(t *testing.T) {
 			t.Errorf("%s: requested = %v, want %v", name, got, c.due)
 		}
 	}
-	// The next scan shown must not follow a fast clock either.
+	// A person can request a scan right after the first upload, and the next scan
+	// shown does not follow a fast clock.
 	h.in(func(q *db.Queries) error {
+		busy, err := scheduler.Busy(context.Background(), q, sources["first upload just now"])
+		if busy != "" || err != nil {
+			t.Errorf("after the first upload, Busy = %q, %v, want a request to be possible", busy, err)
+		}
 		rows, err := q.ScheduledSources(context.Background())
 		for _, row := range rows {
 			if row.NextScanAt.After(time.Now().Add(24 * hour)) {

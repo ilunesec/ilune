@@ -238,6 +238,7 @@ func TestAnEndedSourceIsNotScanned(t *testing.T) {
 func TestTheNextScanCountsFromAnUpload(t *testing.T) {
 	f := newInventoryFixture(t)
 	f.newScanner()
+	f.clock = time.Now().UTC().Add(-time.Minute)
 	f.upload(f.stream([]record.Line{app(1, "Billing")}, record.StatusComplete, "tenant-1"),
 		http.StatusCreated)
 	runs, _ := f.get("/api/v1/runs?source_id=" + f.source).body["runs"].([]any)
