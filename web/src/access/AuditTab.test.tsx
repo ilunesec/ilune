@@ -91,6 +91,11 @@ const scheduleSet = event({
   detail: { enabled: true, interval_hours: 24 },
 });
 const strangerToken = event({ action: "api_token.revoked", target: "gone-token" });
+const revokedUse = event({
+  action: "api_token.revoked_presented",
+  target: TOKEN,
+  detail: { name: "ci-old-scan" },
+});
 const scannerToken = event({
   action: "api_token.created",
   target: TOKEN,
@@ -125,6 +130,7 @@ const FIRST = [
   retired,
   scheduleSet,
   strangerToken,
+  revokedUse,
   scannerToken,
   firstRole,
   roleRemoved,
@@ -278,6 +284,7 @@ describe("The audit log", () => {
     ]);
     expect((await rowOf("Set a scan schedule"))[2]).toBe("Set a scan scheduleold-tenant");
     expect((await rowOf("Revoked a token"))[2]).toBe("Revoked a tokenA token not listed here");
+    expect((await rowOf("Used a revoked token"))[2]).toBe("Used a revoked tokenci-old-scan");
   });
 });
 
