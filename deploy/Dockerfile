@@ -8,7 +8,7 @@ ARG ILUNE_COMMIT_DATE=""
 ARG GO_TAGS=""
 
 # The web UI's packages, installed with the pnpm version and hash that web/package.json pins.
-FROM node:24.22.2-alpine3.24@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS web-deps
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS web-deps
 WORKDIR /web
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable pnpm
@@ -56,7 +56,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go -C tools run ./licenses </npm-licenses.json >/THIRD_PARTY_LICENSES.txt
 
 # The scanner, ilune, for Compose's ilune-scanner service (target scanner).
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:25ac8f0c3b2334a9eb05452266bd4697864a8c8ef0ef71e5e6480d7f92868329 AS scanner
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS scanner
 COPY --from=build-scanner /ilune /ilune
 COPY --from=licenses /THIRD_PARTY_LICENSES.txt /THIRD_PARTY_LICENSES.txt
 COPY LICENSE NOTICE /
@@ -65,7 +65,7 @@ USER 65532:65532
 ENTRYPOINT ["/ilune"]
 
 # The control plane, the default target.
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:25ac8f0c3b2334a9eb05452266bd4697864a8c8ef0ef71e5e6480d7f92868329
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=build /ilune-server /ilune-server
 COPY --from=web /web/dist /web
 # The web UI's folder, so that ilune-server serves it at /licenses.txt.
