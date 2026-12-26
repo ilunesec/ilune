@@ -135,6 +135,7 @@ To reproduce a weekly failure locally:
 
 1. Download `fuzz-failing-inputs` from the workflow run and copy the failing file to its matching
    repository path (for example, `record/testdata/fuzz/FuzzDecode/<input_name>`).
+
 2. Re-run the single corpus entry:
 
     ```sh

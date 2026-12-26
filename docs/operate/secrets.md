@@ -20,6 +20,7 @@ alone changes only the passwords that `ilune-server` and Dex send, locking them 
 To rotate `POSTGRES_PASSWORD`, `ILUNE_DB_PASSWORD`, and `DEX_DB_PASSWORD` together:
 
 1. Update the three password values in `deploy/.env` (keep `chmod 600 deploy/.env`).
+
 2. Ensure `postgres` is running, export your image version metadata (see
    [Upgrade](upgrade.md#name-the-version) so `--build` does not stamp `dev`), apply `ALTER ROLE`
    atomically inside a single transaction, and re-create the dependent containers:
