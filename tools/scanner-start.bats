@@ -221,6 +221,29 @@ ADDED_SECRET="added-value"' ]
   grep -q -- '--force-recreate ilune-scanner$' docker.log
 }
 
+@test "asks for a secret whose saved value is empty, also with a comment after it" {
+  local line
+  block_config "$dir/ilune.yaml"
+  echo saved-token >"$dir/token"
+  mkdir -p "$dir/secrets"
+  echo saved-key >"$dir/secrets/entra.pem"
+  for line in 'ENTRA_CLIENT_SECRET=' 'ENTRA_CLIENT_SECRET= # fill this in' \
+    'ENTRA_CLIENT_SECRET="" # placeholder'; do
+    echo "$line" >"$dir/scanner.env"
+    start "$secret" --
+    [ "$status" -eq 0 ]
+    [ "$(command cat "$dir/scanner.env")" = "ENTRA_CLIENT_SECRET=\"$secret\"" ]
+  done
+}
+
+@test "refuses a setting whose value is on the next line" {
+  printf 'sources:\n  a:\n    credential:\n      secret_env:\n        LATER\n' >given.yaml
+  start "$secret" -- given.yaml
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"secret_env in ilune.yaml has no value on its line"* ]]
+  [ ! -e "$dir/token" ]
+}
+
 @test "--replace changes only the named secret" {
   saved_scanner
   start new-secret -- --replace ENTRA_CLIENT_SECRET

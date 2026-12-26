@@ -12,6 +12,7 @@ config="$dir/ilune.yaml"
 env_file="$root/deploy/.env"
 compose_file="$root/deploy/compose.yaml"
 identifier='^[A-Za-z_][A-Za-z0-9_]*$'
+file_settings='certificate_file|private_key_file|credentials_file|token_file|ca_file'
 answer=""
 tmp=""
 
@@ -97,7 +98,7 @@ variables() {
 
 # Prints "key path" for each file that file $1 names, each path once.
 files() {
-  settings "$1" 'certificate_file|private_key_file|credentials_file|token_file|ca_file' |
+  settings "$1" "$file_settings" |
     awk '{ path = $0; sub(/^[^ ]* /, "", path) } !seen[path]++'
 }
 
@@ -168,7 +169,7 @@ assignment() { printf '^[[:space:]]*(export[[:space:]]+)?%s[[:space:]]*=' "$1"; 
 is_saved() {
   [ -f "$dir/scanner.env" ] &&
     { grep -E "$(assignment "$1")" "$dir/scanner.env" || true; } | tail -n 1 |
-    grep -qvE "=[[:space:]]*(\"\"|'')?[[:space:]]*\$"
+    grep -qvE "=[[:space:]]*(\"\"|'')?([[:space:]]+#.*|[[:space:]]*)\$"
 }
 
 set_variable() {
@@ -230,6 +231,13 @@ collect() {
 }
 
 check_config() {
+  local key names="secret_env|$file_settings"
+  # YAML allows the value on the next line, but settings reads one line at a time.
+  key=$(uncommented "$1" |
+    sed -nE "s/^(.*[{,[:space:]])?[\"']?($names)[\"']?[[:space:]]*:[[:space:]]*\$/\\2/p" |
+    head -n 1)
+  [ -z "$key" ] ||
+    die "$key in ilune.yaml has no value on its line. Put the value on the same line."
   case "$(variables "$1")" in
   *'!'*)
     die "a secret_env in ilune.yaml is not a variable's name, such as ENTRA_CLIENT_SECRET." \
