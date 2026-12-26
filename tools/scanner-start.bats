@@ -236,6 +236,17 @@ ADDED_SECRET="added-value"' ]
   done
 }
 
+@test "does not ask again for a saved secret that holds = or #" {
+  local line
+  saved_scanner
+  for line in 'ENTRA_CLIENT_SECRET=bWFkZS11cA==' 'ENTRA_CLIENT_SECRET="abc= #xyz"'; do
+    echo "$line" >"$dir/scanner.env"
+    start --
+    [ "$status" -eq 0 ]
+    [ "$(command cat "$dir/scanner.env")" = "$line" ]
+  done
+}
+
 @test "refuses a setting whose value is on the next line" {
   printf 'sources:\n  a:\n    credential:\n      secret_env:\n        LATER\n' >given.yaml
   start "$secret" -- given.yaml

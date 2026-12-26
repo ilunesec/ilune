@@ -169,7 +169,7 @@ assignment() { printf '^[[:space:]]*(export[[:space:]]+)?%s[[:space:]]*=' "$1"; 
 is_saved() {
   [ -f "$dir/scanner.env" ] &&
     { grep -E "$(assignment "$1")" "$dir/scanner.env" || true; } | tail -n 1 |
-    grep -qvE "=[[:space:]]*(\"\"|'')?([[:space:]]+#.*|[[:space:]]*)\$"
+    grep -qvE "$(assignment "$1")[[:space:]]*(\"\"|'')?([[:space:]]+#.*|[[:space:]]*)\$"
 }
 
 set_variable() {
