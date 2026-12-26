@@ -102,7 +102,7 @@ UPDATE api_tokens SET expires_at = LEAST(expires_at, sqlc.arg(until)::timestampt
 WHERE scanner_id = sqlc.arg(scanner_id) AND revoked_at IS NULL AND expires_at > now();
 
 -- name: ScannerSources :many
--- The sources on the scanners' lists, with when a ping last reported each.
+-- The sources on the scanners' lists, with when each was last reported.
 SELECT ss.scanner_id, ss.source_id, src.name, src.integration, ss.reported_at
 FROM scanner_sources ss
 JOIN sources src ON src.workspace_id = ss.workspace_id AND src.id = ss.source_id
@@ -135,6 +135,13 @@ WHERE id = sqlc.arg(id);
 UPDATE scanner_sources
 SET reported_at = CASE WHEN source_id = ANY(sqlc.arg(reported)::uuid[]) THEN now() END
 WHERE scanner_id = sqlc.arg(scanner_id);
+
+-- name: MarkUploadedSource :exec
+-- An upload shows that the scanner scans this source. It says nothing about the
+-- others, so they stay as they were.
+UPDATE scanner_sources
+SET reported_at = now()
+WHERE scanner_id = sqlc.arg(scanner_id) AND source_id = sqlc.arg(source_id);
 
 -- name: OpenScanRequest :exec
 -- Opens a request from a person. If one is already open, it takes the new

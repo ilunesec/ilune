@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -160,19 +161,14 @@ func (s *scheduler) schedule(ctx context.Context) {
 	if err != nil && ctx.Err() == nil {
 		s.Logger.Error("cancel the requests of sources that are not scanned", "error", err)
 	}
-	var due []db.DueSourcesRow
-	err = s.Store.InWorkspace(ctx, s.Workspace, func(q *db.Queries) error {
-		var err error
-		due, err = q.DueSources(ctx)
-		return err
-	})
+	sources, err := s.dueSources(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
 			s.Logger.Error("find sources due for a scheduled scan", "error", err)
 		}
 		return
 	}
-	for _, source := range due {
+	for _, source := range sources {
 		err := s.Store.InWorkspace(ctx, s.Workspace, func(q *db.Queries) error {
 			return s.scheduleOne(ctx, q, source)
 		})
@@ -182,7 +178,21 @@ func (s *scheduler) schedule(ctx context.Context) {
 	}
 }
 
-func (s *scheduler) scheduleOne(ctx context.Context, q *db.Queries, source db.DueSourcesRow) error {
+func (s *scheduler) dueSources(ctx context.Context) ([]db.ScheduledSourcesRow, error) {
+	var sources []db.ScheduledSourcesRow
+	err := s.Store.InWorkspace(ctx, s.Workspace, func(q *db.Queries) error {
+		var err error
+		sources, err = q.ScheduledSources(ctx)
+		return err
+	})
+	return slices.DeleteFunc(sources, func(source db.ScheduledSourcesRow) bool {
+		return !source.Due
+	}), err
+}
+
+func (s *scheduler) scheduleOne(
+	ctx context.Context, q *db.Queries, source db.ScheduledSourcesRow,
+) error {
 	busy, err := Busy(ctx, q, source.ID)
 	if errors.Is(err, ErrNoSource) {
 		return nil

@@ -14,6 +14,17 @@ SET last_run = EXCLUDED.last_run, asserted_run = EXCLUDED.asserted_run,
     last_complete_run = COALESCE(EXCLUDED.last_complete_run, unit_status.last_complete_run),
     retired_run = NULL, held_run = NULL;
 
+-- name: SetUnreconciledUnitStatus :exec
+-- Records a unit of a run that may not be reconciled. A unit without a row gets
+-- one. An existing row changes only if lower is set, and then only its last run
+-- and status.
+INSERT INTO unit_status (workspace_id, source_id, unit, last_run, asserted_run, last_status)
+VALUES (sqlc.arg(workspace_id), sqlc.arg(source_id), sqlc.arg(unit), sqlc.arg(run_id),
+        sqlc.arg(run_id), sqlc.arg(status))
+ON CONFLICT (workspace_id, source_id, unit) DO UPDATE
+SET last_run = EXCLUDED.last_run, last_status = EXCLUDED.last_status
+WHERE sqlc.arg(lower)::boolean;
+
 -- name: CountUnitPresence :one
 -- Counts the present records of a unit, and those that neither this run nor a
 -- later one has seen.
