@@ -78,7 +78,10 @@ WHERE sc.retired_at IS NULL;
 -- only if an instance was not complete in it. If the run of a complete read is
 -- still finishing, the read counts from the run's start.
 WITH reasons AS (
-    SELECT r.workspace_id, r.id AS run_id, c->>'unit' AS unit, c->>'reason' AS reason
+    SELECT r.workspace_id, r.id AS run_id, c->>'unit' AS unit,
+           COALESCE(NULLIF(c->>'reason', ''),
+                    CASE WHEN c->>'reconciliation' = 'run_not_reconcilable'
+                         THEN 'run_not_reconcilable' END) AS reason
     FROM scan_runs r
     CROSS JOIN LATERAL jsonb_array_elements(COALESCE(r.coverage, '[]'::jsonb)) c
     WHERE r.id IN (SELECT last_run FROM unit_status

@@ -67,7 +67,7 @@ func (s *Service) finalise(ctx context.Context, r *run, f finalisation) (Result,
 		result.Outcome = deriveOutcome(f.received, f.meta)
 	}
 	for _, assertion := range f.received.assertions {
-		unit, err := s.settleUnit(ctx, r, assertion, result.Outcome, f.override)
+		unit, err := s.settleUnit(ctx, r, f, assertion, result.Outcome)
 		if err != nil {
 			return s.failSettling(ctx, r, f, result, err)
 		}
@@ -418,27 +418,26 @@ func reconcilable(outcome record.Outcome) bool {
 // settleUnit reconciles one unit, if allowed, and records its status. Each unit
 // has its own transaction.
 func (s *Service) settleUnit(
-	ctx context.Context, r *run, assertion record.Assertion, outcome record.Outcome, override bool,
+	ctx context.Context, r *run, f finalisation, assertion record.Assertion,
+	outcome record.Outcome,
 ) (UnitResult, error) {
 	result := UnitResult{
 		Unit: assertion.Unit, Status: assertion.Status, Reason: assertion.Reason,
 		Cause: assertion.Cause,
 	}
-	complete := assertion.Status == record.StatusComplete && reconcilable(outcome)
 	err := s.Store.InWorkspace(ctx, r.workspace, func(q *db.Queries) error {
-		switch {
-		case !reconcilable(outcome):
+		if !reconcilable(outcome) {
 			result.Reconciliation = ReconciliationRunNotReconcilable
-		case assertion.Status != record.StatusComplete:
-			result.Reconciliation = ReconciliationUnitIncomplete
-		default:
-			if err := r.reconcile(ctx, q, &result, override); err != nil {
-				return err
-			}
+			return r.recordUnreconciled(ctx, q, assertion, f.problem == nil)
 		}
 		completeRun := pgtype.UUID{}
-		if complete {
+		if assertion.Status == record.StatusComplete {
 			completeRun = pgtype.UUID{Bytes: r.id, Valid: true}
+			if err := r.reconcile(ctx, q, &result, f.override); err != nil {
+				return err
+			}
+		} else {
+			result.Reconciliation = ReconciliationUnitIncomplete
 		}
 		return q.SetUnitStatus(ctx, db.SetUnitStatusParams{
 			WorkspaceID: r.workspace, SourceID: r.source, Unit: string(assertion.Unit),
@@ -449,6 +448,30 @@ func (s *Service) settleUnit(
 		return result, fmt.Errorf("settle unit %s: %w", assertion.Unit, err)
 	}
 	return result, nil
+}
+
+// recordUnreconciled records a unit of a run that may not be reconciled. Such a
+// run never makes a unit complete, and it leaves what earlier runs established:
+// the last complete read, a retirement, a held removal and the run that last
+// asserted the unit.
+//
+// If the stream was valid, its report that a unit was not read is true, for
+// example after a failed sign-in, so the unit takes that status. A broken or
+// refused upload tells nothing, so it changes no unit that has a status.
+//
+// A unit without one still gets a row, so that a new instance is not missing
+// from its area. If the run claims it is complete, it is stored as failed.
+func (r *run) recordUnreconciled(
+	ctx context.Context, q *db.Queries, assertion record.Assertion, valid bool,
+) error {
+	status, claimed := assertion.Status, assertion.Status == record.StatusComplete
+	if claimed {
+		status = record.StatusFailed
+	}
+	return q.SetUnreconciledUnitStatus(ctx, db.SetUnreconciledUnitStatusParams{
+		WorkspaceID: r.workspace, SourceID: r.source, Unit: string(assertion.Unit),
+		RunID: r.id, Status: string(status), Lower: valid && !claimed,
+	})
 }
 
 // reconcile marks absent the records of the unit that the run did not see, unless

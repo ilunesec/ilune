@@ -33,7 +33,10 @@ func (q *Queries) ActiveRun(ctx context.Context, sourceID uuid.UUID) (uuid.UUID,
 
 const areaInstances = `-- name: AreaInstances :many
 WITH reasons AS (
-    SELECT r.workspace_id, r.id AS run_id, c->>'unit' AS unit, c->>'reason' AS reason
+    SELECT r.workspace_id, r.id AS run_id, c->>'unit' AS unit,
+           COALESCE(NULLIF(c->>'reason', ''),
+                    CASE WHEN c->>'reconciliation' = 'run_not_reconcilable'
+                         THEN 'run_not_reconcilable' END) AS reason
     FROM scan_runs r
     CROSS JOIN LATERAL jsonb_array_elements(COALESCE(r.coverage, '[]'::jsonb)) c
     WHERE r.id IN (SELECT last_run FROM unit_status
