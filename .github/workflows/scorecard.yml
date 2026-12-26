@@ -8,6 +8,7 @@ name: OpenSSF Scorecard
 on:
   schedule:
     - cron: "41 4 * * 2"
+  # The action calls manual runs experimental. It supports scheduled runs and pushes to main.
   workflow_dispatch:
 
 # Nothing by default: each job grants only what it needs.

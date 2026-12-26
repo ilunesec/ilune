@@ -3,7 +3,7 @@ name = "workflow-tools"
 version = "0"
 requires-python = "==3.13.*"
 dependencies = [
-  "zizmor==1.29.0",
+  "zizmor==1.33.1",
 ]
 
 [tool.uv]
