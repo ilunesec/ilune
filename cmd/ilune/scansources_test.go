@@ -171,6 +171,63 @@ func TestCheckReportsASourceItCannotSetUp(t *testing.T) {
 	}
 }
 
+// badCheckFake is the fake connector, except that a source whose key starts with bad gets the
+// predictions given here.
+type badCheckFake struct {
+	fakeConnector
+	bad []sdk.Prediction
+}
+
+func (f badCheckFake) Check(ctx context.Context, req sdk.Request) ([]sdk.Prediction, error) {
+	if req.Config["tenant_id"] == "9999" {
+		return f.bad, nil
+	}
+	return f.fakeConnector.Check(ctx, req)
+}
+
+// A pipeline that uses the check as a gate must not pass when nothing could be checked.
+func TestCheckFailsWhenItCanDetermineNoArea(t *testing.T) {
+	unknown := sdk.Prediction{Unit: "apps/tenant", Access: sdk.AccessUndetermined}
+	tests := []struct {
+		name string
+		bad  []sdk.Prediction
+		code int
+	}{
+		{"every area is undetermined", []sdk.Prediction{unknown, unknown}, cli.ExitFailed},
+		{"no predictions", nil, cli.ExitFailed},
+		{"one area is sufficient", []sdk.Prediction{
+			unknown, {Unit: "activity/tenant", Access: sdk.AccessSufficient},
+		}, cli.ExitOK},
+		{"one area is insufficient", []sdk.Prediction{
+			unknown, {Unit: "activity/tenant", Access: sdk.AccessInsufficient},
+		}, cli.ExitOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := fakeConfig(t, assertAll(nil), "a", "bad")
+			connectors["fake"] = func() sdk.Connector { return badCheckFake{bad: tt.bad} }
+			code, stdout, stderr := runCommand(t, context.Background(), "check", "-c", config,
+				"--json")
+			var results []checkResult
+			if err := json.Unmarshal([]byte(stdout), &results); err != nil {
+				t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
+			}
+			if code != tt.code || len(results) != 2 || len(results[1].Predictions) != len(tt.bad) ||
+				results[1].Error != "" {
+				t.Errorf("exit code %d, results %+v; want %d and every prediction", code, results,
+					tt.code)
+			}
+			reason := ""
+			if tt.code == cli.ExitFailed {
+				reason = "ilune check: bad: could not determine access to any area\n"
+			}
+			if stderr != reason {
+				t.Errorf("stderr = %q, want %q", stderr, reason)
+			}
+		})
+	}
+}
+
 // --source completes the file's keys, after any already typed.
 func TestSourceCompletion(t *testing.T) {
 	config := fakeConfig(t, assertAll(nil), "prod-entra", "staging")
