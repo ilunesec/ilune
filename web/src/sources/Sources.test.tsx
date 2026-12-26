@@ -645,6 +645,30 @@ describe("Add a source when something is missing", () => {
   });
 });
 
+describe("Add a source: permissions for owners", () => {
+  it("says what each one adds", async () => {
+    const agentUsers = { ...entra.units[1], id: "agent_users", permissions: ["User.Read.All"] };
+    renderApp("/sources/new", {
+      controlPlane: addPlane({
+        "GET /integrations": {
+          status: 200,
+          body: [{ ...entra, units: [...entra.units, agentUsers] }],
+        },
+      }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Microsoft Entra ID" }));
+    expect(screen.getByText("User.ReadBasic.All").parentElement).toHaveTextContent(
+      "Optional" +
+        "Adds the names and email addresses of human owners, who otherwise show as object IDs. " +
+        "Not needed if you grant User.Read.All.",
+    );
+    expect(screen.getByText("User.Read.All").parentElement).toHaveTextContent(
+      "Agent users. Also covers User.ReadBasic.All, and adds whether each human owner's " +
+        "account is enabled or disabled.",
+    );
+  });
+});
+
 /** A reply that never arrives, so a request stays pending. */
 const never = () => new Promise<never>(() => undefined);
 
