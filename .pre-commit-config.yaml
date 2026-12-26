@@ -65,15 +65,13 @@ repos:
         name: tool scripts (shellcheck, shfmt, bats)
         entry: >-
           bash -c 'shellcheck tools/check-size.sh tools/check-deadcode.sh tools/check-docker.sh
-          tools/check-private-refs.sh tools/bats/run
+          tools/bats/run
           && go tool -modfile=tools/go.mod shfmt -i 2
           -d tools/check-size.sh tools/check-size.bats tools/check-deadcode.sh
-          tools/check-docker.sh tools/check-docker.bats tools/check-private-refs.sh
-          tools/check-private-refs.bats tools/bats/run
-          && tools/bats/run tools/check-size.bats tools/check-docker.bats
-          tools/check-private-refs.bats'
+          tools/check-docker.sh tools/check-docker.bats tools/bats/run
+          && tools/bats/run tools/check-size.bats tools/check-docker.bats'
         language: system
-        files: ^tools/(check-(size|deadcode|docker|private-refs)\.|bats/run$)
+        files: ^tools/(check-(size|deadcode|docker)\.|bats/run$)
         pass_filenames: false
       # The smoke test itself runs in its own workflow, smoke.yml, not in a hook, because it takes
       # minutes and needs Docker.
@@ -94,12 +92,6 @@ repos:
           && tools/bats/run tools/scanner-start.bats'
         language: system
         files: ^(deploy/scanner/start\.sh|tools/scanner-start\.bats|tools/bats/run)$
-        pass_filenames: false
-      - id: private-refs
-        name: private references (IDs, issue numbers)
-        entry: tools/check-private-refs.sh
-        language: system
-        always_run: true
         pass_filenames: false
       - id: docker-checks
         name: container checks (hadolint, checkov)

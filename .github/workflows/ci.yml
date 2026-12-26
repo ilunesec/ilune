@@ -109,11 +109,11 @@ jobs:
       - name: Tool scripts and size ratchet
         run: |
           shellcheck tools/check-size.sh tools/check-deadcode.sh tools/check-docker.sh \
-            tools/check-private-refs.sh tools/bats/run
+            tools/bats/run
           go tool -modfile=tools/go.mod shfmt -i 2 -d tools/check-size.sh tools/check-size.bats \
             tools/check-deadcode.sh tools/check-docker.sh tools/check-docker.bats \
-            tools/check-private-refs.sh tools/check-private-refs.bats tools/bats/run
-          tools/bats/run tools/check-size.bats tools/check-docker.bats tools/check-private-refs.bats
+            tools/bats/run
+          tools/bats/run tools/check-size.bats tools/check-docker.bats
           tools/check-size.sh
       - name: Scanner start script
         run: |

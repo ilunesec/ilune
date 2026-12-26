@@ -13,7 +13,6 @@ go tool -modfile=tools/go.mod golangci-lint run    # lint Go packages
 go tool -modfile=tools/go.mod golangci-lint fmt    # format Go code
 tools/check-docker.sh                              # lint Dockerfile, Compose, and OpenAPI contract
 tools/check-docker.sh --image ilune-server:dev      # scan a built image for fixable vulnerabilities
-tools/check-private-refs.sh                        # reject private IDs and bare issue numbers
 ```
 
 ## Experimental connectors

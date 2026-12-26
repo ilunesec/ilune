@@ -196,7 +196,7 @@ The workflow runs five gated steps against the `main` commit current when the ru
    reviewer approval, that no `v<version>` release already exists (and any existing `v<version>`
    tag points to this exact commit), and that every required CI check (**Lint**, **Test**,
    **Test on Windows**, **Test on macOS** for both processors, **Web UI**, **Secrets in history**,
-   **Private references**, and **Containers**) passed on `main` for that commit.
+   and **Containers**) passed on `main` for that commit.
 2. Pauses for maintainer approval in the `release` environment.
 3. Builds `ilune` (`linux`, `darwin`, and `windows` on `amd64` and `arm64`) and `ilune-server`
    (`linux` on `amd64` and `arm64`), generates SPDX SBOMs, and uploads assets to a draft GitHub

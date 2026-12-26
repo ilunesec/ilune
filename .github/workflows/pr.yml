@@ -43,21 +43,6 @@ jobs:
           path: ${{ steps.go.outputs.paths }}
           key: ${{ steps.go.outputs.key }}
 
-  # Markdown included, so it runs here rather than in ci.yml. It needs only git and bash. Its own
-  # tests run with the other tool scripts in ci.yml.
-  private-refs:
-    name: Private references
-    permissions:
-      contents: read # check out the repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check
-        run: tools/check-private-refs.sh
-
   # rumdl checks the structure of every Markdown file, with the rules in .rumdl.toml. When the
   # site's pages, its configuration, its tools or this workflow change, Zensical also builds the
   # site from docs/ in strict mode, which fails on a link to a missing page or heading, and

@@ -225,8 +225,7 @@ sources that an external contributor cannot open:
 - Chat transcripts or internal discussion links
 
 State the rule and its rationale directly. A link to a public GitHub issue in this repository can
-supplement the explanation, never replace it. In the pre-commit hook and CI,
-`tools/check-private-refs.sh` refuses the IDs and bare issue numbers. Check for the rest yourself.
+supplement the explanation, never replace it.
 
 | Avoid | Write |
 | --- | --- |

@@ -243,3 +243,14 @@ FAKE
   [ "$status" -ne 0 ]
   grep -qx 'file pkg/big.go 700' tools/size-baseline.txt
 }
+
+# The commit hook runs these tests through tools/bats/run with the hook's GIT_INDEX_FILE set.
+@test "the bats runner keeps a git hook's index out of the tests" {
+  local hook_index="$BATS_TEST_TMPDIR/hook-index"
+  printf '%s\n' '@test "adds a file in its own repository" {' \
+    '  cd "$BATS_TEST_TMPDIR" && git init -q && touch f && git add f' \
+    '}' >"$BATS_TEST_TMPDIR/fixture.bats"
+  GIT_INDEX_FILE="$hook_index" run "$BATS_TEST_DIRNAME/bats/run" "$BATS_TEST_TMPDIR/fixture.bats"
+  [ "$status" -eq 0 ]
+  [ ! -e "$hook_index" ]
+}
