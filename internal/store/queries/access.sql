@@ -171,13 +171,14 @@ WHERE sqlc.arg(before_id)::bigint = 0 OR id < sqlc.arg(before_id)::bigint
 ORDER BY id DESC
 LIMIT sqlc.arg(page_size);
 
--- name: MarkExpiredTokenPresented :one
--- Records that someone used an expired token that is not revoked, at most every
--- five minutes. Returns no row if there is nothing to record.
+-- name: MarkRefusedTokenPresented :one
+-- Records that someone used a revoked or expired token, at most every five
+-- minutes. Both kinds keep that time in expired_presented_at. Returns no row if
+-- there is nothing to record, as for an unknown token.
 UPDATE api_tokens SET expired_presented_at = now()
-WHERE token_hash = sqlc.arg(token_hash) AND revoked_at IS NULL AND expires_at <= now()
+WHERE token_hash = sqlc.arg(token_hash) AND (revoked_at IS NOT NULL OR expires_at <= now())
   AND (expired_presented_at IS NULL OR expired_presented_at < now() - interval '5 minutes')
-RETURNING id, name;
+RETURNING id, name, (revoked_at IS NOT NULL)::boolean AS revoked;
 
 -- name: TokenHealth :one
 -- Counts the tokens that are not revoked and expire before expiring_before, and

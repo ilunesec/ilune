@@ -54,6 +54,10 @@ the old token, and select **Revoke** on the old token row (or follow the API com
 [Scan from a pipeline](../get-started/pipeline.md#replace-the-token)). Administrators can view and
 revoke tokens created by any user under **User management** > **Tokens**.
 
+A revoked token stops working at once. If something still presents it, such as a script that you
+missed or someone who holds a leaked copy, the audit log shows **Used a revoked token**, at most
+once every 5 minutes for each token.
+
 ## Replace a scanner token
 
 Scanner tokens also expire after at most 90 days. Signed in to the web interface as an Operator or

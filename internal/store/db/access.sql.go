@@ -441,24 +441,26 @@ func (q *Queries) LockAdministrators(ctx context.Context) error {
 	return err
 }
 
-const markExpiredTokenPresented = `-- name: MarkExpiredTokenPresented :one
+const markRefusedTokenPresented = `-- name: MarkRefusedTokenPresented :one
 UPDATE api_tokens SET expired_presented_at = now()
-WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at <= now()
+WHERE token_hash = $1 AND (revoked_at IS NOT NULL OR expires_at <= now())
   AND (expired_presented_at IS NULL OR expired_presented_at < now() - interval '5 minutes')
-RETURNING id, name
+RETURNING id, name, (revoked_at IS NOT NULL)::boolean AS revoked
 `
 
-type MarkExpiredTokenPresentedRow struct {
-	ID   uuid.UUID
-	Name string
+type MarkRefusedTokenPresentedRow struct {
+	ID      uuid.UUID
+	Name    string
+	Revoked bool
 }
 
-// Records that someone used an expired token that is not revoked, at most every
-// five minutes. Returns no row if there is nothing to record.
-func (q *Queries) MarkExpiredTokenPresented(ctx context.Context, tokenHash []byte) (MarkExpiredTokenPresentedRow, error) {
-	row := q.db.QueryRow(ctx, markExpiredTokenPresented, tokenHash)
-	var i MarkExpiredTokenPresentedRow
-	err := row.Scan(&i.ID, &i.Name)
+// Records that someone used a revoked or expired token, at most every five
+// minutes. Both kinds keep that time in expired_presented_at. Returns no row if
+// there is nothing to record, as for an unknown token.
+func (q *Queries) MarkRefusedTokenPresented(ctx context.Context, tokenHash []byte) (MarkRefusedTokenPresentedRow, error) {
+	row := q.db.QueryRow(ctx, markRefusedTokenPresented, tokenHash)
+	var i MarkRefusedTokenPresentedRow
+	err := row.Scan(&i.ID, &i.Name, &i.Revoked)
 	return i, err
 }
 

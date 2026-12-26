@@ -103,9 +103,22 @@ Only one `ilune-server` process holds the scheduler lock at a time. Any standby 
 database logs `another control plane runs the scheduler` and takes over automatically if the active
 instance stops.
 
-If a source's schedule falls due while an earlier scan request or upload is still in progress, the
-scheduler skips opening a duplicate request, logs `scan.scheduled` (`denied`) in the audit log once
-per interval, and opens the next request within 1 minute after the active request or run finishes.
+A source is due for a scheduled scan one interval after the later of these:
+
+- its last scheduled request
+- the start of its last scan that was complete or partial, however it was started
+
+A failed or cancelled scan does not count. A source with neither a request nor a scan is due at
+once. So while a pipeline scans a source more often than its interval, the scheduler does not need to
+ask for a scan.
+
+The scan that answers a scheduled request counts from the request, so that a long scan does not move
+the next request later. If that scan started an interval or more after the request, for example
+because the scanner was offline, it counts from its start.
+
+If a source is due while an earlier scan request or upload is still in progress, the scheduler does
+not open a second request. It logs `scan.scheduled` (`denied`) in the audit log once per interval and
+checks the source again every minute.
 
 ## Cancel a stuck scan request or abandoned upload
 

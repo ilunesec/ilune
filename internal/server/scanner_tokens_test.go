@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -153,6 +154,68 @@ func TestPingAndRequestedScans(t *testing.T) {
 		if !strings.Contains(scanner.raw, want) {
 			t.Errorf("scanner = %s; want it to contain %s", scanner.raw, want)
 		}
+	}
+}
+
+// A pipeline scanner never pings, so its uploads are what show that each source
+// is in its file. A refused upload stores nothing, so it shows nothing.
+func TestAnUploadShowsTheSourceIsInTheScannersFile(t *testing.T) {
+	f := newInventoryFixture(t)
+	second := f.expect(http.StatusCreated, http.MethodPost, "/api/v1/sources", aliceToken,
+		map[string]any{
+			"name": "tenant-two", "integration": "fake",
+			"config": map[string]string{"tenant_id": "tenant-2"},
+		})
+	secondID, _ := second.body["id"].(string)
+	created := f.expect(http.StatusCreated, http.MethodPost, "/api/v1/scanners", aliceToken,
+		map[string]any{
+			"name": "ci", "environment": "production",
+			"sources": []string{"tenant-one", "tenant-two"},
+		})
+	scanner, _ := created.body["scanner"].(map[string]any)
+	scannerID, _ := scanner["id"].(string)
+	issued, _ := created.body["token"].(map[string]any)
+	token, _ := issued["token"].(string)
+	states := func() map[string]string {
+		got := f.get("/api/v1/scanners/" + scannerID).body
+		sources, _ := got["sources"].([]any)
+		states := map[string]string{}
+		for _, entry := range sources {
+			source, _ := entry.(map[string]any)
+			name, _ := source["name"].(string)
+			state, _ := source["state"].(string)
+			if _, reported := source["reported_at"]; reported != (state == "configured") {
+				t.Errorf("source %v: reported_at and state disagree", source)
+			}
+			states[name] = state
+		}
+		return states
+	}
+	upload := func(source, tenant string, status int) {
+		stream := f.stream([]record.Line{app(1, "billing")}, record.StatusComplete, tenant)
+		if res := f.uploadAs(token, source, stream); res.status != status {
+			t.Errorf("upload = %d, want %d: %s", res.status, status, res.raw)
+		}
+	}
+
+	upload(secondID, "tenant-1", http.StatusBadRequest)
+	upload(f.source, "tenant-1", http.StatusCreated)
+	want := map[string]string{"tenant-one": "configured", "tenant-two": "not_detected"}
+	if got := states(); !maps.Equal(got, want) {
+		t.Errorf("after one upload and one refused: states = %v, want %v", got, want)
+	}
+	upload(secondID, "tenant-2", http.StatusCreated)
+	want["tenant-two"] = "configured"
+	if got := states(); !maps.Equal(got, want) {
+		t.Errorf("after both uploads: states = %v, want %v", got, want)
+	}
+	f.expect(http.StatusOK, http.MethodPost, "/api/v1/ping", token, map[string]any{
+		"version": "0.4.0", "host": "scan01",
+		"sources": []map[string]string{{"name": "tenant-two", "integration": "fake"}},
+	})
+	want["tenant-one"] = "not_detected"
+	if got := states(); !maps.Equal(got, want) {
+		t.Errorf("after a ping without tenant-one: states = %v, want %v", got, want)
 	}
 }
 

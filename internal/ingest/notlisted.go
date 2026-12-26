@@ -22,13 +22,13 @@ const ReasonNotListed = "not_listed"
 //   - the run did not assert the instance
 //
 // Its records and findings stay as they were, and it is not retired. It returns
-// the coverage of the marked instances.
+// the coverage of the marked instances. A broken or refused upload marks none.
 func (s *Service) settleNotListed(
 	ctx context.Context, r *run, f finalisation,
 ) ([]UnitResult, error) {
 	listed := listedUnits(f.received.assertions)
 	kinds := unlistedKinds(f, listed)
-	if len(kinds) == 0 {
+	if f.problem != nil || len(kinds) == 0 {
 		return nil, nil
 	}
 	var units []string

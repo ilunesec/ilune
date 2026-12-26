@@ -33,7 +33,10 @@ func (q *Queries) ActiveRun(ctx context.Context, sourceID uuid.UUID) (uuid.UUID,
 
 const areaInstances = `-- name: AreaInstances :many
 WITH reasons AS (
-    SELECT r.workspace_id, r.id AS run_id, c->>'unit' AS unit, c->>'reason' AS reason
+    SELECT r.workspace_id, r.id AS run_id, c->>'unit' AS unit,
+           COALESCE(NULLIF(c->>'reason', ''),
+                    CASE WHEN c->>'reconciliation' = 'run_not_reconcilable'
+                         THEN 'run_not_reconcilable' END) AS reason
     FROM scan_runs r
     CROSS JOIN LATERAL jsonb_array_elements(COALESCE(r.coverage, '[]'::jsonb)) c
     WHERE r.id IN (SELECT last_run FROM unit_status
@@ -95,51 +98,6 @@ func (q *Queries) AreaInstances(ctx context.Context) ([]AreaInstancesRow, error)
 	return items, nil
 }
 
-const dueSources = `-- name: DueSources :many
-SELECT s.id, s.name, s.schedule_interval_hours
-FROM sources s
-WHERE s.deleted_at IS NULL AND s.enabled AND s.schedule_enabled
-  AND (s.ends_on IS NULL OR s.ends_on >= (now() AT TIME ZONE 'UTC')::date)
-  AND EXISTS (SELECT 1 FROM scanner_sources ss
-              JOIN scanners sc ON sc.workspace_id = ss.workspace_id AND sc.id = ss.scanner_id
-              WHERE ss.workspace_id = s.workspace_id AND ss.source_id = s.id
-                AND sc.retired_at IS NULL)
-  AND coalesce((SELECT max(q.requested_at) FROM scan_requests q
-                WHERE q.workspace_id = s.workspace_id AND q.source_id = s.id
-                  AND q.trigger = 'scheduled'), '-infinity')
-      <= now() - make_interval(hours => s.schedule_interval_hours)
-ORDER BY s.name
-`
-
-type DueSourcesRow struct {
-	ID                    uuid.UUID
-	Name                  string
-	ScheduleIntervalHours int32
-}
-
-// Sources that are due. A source is due if it is enabled, not past its end date,
-// on an active scanner's list and has no scheduled request within its interval.
-// Whether it is busy is checked under its lock.
-func (q *Queries) DueSources(ctx context.Context) ([]DueSourcesRow, error) {
-	rows, err := q.db.Query(ctx, dueSources)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []DueSourcesRow{}
-	for rows.Next() {
-		var i DueSourcesRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.ScheduleIntervalHours); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getWorkerStatus = `-- name: GetWorkerStatus :one
 SELECT instance, started_at, heartbeat_at FROM worker_status
 `
@@ -173,38 +131,6 @@ type HeartbeatParams struct {
 func (q *Queries) Heartbeat(ctx context.Context, arg HeartbeatParams) error {
 	_, err := q.db.Exec(ctx, heartbeat, arg.WorkspaceID, arg.Instance, arg.StartedAt)
 	return err
-}
-
-const lastScheduledRequests = `-- name: LastScheduledRequests :many
-SELECT source_id, max(requested_at)::timestamptz AS requested_at FROM scan_requests
-WHERE trigger = 'scheduled'
-GROUP BY source_id
-`
-
-type LastScheduledRequestsRow struct {
-	SourceID    uuid.UUID
-	RequestedAt time.Time
-}
-
-// When each source last had a scheduled request.
-func (q *Queries) LastScheduledRequests(ctx context.Context) ([]LastScheduledRequestsRow, error) {
-	rows, err := q.db.Query(ctx, lastScheduledRequests)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []LastScheduledRequestsRow{}
-	for rows.Next() {
-		var i LastScheduledRequestsRow
-		if err := rows.Scan(&i.SourceID, &i.RequestedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const latestRuns = `-- name: LatestRuns :many
@@ -275,26 +201,78 @@ func (q *Queries) LockSource(ctx context.Context, id uuid.UUID) (LockSourceRow, 
 	return i, err
 }
 
-const scannedSources = `-- name: ScannedSources :many
-SELECT DISTINCT ss.source_id FROM scanner_sources ss
-JOIN scanners sc ON sc.workspace_id = ss.workspace_id AND sc.id = ss.scanner_id
-WHERE sc.retired_at IS NULL
+const scheduledSources = `-- name: ScheduledSources :many
+SELECT id, name, schedule_interval_hours, next_scan_at, (next_scan_at <= now())::boolean AS due
+FROM (
+    SELECT s.id, s.name, s.schedule_interval_hours,
+           coalesce(
+               greatest(asked.at, CASE
+                   WHEN scan.trigger <> 'scheduled'
+                        OR scan.at >= asked.at + every.length THEN scan.at
+               END) + every.length,
+               s.created_at)::timestamptz AS next_scan_at
+    FROM sources s
+    CROSS JOIN LATERAL (
+        SELECT make_interval(hours => s.schedule_interval_hours) AS length) every
+    CROSS JOIN LATERAL (
+        SELECT max(q.requested_at) AS at FROM scan_requests q
+        WHERE q.workspace_id = s.workspace_id AND q.source_id = s.id
+          AND q.trigger = 'scheduled') asked
+    LEFT JOIN LATERAL (
+        SELECT r.trigger, least(r.started_at, r.created_at) AS at FROM scan_runs r
+        WHERE r.workspace_id = s.workspace_id AND r.source_id = s.id
+          AND r.state IN ('complete', 'complete_with_warnings', 'partial')
+          AND r.created_at > now() - every.length
+        ORDER BY r.created_at DESC, r.id DESC
+        LIMIT 1) scan ON true
+    WHERE s.deleted_at IS NULL AND s.enabled AND s.schedule_enabled
+      AND (s.ends_on IS NULL OR s.ends_on >= (now() AT TIME ZONE 'UTC')::date)
+      AND EXISTS (SELECT 1 FROM scanner_sources ss
+                  JOIN scanners sc ON sc.workspace_id = ss.workspace_id AND sc.id = ss.scanner_id
+                  WHERE ss.workspace_id = s.workspace_id AND ss.source_id = s.id
+                    AND sc.retired_at IS NULL)
+) scheduled
+ORDER BY name
 `
 
-// Sources that an active scanner has. Only these are scheduled.
-func (q *Queries) ScannedSources(ctx context.Context) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, scannedSources)
+type ScheduledSourcesRow struct {
+	ID                    uuid.UUID
+	Name                  string
+	ScheduleIntervalHours int32
+	NextScanAt            time.Time
+	Due                   bool
+}
+
+// When each scheduled source is next due: one interval after its last scheduled
+// request or the start of its last scan that read something, whichever is later,
+// or from its creation if it has neither. The scheduler and the next scan shown
+// to people both read this.
+//
+// A scan that answers a request does not count, or each request would be later
+// than the last. It does count if it started an interval or more after the
+// request, because an offline scanner would otherwise be asked again at once.
+//
+// Older runs cannot put off a request, so only the last interval is read. A
+// scanner's clock may be fast, so a start is never later than its upload.
+func (q *Queries) ScheduledSources(ctx context.Context) ([]ScheduledSourcesRow, error) {
+	rows, err := q.db.Query(ctx, scheduledSources)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []ScheduledSourcesRow{}
 	for rows.Next() {
-		var source_id uuid.UUID
-		if err := rows.Scan(&source_id); err != nil {
+		var i ScheduledSourcesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.ScheduleIntervalHours,
+			&i.NextScanAt,
+			&i.Due,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, source_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

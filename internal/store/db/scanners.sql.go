@@ -475,6 +475,24 @@ func (q *Queries) MarkReportedSources(ctx context.Context, arg MarkReportedSourc
 	return err
 }
 
+const markUploadedSource = `-- name: MarkUploadedSource :exec
+UPDATE scanner_sources
+SET reported_at = now()
+WHERE scanner_id = $1 AND source_id = $2
+`
+
+type MarkUploadedSourceParams struct {
+	ScannerID uuid.UUID
+	SourceID  uuid.UUID
+}
+
+// An upload shows that the scanner scans this source. It says nothing about the
+// others, so they stay as they were.
+func (q *Queries) MarkUploadedSource(ctx context.Context, arg MarkUploadedSourceParams) error {
+	_, err := q.db.Exec(ctx, markUploadedSource, arg.ScannerID, arg.SourceID)
+	return err
+}
+
 const openRequestOfSource = `-- name: OpenRequestOfSource :one
 SELECT id FROM scan_requests
 WHERE source_id = $1 AND closed_at IS NULL
@@ -725,7 +743,7 @@ type ScannerSourcesRow struct {
 	ReportedAt  pgtype.Timestamptz
 }
 
-// The sources on the scanners' lists, with when a ping last reported each.
+// The sources on the scanners' lists, with when each was last reported.
 func (q *Queries) ScannerSources(ctx context.Context, scannerIds []uuid.UUID) ([]ScannerSourcesRow, error) {
 	rows, err := q.db.Query(ctx, scannerSources, scannerIds)
 	if err != nil {

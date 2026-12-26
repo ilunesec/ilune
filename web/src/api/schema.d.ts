@@ -672,8 +672,9 @@ export interface paths {
         /**
          * Set a source's scan schedule
          * @description A source is scanned every 24 hours unless its schedule is turned off or
-         *     given another interval, at least one hour, measured from its previous
-         *     scheduled request. A due source gets a scan request for each active
+         *     given another interval, at least one hour, counted from its last
+         *     scheduled request or its last scan that was complete or partial,
+         *     whichever is later. A due source gets a scan request for each active
          *     scanner that may scan it.
          */
         put: operations["setSchedule"];
@@ -1319,11 +1320,15 @@ export interface components {
             name: string;
             integration: string;
             /**
-             * @description Whether the latest ping named the source.
+             * @description `configured` if the scanner's latest ping named the source, or the scanner has
+             *     uploaded it since that ping.
              * @enum {string}
              */
             state: "configured" | "not_detected";
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When a ping last named the source or the scanner last uploaded it.
+             */
             reported_at?: string;
         };
         ReportedSource: {

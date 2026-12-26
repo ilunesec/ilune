@@ -76,6 +76,8 @@ All paths below are relative to `/api/v1`:
   with no continuation cursor, and `/objects/{id}/history` takes no paging parameters and returns
   at most `100` content versions newest first. Smaller administrative lists (`/sources`,
   `/scanners`, `/tokens`, `/integrations`, and `/reports`) return all entries in a single response.
+- **Unknown fields:** a request with a JSON body is refused with `400` if it has a field that the
+  API contract does not list. The `detail` names the field, never its value.
 - **Problem details (RFC 9457):** error responses return `application/problem+json` bodies with
   `status`, `title`, and a human-readable `detail` field explaining why the request failed.
 - **Timeouts and upload limits:** interactive API queries enforce a 1-minute SQL statement limit
