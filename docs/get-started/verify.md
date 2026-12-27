@@ -40,11 +40,21 @@ alone does not prove build provenance.
 ## Verify an archive with GitHub CLI (`gh`)
 
 1. Set `version` to the release version without the leading `v` (for example, `0.1.0`), resolve the
-   tagged commit SHA, download the archive, and verify its provenance attestation:
+   tagged commit SHA, download the archive, and verify its provenance attestation. Choose the
+   `archive` value for the system that will run `ilune`:
+
+    | System | `archive` value |
+    | --- | --- |
+    | Linux, x86-64 | `ilune_${version}_linux_amd64.tar.gz` |
+    | Linux, ARM64 | `ilune_${version}_linux_arm64.tar.gz` |
+    | macOS, Apple silicon | `ilune_${version}_darwin_arm64.tar.gz` |
+    | macOS, Intel | `ilune_${version}_darwin_amd64.tar.gz` |
+    | Windows, x86-64 | `ilune_${version}_windows_amd64.zip` |
+    | Windows, ARM64 | `ilune_${version}_windows_arm64.zip` |
 
     ```sh
     version=0.1.0
-    archive="ilune_${version}_linux_amd64.tar.gz"
+    archive="ilune_${version}_linux_amd64.tar.gz" # your value from the table
     commit=$(gh api "repos/ilunesec/ilune/commits/v${version}" --jq .sha)
     gh release download "v${version}" --repo ilunesec/ilune --pattern "$archive"
     gh attestation verify "$archive" --repo ilunesec/ilune \
@@ -68,13 +78,10 @@ alone does not prove build provenance.
     If your shell does not find `ilune`, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.profile`
     or your shell startup file.
 
-    On macOS, set `archive="ilune_${version}_darwin_arm64.tar.gz"` for Apple silicon, or
-    `_darwin_amd64.tar.gz` for Intel. If macOS blocks `ilune`, see
-    [Allow ilune on macOS](#allow-ilune-on-macos).
+    On macOS, if macOS blocks `ilune`, see [Allow ilune on macOS](#allow-ilune-on-macos).
 
-    On Windows, set `archive="ilune_${version}_windows_amd64.zip"` (or `_arm64.zip`), verify with
-    the same `gh attestation verify` command, extract with `tar -xf "$archive" ilune.exe`, and move
-    `ilune.exe` to a directory on your `PATH`.
+    On Windows, run `tar -xf "$archive" ilune.exe` instead of these commands, and move `ilune.exe`
+    to a directory on your `PATH`.
 
 ## Verify an archive with `cosign`
 
@@ -103,7 +110,7 @@ Each archive has a companion SPDX JSON SBOM named `<archive>.sbom.json` (generat
 binary. Verify the SBOM against the same provenance attestation:
 
 ```sh
-sbom="ilune_${version}_linux_amd64.tar.gz.sbom.json"
+sbom="${archive}.sbom.json"
 gh release download "v${version}" --repo ilunesec/ilune --pattern "$sbom"
 gh attestation verify "$sbom" --repo ilunesec/ilune \
   --signer-workflow github.com/ilunesec/ilune/.github/workflows/release.yml \
