@@ -129,7 +129,8 @@ func (f checkFixture) streamOfBothAreas(status record.Status, reason string) []b
 // found before the upload never replaces the upload's.
 func TestAnUploadUpdatesTheSignIn(t *testing.T) {
 	f := newCheckFixture(t)
-	f.clock = time.Now().UTC().Add(-10 * time.Hour) // the uploads' scans end before now
+	// The uploads' scans end before now. Whole seconds, so that the database keeps them exactly.
+	f.clock = time.Now().UTC().Truncate(time.Second).Add(-10 * time.Hour)
 	upload := func(status record.Status, reason string) {
 		data := f.streamOfBothAreas(status, reason)
 		if res := f.uploadAs(f.token, f.source, data); res.status != http.StatusCreated {
