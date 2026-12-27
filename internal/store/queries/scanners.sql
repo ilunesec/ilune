@@ -103,7 +103,8 @@ WHERE scanner_id = sqlc.arg(scanner_id) AND revoked_at IS NULL AND expires_at > 
 
 -- name: ScannerSources :many
 -- The sources on the scanners' lists, with when each was last reported.
-SELECT ss.scanner_id, ss.source_id, src.name, src.integration, ss.reported_at
+SELECT ss.scanner_id, ss.source_id, src.name, src.integration, ss.reported_at,
+       ss.sign_in_result, ss.sign_in_checked_at
 FROM scanner_sources ss
 JOIN sources src ON src.workspace_id = ss.workspace_id AND src.id = ss.source_id
 WHERE ss.scanner_id = ANY(sqlc.arg(scanner_ids)::uuid[])
@@ -142,6 +143,25 @@ WHERE scanner_id = sqlc.arg(scanner_id);
 UPDATE scanner_sources
 SET reported_at = now()
 WHERE scanner_id = sqlc.arg(scanner_id) AND source_id = sqlc.arg(source_id);
+
+-- name: RecordCheckedSignIn :exec
+-- A sign-in that ilune tested age_seconds ago. A newer result stays.
+UPDATE scanner_sources
+SET sign_in_result = sqlc.arg(result)::text,
+    sign_in_checked_at = now() - make_interval(secs => sqlc.arg(age_seconds)::integer)
+WHERE scanner_id = sqlc.arg(scanner_id) AND source_id = sqlc.arg(source_id)
+  AND (sign_in_checked_at IS NULL
+       OR sign_in_checked_at < now() - make_interval(secs => sqlc.arg(age_seconds)::integer));
+
+-- name: RecordScannedSignIn :exec
+-- A sign-in that an uploaded run shows, as of when its scan finished. A newer
+-- result stays. At the same time the run wins, because it read the source.
+UPDATE scanner_sources ss
+SET sign_in_result = sqlc.arg(result)::text, sign_in_checked_at = r.finished_at
+FROM scan_runs r
+WHERE r.id = sqlc.arg(run_id) AND ss.workspace_id = r.workspace_id
+  AND ss.source_id = r.source_id AND ss.scanner_id = sqlc.arg(scanner_id)
+  AND (ss.sign_in_checked_at IS NULL OR ss.sign_in_checked_at <= r.finished_at);
 
 -- name: OpenScanRequest :exec
 -- Opens a request from a person. If one is already open, it takes the new

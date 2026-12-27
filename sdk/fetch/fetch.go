@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ilunesec/ilune/internal/noresponse"
 	"github.com/ilunesec/ilune/record"
 )
 
@@ -227,7 +228,7 @@ func transportError(
 	if redirected(sent, err) {
 		return defaultWait, failure
 	}
-	return defaultWait, &noResponseError{err: failure}
+	return defaultWait, &noresponse.Error{Err: failure}
 }
 
 // redirected reports whether err came from a request that a redirect led to.

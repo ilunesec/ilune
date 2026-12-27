@@ -51,6 +51,10 @@ plane never connects to target sources or stores source credentials. Instead, `i
 inside `ilune-server` opens scan requests when schedules fall due, and persistent scanners (`ilune
 run`) pick up those requests on check-in (`POST /api/v1/ping`).
 
+A scanner also tests the sign-in of each source, when `ilune run` starts and in `ilune ping`, and
+reports one fixed word for the result. An upload updates it from the areas that the scan read. The
+API returns the latest result on each source of a scanner.
+
 ## The record stream
 
 Every scan writes a newline-delimited JSON (`.ndjson`) stream with four ordered sections:

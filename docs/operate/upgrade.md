@@ -91,6 +91,8 @@ Upgrade `ilune-server` before or together with your `ilune` scanners:
 
 - Older control planes reject streams containing newer coverage failure fields (such as
   `unreachable` connection causes).
+- Older control planes reject the sign-in results that a newer `ilune` reports. `ilune ping` and
+  `ilune run` then say to upgrade `ilune-server`, and report everything else.
 - Starting with Azure integration version `0.4.0`, Key Vault coverage units are scoped per vault
   (`secrets/<vault_name>`) rather than per subscription, and `ilune-server` migrates existing vault
   records automatically. Upgrade all Azure scanners together so an older scanner does not re-emit

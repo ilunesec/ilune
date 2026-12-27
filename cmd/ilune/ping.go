@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -36,6 +37,8 @@ type pingReport struct {
 type reportedSource struct {
 	Name        string `json:"name"`
 	Integration string `json:"integration"`
+	// SignIn is set in a ping that carries the result of a test.
+	SignIn *signInReport `json:"sign_in,omitempty"`
 }
 
 // pingReply is the control plane's answer to a ping.
@@ -91,7 +94,11 @@ func runPing(ctx context.Context, flags sourceFlags, stdout, stderr io.Writer) i
 		return worst
 	}
 	note := func(text string) { cli.WriteString(stderr, "ilune ping: "+text+"\n") }
-	reply, err := up.ping(ctx, newPingReport(file), note)
+	tests := make([]signInTest, len(results))
+	for i, result := range results {
+		tests[i] = result.signIn
+	}
+	reply, err := up.ping(ctx, newPingReport(file).addSignIns(tests...), note)
 	if err != nil {
 		note(cli.EscapeError(err))
 		return worse(worst, failureCode(err))
@@ -131,9 +138,42 @@ func newPingReport(file scanconfig.File) pingReport {
 	return report
 }
 
-// ping sends the report. It tries again only if the control plane cannot have counted the earlier
-// try.
+// ping sends the report. A control plane older than this ilune refuses sign-in results. The
+// report is then sent again without them, and no later ping of this command carries any.
 func (u *uploader) ping(
+	ctx context.Context, report pingReport, note func(string),
+) (pingReply, error) {
+	if u.noSignIns.Load() {
+		report = report.withoutSignIns()
+	}
+	reply, err := u.send(ctx, report, note)
+	if !refusesSignIn(err) {
+		return reply, err
+	}
+	if u.noSignIns.CompareAndSwap(false, true) {
+		note("the server does not know sign-in results yet; upgrade ilune-server")
+	}
+	return u.send(ctx, report.withoutSignIns(), note)
+}
+
+func refusesSignIn(err error) bool {
+	var refusal apiError
+	return errors.As(err, &refusal) && refusal.status == http.StatusBadRequest &&
+		strings.Contains(refusal.text, `unknown field "sign_in"`)
+}
+
+func (r pingReport) withoutSignIns() pingReport {
+	sources := slices.Clone(r.Sources)
+	for i := range sources {
+		sources[i].SignIn = nil
+	}
+	r.Sources = sources
+	return r
+}
+
+// send posts the report. It tries again only if the control plane cannot have counted the earlier
+// try.
+func (u *uploader) send(
 	ctx context.Context, report pingReport, note func(string),
 ) (pingReply, error) {
 	body, err := json.Marshal(report)

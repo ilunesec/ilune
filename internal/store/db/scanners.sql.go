@@ -610,6 +610,55 @@ func (q *Queries) OverrideRequestOf(ctx context.Context, arg OverrideRequestOfPa
 	return id, err
 }
 
+const recordCheckedSignIn = `-- name: RecordCheckedSignIn :exec
+UPDATE scanner_sources
+SET sign_in_result = $1::text,
+    sign_in_checked_at = now() - make_interval(secs => $2::integer)
+WHERE scanner_id = $3 AND source_id = $4
+  AND (sign_in_checked_at IS NULL
+       OR sign_in_checked_at < now() - make_interval(secs => $2::integer))
+`
+
+type RecordCheckedSignInParams struct {
+	Result     string
+	AgeSeconds int32
+	ScannerID  uuid.UUID
+	SourceID   uuid.UUID
+}
+
+// A sign-in that ilune tested age_seconds ago. A newer result stays.
+func (q *Queries) RecordCheckedSignIn(ctx context.Context, arg RecordCheckedSignInParams) error {
+	_, err := q.db.Exec(ctx, recordCheckedSignIn,
+		arg.Result,
+		arg.AgeSeconds,
+		arg.ScannerID,
+		arg.SourceID,
+	)
+	return err
+}
+
+const recordScannedSignIn = `-- name: RecordScannedSignIn :exec
+UPDATE scanner_sources ss
+SET sign_in_result = $1::text, sign_in_checked_at = r.finished_at
+FROM scan_runs r
+WHERE r.id = $2 AND ss.workspace_id = r.workspace_id
+  AND ss.source_id = r.source_id AND ss.scanner_id = $3
+  AND (ss.sign_in_checked_at IS NULL OR ss.sign_in_checked_at <= r.finished_at)
+`
+
+type RecordScannedSignInParams struct {
+	Result    string
+	RunID     uuid.UUID
+	ScannerID uuid.UUID
+}
+
+// A sign-in that an uploaded run shows, as of when its scan finished. A newer
+// result stays. At the same time the run wins, because it read the source.
+func (q *Queries) RecordScannedSignIn(ctx context.Context, arg RecordScannedSignInParams) error {
+	_, err := q.db.Exec(ctx, recordScannedSignIn, arg.Result, arg.RunID, arg.ScannerID)
+	return err
+}
+
 const recordScannerContact = `-- name: RecordScannerContact :exec
 UPDATE scanners
 SET last_contact_at = now(),
@@ -728,7 +777,8 @@ func (q *Queries) ScanRequestAsksOverride(ctx context.Context, id uuid.UUID) (bo
 }
 
 const scannerSources = `-- name: ScannerSources :many
-SELECT ss.scanner_id, ss.source_id, src.name, src.integration, ss.reported_at
+SELECT ss.scanner_id, ss.source_id, src.name, src.integration, ss.reported_at,
+       ss.sign_in_result, ss.sign_in_checked_at
 FROM scanner_sources ss
 JOIN sources src ON src.workspace_id = ss.workspace_id AND src.id = ss.source_id
 WHERE ss.scanner_id = ANY($1::uuid[])
@@ -736,11 +786,13 @@ ORDER BY src.name
 `
 
 type ScannerSourcesRow struct {
-	ScannerID   uuid.UUID
-	SourceID    uuid.UUID
-	Name        string
-	Integration string
-	ReportedAt  pgtype.Timestamptz
+	ScannerID       uuid.UUID
+	SourceID        uuid.UUID
+	Name            string
+	Integration     string
+	ReportedAt      pgtype.Timestamptz
+	SignInResult    pgtype.Text
+	SignInCheckedAt pgtype.Timestamptz
 }
 
 // The sources on the scanners' lists, with when each was last reported.
@@ -759,6 +811,8 @@ func (q *Queries) ScannerSources(ctx context.Context, scannerIds []uuid.UUID) ([
 			&i.Name,
 			&i.Integration,
 			&i.ReportedAt,
+			&i.SignInResult,
+			&i.SignInCheckedAt,
 		); err != nil {
 			return nil, err
 		}

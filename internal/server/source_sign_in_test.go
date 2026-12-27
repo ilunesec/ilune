@@ -1,0 +1,165 @@
+package server_test
+
+import (
+	"bytes"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/ilunesec/ilune/record"
+)
+
+// checkFixture is a fixture with a scanner for its one source.
+type checkFixture struct {
+	*inventoryFixture
+	scanner, token string
+}
+
+func newCheckFixture(t *testing.T) checkFixture {
+	t.Helper()
+	f := newInventoryFixture(t)
+	scanner, token := f.newScanner()
+	return checkFixture{inventoryFixture: f, scanner: scanner, token: token}
+}
+
+func (f checkFixture) pingSource(status int, signIn map[string]any) {
+	source := map[string]any{"name": "tenant-one", "integration": "fake"}
+	if signIn != nil {
+		source["sign_in"] = signIn
+	}
+	f.expect(status, http.MethodPost, "/api/v1/ping", f.token, map[string]any{
+		"version": "0.4.0", "host": "scan01", "sources": []any{source},
+	})
+}
+
+// signIn returns the source's result and when it was checked, or "" and the
+// zero time if Ilune has none.
+func (f checkFixture) signIn() (string, time.Time) {
+	f.t.Helper()
+	got := f.get("/api/v1/scanners/" + f.scanner).body
+	sources, _ := got["sources"].([]any)
+	source, _ := sources[0].(map[string]any)
+	signIn, ok := source["sign_in"].(map[string]any)
+	if !ok {
+		return "", time.Time{}
+	}
+	result, _ := signIn["result"].(string)
+	text, _ := signIn["checked_at"].(string)
+	checked, err := time.Parse(time.RFC3339, text)
+	if err != nil {
+		f.t.Fatalf("checked_at = %q: %v", text, err)
+	}
+	return result, checked
+}
+
+func (f checkFixture) expectSignIn(when, want string) time.Time {
+	f.t.Helper()
+	got, checked := f.signIn()
+	if got != want {
+		f.t.Errorf("%s: sign_in = %q, want %q", when, got, want)
+	}
+	return checked
+}
+
+// A check-in reports a sign-in result, and one without a result, as from an
+// older scanner or a check-in during a scan, keeps it.
+func TestAPingReportsTheSignIn(t *testing.T) {
+	f := newCheckFixture(t)
+	f.pingSource(http.StatusOK, nil)
+	f.expectSignIn("never tested", "")
+	f.pingSource(http.StatusOK, map[string]any{"result": "sign_in_failed", "age_seconds": 60})
+	checked := f.expectSignIn("reported", "sign_in_failed")
+	if age := time.Since(checked); age < time.Minute || age > 2*time.Minute {
+		t.Errorf("checked %s ago, want the age the scanner sent", age)
+	}
+	f.pingSource(http.StatusOK, nil)
+	f.expectSignIn("after a ping without it", "sign_in_failed")
+	f.pingSource(http.StatusOK, map[string]any{"result": "signed_in", "age_seconds": 600})
+	f.expectSignIn("an older result", "sign_in_failed")
+	f.pingSource(http.StatusOK, map[string]any{"result": "unreachable", "age_seconds": 0})
+	f.expectSignIn("a newer result", "unreachable")
+}
+
+// Only the fixed words are accepted, so nothing from a source can be stored.
+func TestAPingRefusesAnUnknownSignInResult(t *testing.T) {
+	f := newCheckFixture(t)
+	for _, signIn := range []map[string]any{
+		{"result": secretMarker, "age_seconds": 0},
+		{"result": "signed_in", "age_seconds": -1},
+		{"result": "signed_in", "age_seconds": 86401},
+		{"result": "signed_in", "age_seconds": 0, "detail": secretMarker},
+	} {
+		f.pingSource(http.StatusBadRequest, signIn)
+	}
+	f.expectSignIn("after refused reports", "")
+}
+
+// streamOfBothAreas is a scan whose two areas ended alike.
+func (f checkFixture) streamOfBothAreas(status record.Status, reason string) []byte {
+	f.t.Helper()
+	assertions := []record.Assertion{
+		{Unit: unitApps, Status: status, Reason: reason},
+		{Unit: unitActivity, Status: status, Reason: reason},
+	}
+	lines := []record.Line{record.Header{
+		Type: record.TypeHeader, Schema: record.SchemaVersion,
+		Connector: record.ConnectorInfo{ID: "fake", Version: "1.0.0"}, Runtime: "test",
+		Source: map[string]string{"tenant_id": "tenant-1"},
+		Scope:  []record.Unit{unitApps, unitActivity}, StartedAt: f.clock,
+	}}
+	for _, assertion := range assertions {
+		lines = append(lines, record.Coverage{Type: record.TypeCoverage, Assertion: assertion})
+	}
+	lines = append(lines, record.Trailer{
+		Type: record.TypeTrailer, Records: map[record.Type]int{}, Coverage: assertions,
+		FinishedAt: f.clock.Add(time.Minute), Outcome: record.OutcomeComplete,
+	})
+	f.clock = f.clock.Add(time.Hour)
+	var out bytes.Buffer
+	encoder := record.NewEncoder(&out)
+	for _, line := range lines {
+		if err := encoder.Encode(line); err != nil {
+			f.t.Fatalf("encode: %v", err)
+		}
+	}
+	return out.Bytes()
+}
+
+// An upload shows a sign-in only as far as its areas prove it, and a result
+// found before the upload never replaces the upload's.
+func TestAnUploadUpdatesTheSignIn(t *testing.T) {
+	f := newCheckFixture(t)
+	f.clock = time.Now().UTC().Add(-10 * time.Hour) // the uploads' scans end before now
+	upload := func(status record.Status, reason string) {
+		data := f.streamOfBothAreas(status, reason)
+		if res := f.uploadAs(f.token, f.source, data); res.status != http.StatusCreated {
+			t.Fatalf("upload = %d: %s", res.status, res.raw)
+		}
+	}
+	upload(record.StatusFailed, "provider_error")
+	f.expectSignIn("a scan that proves nothing", "")
+	upload(record.StatusFailed, "sign_in_failed")
+	failed := f.expectSignIn("a failed sign-in", "sign_in_failed")
+	upload(record.StatusSkipped, "permission_missing")
+	if checked := f.expectSignIn("nothing read", "sign_in_failed"); !checked.Equal(failed) {
+		t.Errorf("checked_at moved to %s without proof", checked)
+	}
+	upload(record.StatusPartial, "throttled")
+	f.expectSignIn("partly read", "signed_in")
+	upload(record.StatusFailed, "sign_in_failed")
+	upload(record.StatusComplete, "")
+	f.expectSignIn("read completely", "signed_in")
+	broken := f.streamOfBothAreas(record.StatusFailed, "sign_in_failed")
+	broken = broken[:bytes.LastIndexByte(broken[:len(broken)-1], '\n')+1] // without its trailer
+	f.uploadAs(f.token, f.source, broken)
+	f.expectSignIn("after a broken upload", "signed_in")
+	f.pingSource(http.StatusOK, map[string]any{"result": "sign_in_failed", "age_seconds": 21600})
+	f.expectSignIn("a check from before the upload", "signed_in")
+	f.pingSource(http.StatusOK, map[string]any{"result": "unreachable", "age_seconds": 0})
+	upload(record.StatusComplete, "")
+	f.expectSignIn("a scan that ended before the check", "unreachable")
+	inWorkspaceAsOwner(t, f.access.Workspace, `UPDATE scanner_sources SET sign_in_checked_at = '`+
+		f.clock.Add(time.Minute).Format(time.RFC3339Nano)+`'`)
+	upload(record.StatusComplete, "")
+	f.expectSignIn("a scan that ended at the check's time", "signed_in")
+}

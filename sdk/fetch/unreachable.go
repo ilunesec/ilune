@@ -9,6 +9,7 @@ import (
 	"slices"
 	"syscall"
 
+	"github.com/ilunesec/ilune/internal/noresponse"
 	"github.com/ilunesec/ilune/record"
 )
 
@@ -20,13 +21,6 @@ type SignInError struct{ Err error }
 
 func (e *SignInError) Error() string { return e.Err.Error() }
 func (e *SignInError) Unwrap() error { return e.Err }
-
-// noResponseError marks a request that got no response at all, unlike one that
-// failed while its response was read.
-type noResponseError struct{ err error }
-
-func (e *noResponseError) Error() string { return e.err.Error() }
-func (e *noResponseError) Unwrap() error { return e.err }
 
 // Windows has its own socket error numbers. syscall.ECONNREFUSED and the others
 // do not match them there.
@@ -48,7 +42,7 @@ const (
 // proxy cannot be reached, the source is unreachable with no cause, because the
 // cause would be about the proxy.
 func unreachable(err error) (record.Cause, bool) {
-	if !errors.As(err, new(*noResponseError)) || errors.As(err, new(*SignInError)) {
+	if !errors.As(err, new(*noresponse.Error)) || errors.As(err, new(*SignInError)) {
 		return "", false
 	}
 	var opErr *net.OpError

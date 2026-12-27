@@ -203,9 +203,11 @@ func pingReport(body *apiserver.Ping) (access.ScannerReport, error) {
 				message: "each source needs a name of at most 200 characters and an integration",
 			}
 		}
-		report.Sources = append(report.Sources, access.ReportedSource{
-			Name: source.Name, Integration: source.Integration,
-		})
+		reported := access.ReportedSource{Name: source.Name, Integration: source.Integration}
+		if err := addSignIn(&reported, source.SignIn); err != nil {
+			return access.ScannerReport{}, err
+		}
+		report.Sources = append(report.Sources, reported)
 	}
 	return report, nil
 }
@@ -437,6 +439,7 @@ func scannerSource(row db.ScannerSourcesRow) apiserver.ScannerSource {
 		source.State = apiserver.Configured
 		source.ReportedAt = &row.ReportedAt.Time
 	}
+	source.SignIn = sourceSignIn(row)
 	return source
 }
 
