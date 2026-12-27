@@ -127,6 +127,12 @@ jobs:
           go tool -modfile=tools/go.mod shfmt -i 2 -d deploy/scanner/start.sh \
             tools/scanner-start.bats
           tools/bats/run tools/scanner-start.bats
+      # The release's image steps, against a throwaway registry in Docker.
+      - name: Release images script
+        run: |
+          shellcheck tools/release-images.sh tools/release-images.bats
+          go tool -modfile=tools/go.mod shfmt -i 2 -d tools/release-images.sh tools/release-images.bats
+          tools/bats/run tools/release-images.bats
       # Every target .goreleaser.yaml ships, including arm64, which no CI runner here tests.
       - name: Build and vet every release target
         run: |

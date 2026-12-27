@@ -70,6 +70,12 @@ docker compose -f deploy/compose.yaml exec ilune-server /ilune-server --version
 ilune --version
 ```
 
+`deploy/compose.yaml` names the images after a release. A build from your checkout with `--build`
+gets the same name, although it isn't that release, and Compose keeps using it. To replace it with
+the published image, run `docker compose -f deploy/compose.yaml pull`. `--version` shows the commit
+that an image was built from. Until the first release the name ends in `0.0.0-unreleased`, and there
+is nothing to download.
+
 ## Database migrations
 
 `ilune-server` (and `ilune-server import`) automatically applies pending PostgreSQL migrations at

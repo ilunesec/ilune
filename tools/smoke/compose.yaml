@@ -1,6 +1,13 @@
 # The Vault the smoke test scans, added to deploy/compose.yaml with another -f by
 # tools/smoke/run.sh, so the test needs no service outside this machine.
 services:
+  # The server is built from this checkout under a name of this run's own, so that the test never
+  # replaces the image a real stack on this machine runs.
+  dex-certs:
+    image: ${COMPOSE_PROJECT_NAME:?}-server
+  ilune-server:
+    image: ${COMPOSE_PROJECT_NAME:?}-server
+
   # A Vault development server: in memory, unsealed, with a root token the script generates. The
   # Vault connector sends its token only over https, so the server makes a certificate authority and
   # a certificate for 127.0.0.1 at start. The script copies the authority out for the scanner's

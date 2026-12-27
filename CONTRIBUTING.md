@@ -183,6 +183,10 @@ gh workflow run macos.yml --repo ilunesec/ilune --ref main
 If GitHub cancels a job because it has no free Mac, rerun it with
 `gh run rerun <run_id> --repo ilunesec/ilune --failed`.
 
+Before each release, open a small pull request that sets the version in both Ilune `image:` lines of
+`deploy/compose.yaml`, and merge it. The release stops before it builds anything if they don't match
+the version you type. Until the first release they say `0.0.0-unreleased`.
+
 The maintainer triggers releases from `main` through the **Release** GitHub Actions workflow (omit
 the leading `v` in `version`; versions with suffixes such as `0.1.0-rc.1` publish as pre-releases):
 
@@ -190,24 +194,42 @@ the leading `v` in `version`; versions with suffixes such as `0.1.0-rc.1` publis
 gh workflow run release.yml --repo ilunesec/ilune --ref main -f version=0.1.0
 ```
 
-The workflow runs five gated steps against the `main` commit current when the run started:
+The workflow runs against the `main` commit current when the run started:
 
 1. Verifies that the workflow ran on `main`, that the `release` GitHub environment requires
    reviewer approval, that no `v<version>` release already exists (and any existing `v<version>`
-   tag points to this exact commit), and that every required CI check (**Lint**, **Test**,
-   **Test on Windows**, **Test on macOS** for both processors, **Web UI**, **Secrets in history**,
-   and **Containers**) passed on `main` for that commit.
+   tag points to this exact commit), that `deploy/compose.yaml` names the version, that no container
+   image of this version exists for another commit, and that every required CI check (**Lint**,
+   **Test**, **Test on Windows**, **Test on macOS** for both processors, **Web UI**, **Secrets in
+   history**, and **Containers**) passed on `main` for that commit.
 2. Pauses for maintainer approval in the `release` environment.
-3. Builds `ilune` (`linux`, `darwin`, and `windows` on `amd64` and `arm64`) and `ilune-server`
+3. Builds the server and scanner images for `amd64` and `arm64` and scans all four. A fixable high
+   or critical vulnerability stops the release here, before anything is uploaded.
+4. Builds `ilune` (`linux`, `darwin`, and `windows` on `amd64` and `arm64`) and `ilune-server`
    (`linux` on `amd64` and `arm64`), generates SPDX SBOMs, and uploads assets to a draft GitHub
    release. Each archive holds the third-party license texts
    ([Third-party licenses](docs/contribute/development.md#third-party-licenses)).
-4. Signs all archives and SBOMs with keyless Sigstore SLSA build provenance attestations (verifiable
-   as shown in [Verify a release](docs/get-started/verify.md)).
-5. Pushes the `v<version>` tag and publishes the release.
+5. Signs all archives and SBOMs with keyless Sigstore SLSA build provenance attestations, uploads
+   the scanned images under the commit and signs them too (verifiable as shown in
+   [Verify a release](docs/get-started/verify.md)).
+6. Gives the images their version tags, pushes the `v<version>` Git tag and publishes the release.
 
 If a release run fails before publication, retry the same commit with
-`gh run rerun <run_id> --repo ilunesec/ilune --failed`.
+`gh run rerun <run_id> --repo ilunesec/ilune --failed`. An image that already has its version tag is
+kept, and scanned again. If it now fails the scan, or if you release from another commit, choose the
+next version: a version tag is never moved.
+
+### Once, after the first release: make the images public
+
+GitHub makes a new package private. On the organization's **Packages** page, open `ilune-server`
+and `ilune`, and under **Package settings** change the visibility to **Public**. This cannot be
+undone. The organization must allow public packages. Then check that a signed-out download works:
+
+```sh
+docker logout ghcr.io
+docker pull ghcr.io/ilunesec/ilune-server:<version>
+docker pull ghcr.io/ilunesec/ilune:<version>
+```
 
 ### One-time `release` environment setup
 

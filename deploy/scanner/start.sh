@@ -290,7 +290,8 @@ set_scanner_user() {
   say "Added ILUNE_SCANNER_USER=$user to deploy/.env, so the scanner can read its files."
 }
 
-# A first start builds the image. These name the build, as docs/operate/upgrade.md does.
+# Compose downloads the image, or builds it if it cannot. These name such a build, as
+# docs/operate/upgrade.md does.
 name_version() {
   local version
   [ -z "${ILUNE_VERSION:-}" ] || return 0
