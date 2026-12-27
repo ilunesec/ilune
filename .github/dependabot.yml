@@ -67,6 +67,8 @@ updates:
       # upgrade steps for people who already run Ilune, not only a new tag.
       - dependency-name: postgres
         update-types: ["version-update:semver-major"]
+      # Ilune's own images. A release changes their version (CONTRIBUTING.md).
+      - dependency-name: "ilunesec/ilune*"
 
   # The Vault image the smoke test scans.
   - package-ecosystem: docker-compose

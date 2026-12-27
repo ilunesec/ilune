@@ -37,6 +37,11 @@ x-service: &service
 # The control plane image also creates the certificates for Dex. The version arguments name the
 # build in ilune-server --version and the health report. Set them from the checkout before you
 # build, as docs/operate/upgrade.md shows. If they are not set, the build is dev with no commit.
+#
+# The control plane and scanner images have a fixed version, which changes with each release
+# (CONTRIBUTING.md). Compose downloads that image, and builds it from this checkout if it cannot.
+# A build made here keeps the release's name (docs/operate/upgrade.md). 0.0.0-unreleased stands
+# until the first release.
 x-ilune-build: &ilune-build
   context: ..
   dockerfile: deploy/Dockerfile
@@ -114,6 +119,7 @@ services:
   # dex-certs volume first. Use their CA for this link only, because Dex accepts any client
   # certificate that the CA signed.
   dex-certs:
+    image: &server-image ghcr.io/ilunesec/ilune-server:0.0.0-unreleased
     build: *ilune-build
     command: ["dex-certs", "--dir", "/home/nonroot"]
     read_only: true
@@ -186,6 +192,7 @@ services:
   # ilune-server healthcheck, which asks /readyz.
   ilune-server:
     <<: *service
+    image: *server-image
     build: *ilune-build
     command: ["--listen", "0.0.0.0:8080"]
     environment:
@@ -235,6 +242,7 @@ services:
   ilune-scanner:
     <<: *service
     profiles: [scanner]
+    image: ghcr.io/ilunesec/ilune:0.0.0-unreleased
     build:
       <<: *ilune-build
       target: scanner

@@ -71,6 +71,10 @@ compose` inside `deploy/`. From the repository root, pass explicit `-f` flags in
 `docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml up --build`. Never enable
 `compose.dev.yaml` on a network-accessible host because `admin@example.test` uses a public password.
 
+`--build` builds your checkout under the image name in `deploy/compose.yaml`, which carries a
+release's version. Without `--build`, Compose keeps using that build. See
+[Name the version](../operate/upgrade.md#name-the-version).
+
 If your Docker volume predates `deploy/.env`, rotate the database role passwords as shown in
 [Rotate secrets](../operate/secrets.md#change-the-database-passwords).
 

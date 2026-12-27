@@ -66,6 +66,7 @@ finish() {
     fi
     compose down --volumes --remove-orphans --rmi local >/dev/null 2>&1 ||
       echo "smoke: could not remove the Compose project $project" >&2
+    docker image rm "$project-server" >/dev/null 2>&1 || true # --rmi local keeps a named image
   fi
   [[ -n "$work" ]] && rm -r -- "$work"
   exit "$status"
