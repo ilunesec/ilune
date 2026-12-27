@@ -11,9 +11,11 @@ on:
 # Nothing by default: each job grants only what it needs.
 permissions: {}
 
-# A newer run waits for a running one, so that no deployment is cut off.
+# A newer run waits for a running one, so that no deployment is cut off. Each branch has its own
+# group, because GitHub keeps only one waiting run per group: a run started by hand on another branch
+# would replace the waiting run of main, and the site would stay old.
 concurrency:
-  group: docs-site
+  group: docs-site-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
