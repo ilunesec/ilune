@@ -81,7 +81,7 @@ func runService(ctx context.Context, opts runOptions, stdout, stderr io.Writer) 
 	report.Run = true
 	s := &service{
 		file: file, up: up, report: report,
-		stdout: &lockedWriter{w: stdout}, stderr: &lockedWriter{w: stderr},
+		stdout: &lockedWriter{w: stdout}, stderr: &lockedWriter{w: stderr}, every: opts.cycle,
 	}
 	s.note(fmt.Sprintf("started; pinging %s every %s", up.server, opts.cycle))
 	defer s.signInTests.Wait()
@@ -100,6 +100,7 @@ type service struct {
 	up             *uploader
 	report         pingReport
 	stdout, stderr io.Writer
+	every          time.Duration // --cycle
 	// The tests of the sign-ins start once, after the first ping.
 	testSignIns sync.Once
 	signInTests sync.WaitGroup

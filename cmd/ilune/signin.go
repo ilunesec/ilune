@@ -25,8 +25,13 @@ const (
 	setupFailed  = "setup_failed"
 )
 
-// How long ilune run waits for the test of one source.
-const signInTestLimit = time.Minute
+const (
+	// How long ilune run waits for the test of one source. A check of a large tenant reads many
+	// subscriptions and vaults, and the tests run beside the scans.
+	signInTestLimit = 5 * time.Minute
+	// The control plane refuses a result older than this.
+	maxSignInAge = 24 * time.Hour
+)
 
 // signInReport is a source's sign-in result in a ping.
 type signInReport struct {
@@ -156,7 +161,7 @@ func (r pingReport) addSignIns(tests ...signInTest) pingReport {
 }
 
 // reportSignIns tests the sign-in of each source in the file, a few at a time, and sends each
-// result in its own ping as soon as it is known. Those pings do not set run.
+// result in its own ping as soon as it is known.
 func (s *service) reportSignIns(ctx context.Context) {
 	keys := slices.Sorted(maps.Keys(s.file.Sources))
 	inTurn(ctx, len(keys), func(i int) {
@@ -165,15 +170,50 @@ func (s *service) reportSignIns(ctx context.Context) {
 			return
 		}
 		s.note(fmt.Sprintf("tested the sign-in of %s: %s", keys[i], test.result))
-		if s.up.noSignIns.Load() {
+		// Sending can take a long time, so it must not hold back the next test.
+		s.signInTests.Go(func() { s.sendSignIn(ctx, keys[i], test) })
+	}, func(int) {})
+}
+
+// sendSignIn sends one result, again every cycle until the control plane accepts it. It gives up
+// if the control plane refuses it, or once it is too old to be accepted. The ping does not set run.
+func (s *service) sendSignIn(ctx context.Context, key string, test signInTest) {
+	noted := false
+	for !s.up.noSignIns.Load() && time.Since(test.started) <= maxSignInAge {
+		err := s.deliver(ctx, test)
+		if err == nil || ctx.Err() != nil {
 			return
 		}
-		report := s.report.addSignIns(test)
-		report.Run = false
-		if _, err := s.up.ping(ctx, report, s.note); err != nil && ctx.Err() == nil {
-			s.note("report the sign-in of " + keys[i] + ": " + cli.EscapeError(err))
+		if !noted {
+			s.note("report the sign-in of " + key + ": " + cli.EscapeError(err))
+			noted = true
 		}
-	}, func(int) {})
+		if refused(err) || sleep(ctx, s.every) != nil {
+			return
+		}
+	}
+}
+
+// deliver sends one result once. A control plane that does not take sign-in results needs no
+// other try.
+func (s *service) deliver(ctx context.Context, test signInTest) error {
+	report := s.report.addSignIns(test)
+	report.Run = false
+	// The retries are not noted, so that an outage does not fill the log.
+	_, err := s.up.send(ctx, report, func(string) {})
+	if refusesSignIn(err) {
+		s.up.noteNoSignIns(s.note)
+		return nil
+	}
+	return err
+}
+
+// refused reports whether the control plane answered that it will not take the request, so that
+// sending it again cannot help.
+func refused(err error) bool {
+	answer, ok := errors.AsType[apiError](err)
+	return ok && answer.status >= http.StatusBadRequest &&
+		answer.status < http.StatusInternalServerError && !busy(answer.status)
 }
 
 // testSignIn checks one source for ilune run, for at most signInTestLimit.

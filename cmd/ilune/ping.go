@@ -151,10 +151,15 @@ func (u *uploader) ping(
 	if !refusesSignIn(err) {
 		return reply, err
 	}
+	u.noteNoSignIns(note)
+	return u.send(ctx, report.withoutSignIns(), note)
+}
+
+// noteNoSignIns records that the control plane does not take sign-in results, and says so once.
+func (u *uploader) noteNoSignIns(note func(string)) {
 	if u.noSignIns.CompareAndSwap(false, true) {
 		note("the server does not know sign-in results yet; upgrade ilune-server")
 	}
-	return u.send(ctx, report.withoutSignIns(), note)
 }
 
 func refusesSignIn(err error) bool {

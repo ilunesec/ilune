@@ -16,9 +16,11 @@ import (
 // records each ping, and when it arrived.
 type startPlane struct {
 	older bool // refuses sign-in results, as a control plane that does not know them
-	start time.Time
-	mu    sync.Mutex
-	pings []startPing
+	// refusal answers the first refusals pings that carry a result.
+	refusal, refusals int
+	start             time.Time
+	mu                sync.Mutex
+	pings             []startPing
 }
 
 type startPing struct {
@@ -40,11 +42,18 @@ func (p *startPlane) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		p.mu.Lock()
 		p.pings = append(p.pings, ping)
+		refused := len(ping.signIns) > 0 && p.refusals > 0
+		if refused {
+			p.refusals--
+		}
 		p.mu.Unlock()
 		body = `{"scanner":"ci","configured":[],"scan_requests":[]}`
 		if p.older && len(ping.signIns) > 0 {
 			status = http.StatusBadRequest
 			body = `{"detail":"can't decode JSON body: json: unknown field \"sign_in\""}`
+		}
+		if refused {
+			status, body = p.refusal, `{"detail":"no"}`
 		}
 	}
 	return &http.Response{
@@ -84,6 +93,7 @@ func startingService(t *testing.T, plane *startPlane, sources map[string]roundTr
 	return &service{
 		file: file, up: up, report: report,
 		stdout: &lockedWriter{w: io.Discard}, stderr: &lockedWriter{w: io.Discard},
+		every: defaultCycle,
 	}
 }
 
@@ -169,6 +179,73 @@ func TestRunStopsSendingSignInsToAnOlderControlPlane(t *testing.T) {
 		if got := plane.signIns(); len(got) != 1 ||
 			strings.Count(stderr.String(), "upgrade ilune-server") != 1 {
 			t.Errorf("%d pings with results, want 1 and one note: %s", len(got), stderr.String())
+		}
+	})
+}
+
+// A result that the control plane could not take is sent again every cycle,
+// without another test, until it is accepted. Its age says when it was tested.
+func TestRunSendsASignInAgainUntilItIsAccepted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		plane := &startPlane{start: time.Now(), refusal: http.StatusInternalServerError, refusals: 2}
+		s := startingService(t, plane, map[string]roundTripper{"quick": answers(200, 200)})
+		var stderr strings.Builder
+		s.stderr = &lockedWriter{w: &stderr}
+		s.cycle(t.Context())
+		s.signInTests.Wait()
+		got := plane.signIns()
+		if len(got) != 3 {
+			t.Fatalf("pings with the result = %+v, want two refused and one accepted", got)
+		}
+		want := signInReport{Result: "signed_in", AgeSeconds: 60}
+		if got[2].at != time.Minute || got[2].signIns["quick"] != want {
+			t.Errorf("accepted = %+v, want the result at 1m, 60 seconds old", got[2])
+		}
+		if n := strings.Count(stderr.String(), "report the sign-in of quick"); n != 1 {
+			t.Errorf("the failure was noted %d times, want once: %s", n, stderr.String())
+		}
+	})
+}
+
+// A result that the control plane refuses, or that is older than it takes, is
+// not sent again.
+func TestRunGivesUpOnASignInThatCannotBeAccepted(t *testing.T) {
+	for name, tt := range map[string]struct {
+		status, want int
+	}{
+		"refused": {http.StatusForbidden, 1},
+		// One send each 30 seconds for the day the control plane accepts.
+		"too old": {http.StatusInternalServerError, 24*60*2 + 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				plane := &startPlane{start: time.Now(), refusal: tt.status, refusals: 1 << 30}
+				s := startingService(t, plane, map[string]roundTripper{"quick": answers(200, 200)})
+				s.cycle(t.Context())
+				s.signInTests.Wait()
+				if got := len(plane.signIns()); got != tt.want {
+					t.Errorf("%d pings with the result, want %d", got, tt.want)
+				}
+			})
+		})
+	}
+}
+
+// Stopping ilune run ends the sending too.
+func TestStoppingRunEndsTheSendingOfASignIn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		plane := &startPlane{
+			start: time.Now(), refusal: http.StatusInternalServerError, refusals: 1 << 30,
+		}
+		s := startingService(t, plane, map[string]roundTripper{"quick": answers(200, 200)})
+		ctx, cancel := context.WithCancel(t.Context())
+		s.cycle(ctx)
+		time.Sleep(45 * time.Second)
+		cancel()
+		s.signInTests.Wait()
+		if time.Since(plane.start) != 45*time.Second || len(plane.signIns()) != 2 {
+			t.Errorf("ended at %s after %d sends, want at 45s after 2", time.Since(plane.start),
+				len(plane.signIns()))
 		}
 	})
 }
