@@ -65,7 +65,7 @@ jobs:
         name: Find whether the site changed
         run: |
           if ! git diff --quiet HEAD^1 HEAD -- website docs zensical.toml tools/docs \
-            .github/workflows/pr.yml; then
+            .github/workflows/pr.yml .github/workflows/website.yml; then
             echo "site=true" >>"$GITHUB_OUTPUT"
           fi
       # No cache, because a cache that one pull request wrote could give another a different build.

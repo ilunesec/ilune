@@ -242,8 +242,8 @@ uv run --locked --project tools/docs rumdl check .
 `zensical build --strict` fails on any broken relative link or `#heading` anchor.
 `check_nav.py` fails when a file in `docs/` is missing from `nav` in `zensical.toml` (or the other
 way round), and when the `llms.txt` sections there differ from `nav`. `assemble_site.py` fails on a
-broken link between the parts of the website, and on anything a browser would load from another
-host.
+broken link between the parts of the website, and when a page or a stylesheet loads something from
+another host. It does not read scripts.
 
 Mermaid draws the diagrams. A local build shows them as text until you download it:
 

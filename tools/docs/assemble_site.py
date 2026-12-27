@@ -7,8 +7,8 @@ repository root, after the docs are built:
     uv run --locked --project tools/docs python -I tools/docs/assemble_site.py
 
 It fails if a page, a stylesheet or llms.txt links to something on the site that is not there, or
-if a browser would load something from another host. Links that a reader follows elsewhere are not
-checked.
+if a page or a stylesheet loads something from another host. It does not read scripts. Links that a
+reader follows elsewhere are not checked.
 """
 
 import re
