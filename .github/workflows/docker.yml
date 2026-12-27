@@ -1,12 +1,12 @@
 name: Containers
 
-# Lints the Dockerfile, checks it and the OpenAPI contract (and Compose for secrets), builds both
-# images and scans them for fixable HIGH and CRITICAL vulnerabilities. Every push to main runs it,
-# Markdown-only ones included, because the release workflow releases a commit only when its checks
-# passed on main. A pull request runs it only when it changes what the scan or the build set-up
-# depends on: deploy/, .dockerignore, the Go and web dependency files, the API contract, the
-# license file generator or this check. A change to other source code alone is scanned on the push
-# to main.
+# Lints the Dockerfile, checks it and the OpenAPI contract (and Compose for secrets), builds the
+# server and scanner images for amd64 and arm64, scans all four for fixable HIGH and CRITICAL
+# vulnerabilities and starts the ARM ones. Every push to main runs it, Markdown-only ones included,
+# because the release workflow releases a commit only when its checks passed on main. A pull request
+# runs it only when it changes what the scan or the build set-up depends on: deploy/, .dockerignore,
+# the Go and web dependency files, the API contract, the license file generator or this check. A
+# change to other source code alone is scanned on the push to main.
 #
 # It also runs weekly for new advisories. The tools and their pinned versions are in
 # tools/check-docker.sh, which the pre-commit hook also runs.
@@ -43,11 +43,10 @@ jobs:
     name: Containers
     permissions:
       contents: read # check out the repository
-    runs-on: ubuntu-latest
+    # An ARM runner, free for public repositories, so that the ARM images can be started. It builds
+    # the Intel images too: the Dockerfile cross-compiles, so neither needs emulation.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
-    env:
-      SERVER_IMAGE: ilune-server:ci
-      SCANNER_IMAGE: ilune:ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,7 +55,18 @@ jobs:
         run: tools/check-docker.sh
       - name: Build the images
         run: |
-          docker build -f deploy/Dockerfile -t "$SERVER_IMAGE" .
-          docker build -f deploy/Dockerfile --target scanner -t "$SCANNER_IMAGE" .
+          for arch in amd64 arm64; do
+            docker build --platform "linux/$arch" -f deploy/Dockerfile -t "ilune-server:ci-$arch" .
+            docker build --platform "linux/$arch" -f deploy/Dockerfile --target scanner \
+              -t "ilune:ci-$arch" .
+          done
       - name: Scan the images
-        run: tools/check-docker.sh --image "$SERVER_IMAGE" "$SCANNER_IMAGE"
+        run: |
+          tools/check-docker.sh --image ilune-server:ci-amd64 ilune:ci-amd64 \
+            ilune-server:ci-arm64 ilune:ci-arm64
+      # A scan does not show that an image runs. The runner is ARM, so these run without emulation.
+      # The smoke test starts the Intel server image.
+      - name: Start the ARM images
+        run: |
+          docker run --rm ilune-server:ci-arm64 --version
+          docker run --rm ilune:ci-arm64 --version

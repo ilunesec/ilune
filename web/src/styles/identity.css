@@ -302,6 +302,8 @@
 }
 .dt-wrap {
   overflow-x: auto;
+  /* Keeps a visually hidden header inside the scrolling table on a phone. */
+  position: relative;
 }
 .dt {
   width: 100%;
