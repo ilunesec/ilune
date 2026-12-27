@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ilunesec/ilune/record"
+	"github.com/ilunesec/ilune/sdk/fetch"
 )
 
 // checkFixture is a fixture with a scanner for its one source.
@@ -97,10 +98,15 @@ func TestAPingRefusesAnUnknownSignInResult(t *testing.T) {
 // streamOfBothAreas is a scan whose two areas ended alike.
 func (f checkFixture) streamOfBothAreas(status record.Status, reason string) []byte {
 	f.t.Helper()
-	assertions := []record.Assertion{
-		{Unit: unitApps, Status: status, Reason: reason},
-		{Unit: unitActivity, Status: status, Reason: reason},
-	}
+	area := record.Assertion{Status: status, Reason: reason}
+	return f.streamOfAreas(area, area)
+}
+
+// streamOfAreas is a scan whose two areas ended as apps and activity say.
+func (f checkFixture) streamOfAreas(apps, activity record.Assertion) []byte {
+	f.t.Helper()
+	apps.Unit, activity.Unit = unitApps, unitActivity
+	assertions := []record.Assertion{apps, activity}
 	lines := []record.Line{record.Header{
 		Type: record.TypeHeader, Schema: record.SchemaVersion,
 		Connector: record.ConnectorInfo{ID: "fake", Version: "1.0.0"}, Runtime: "test",
@@ -123,6 +129,16 @@ func (f checkFixture) streamOfBothAreas(status record.Status, reason string) []b
 		}
 	}
 	return out.Bytes()
+}
+
+// lastRunBroke reports whether Ilune says why the source's latest run failed.
+// It does for a stream it could not verify, not for one whose areas failed.
+func (f checkFixture) lastRunBroke() bool {
+	f.t.Helper()
+	sources, _ := f.get("/api/v1/health").body["sources"].([]any)
+	source, _ := sources[0].(map[string]any)
+	problem, _ := source["problem"].(string)
+	return problem != ""
 }
 
 // An upload shows a sign-in only as far as its areas prove it, and a result
@@ -152,7 +168,10 @@ func TestAnUploadUpdatesTheSignIn(t *testing.T) {
 	f.expectSignIn("read completely", "signed_in")
 	broken := f.streamOfBothAreas(record.StatusFailed, "sign_in_failed")
 	broken = broken[:bytes.LastIndexByte(broken[:len(broken)-1], '\n')+1] // without its trailer
-	f.uploadAs(f.token, f.source, broken)
+	res := f.uploadAs(f.token, f.source, broken)
+	if res.status != http.StatusCreated || res.body["state"] != "failed" || !f.lastRunBroke() {
+		t.Fatalf("broken upload = %d %s, want it stored as failed", res.status, res.raw)
+	}
 	f.expectSignIn("after a broken upload", "signed_in")
 	f.pingSource(http.StatusOK, map[string]any{"result": "sign_in_failed", "age_seconds": 21600})
 	f.expectSignIn("a check from before the upload", "signed_in")
@@ -163,6 +182,29 @@ func TestAnUploadUpdatesTheSignIn(t *testing.T) {
 		f.clock.Add(time.Minute).Format(time.RFC3339Nano)+`'`)
 	upload(record.StatusComplete, "")
 	f.expectSignIn("a scan that ended at the check's time", "signed_in")
+}
+
+// A scan that reached none of its areas shows that the source is unreachable.
+// If any area failed another way, the scan proves nothing about that.
+func TestAnUploadShowsAnUnreachableSource(t *testing.T) {
+	f := newCheckFixture(t)
+	f.clock = time.Now().UTC().Truncate(time.Second).Add(-5 * time.Hour)
+	down := record.Assertion{Status: record.StatusFailed, Reason: fetch.ReasonUnreachable}
+	other := record.Assertion{Status: record.StatusFailed, Reason: "provider_error"}
+	upload := func(apps, activity record.Assertion) {
+		data := f.streamOfAreas(apps, activity)
+		if res := f.uploadAs(f.token, f.source, data); res.status != http.StatusCreated {
+			t.Fatalf("upload = %d: %s", res.status, res.raw)
+		}
+	}
+	upload(down, other)
+	f.expectSignIn("one area unreachable", "")
+	read := record.Assertion{Status: record.StatusComplete}
+	upload(read, read)
+	upload(other, down)
+	f.expectSignIn("a mix after a success", "signed_in")
+	upload(down, down)
+	f.expectSignIn("every area unreachable", "unreachable")
 }
 
 // A scanner's clock can be hours ahead. Its upload's result is dated no later

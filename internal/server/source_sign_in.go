@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/ilunesec/ilune/internal/access"
 	"github.com/ilunesec/ilune/internal/apiserver"
@@ -43,20 +44,27 @@ func sourceSignIn(row db.ScannerSourcesRow) *apiserver.SignIn {
 }
 
 // shownSignIn returns what an upload proves about signing in to the source: an
-// area that was read proves that it worked. An upload that failed as a whole
-// proves nothing.
+// area that was read proves that it worked, and only unreachable areas prove
+// that the source did not answer. An upload that failed as a whole proves
+// nothing.
 func shownSignIn(result ingest.Result) string {
-	if result.Problem != "" {
+	units := result.Coverage
+	read := func(unit ingest.UnitResult) bool {
+		return unit.Status == record.StatusComplete || unit.Status == record.StatusPartial
+	}
+	refused := func(unit ingest.UnitResult) bool { return unit.Reason == fetch.ReasonSignInFailed }
+	answered := func(unit ingest.UnitResult) bool {
+		return unit.Status != record.StatusFailed || unit.Reason != fetch.ReasonUnreachable
+	}
+	switch {
+	case result.Problem != "" || len(units) == 0:
 		return ""
+	case slices.ContainsFunc(units, read):
+		return string(apiserver.SignedIn)
+	case slices.ContainsFunc(units, refused):
+		return string(apiserver.SignInFailed)
+	case !slices.ContainsFunc(units, answered):
+		return string(apiserver.Unreachable)
 	}
-	failed := ""
-	for _, unit := range result.Coverage {
-		switch {
-		case unit.Status == record.StatusComplete || unit.Status == record.StatusPartial:
-			return string(apiserver.SignedIn)
-		case unit.Reason == fetch.ReasonSignInFailed:
-			failed = string(apiserver.SignInFailed)
-		}
-	}
-	return failed
+	return ""
 }
