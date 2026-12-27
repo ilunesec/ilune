@@ -120,6 +120,19 @@ If a source is due while an earlier scan request or upload is still in progress,
 not open a second request. It logs `scan.scheduled` (`denied`) in the audit log once per interval and
 checks the source again every minute.
 
+## Follow a requested scan
+
+The source and scanner pages show what Ilune knows about a pending request:
+
+- **Waiting for `<scanner>`**: the scanner has not picked up the request.
+- **`<scanner>` is working on it**: the scanner picked it up and has been in contact within the last
+  2 minutes. The scan might still wait behind the scanner's other scans.
+- **`<scanner>` picked it up, but has not been in contact since `<time>`**: Ilune does not know
+  whether the scan is still running. Check the scanner's output.
+
+`ilune run` checks in every 30 seconds while it scans. An older `ilune` does not, so during a long
+scan its requests show the last message even though the scan might still be running.
+
 ## Cancel a stuck scan request or abandoned upload
 
 A source blocks new scan requests while an existing request is open or an upload run remains

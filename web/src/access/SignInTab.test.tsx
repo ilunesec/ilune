@@ -142,11 +142,10 @@ describe("The Sign-in tab for each role", () => {
   it("is not offered to an Operator, who asks for no sign-in methods", async () => {
     const plane = controlPlane({
       "GET /me": { status: 200, body: { ...admin, role: "operator", subject: "priya" } },
-      "GET /tokens": { status: 200, body: [] },
     });
     const { router } = renderApp("/access/sign-in", { controlPlane: plane });
-    expect(await screen.findByRole("heading", { name: "Your tokens" })).toBeVisible();
-    expect(router.state.location.pathname).toBe("/access/tokens");
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/");
     expect(screen.queryByRole("link", { name: "Sign-in" })).toBeNull();
     expect(plane.requests.some((request) => request.url.includes("/sign-in"))).toBe(false);
   });

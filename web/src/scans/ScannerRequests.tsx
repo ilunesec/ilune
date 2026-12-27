@@ -119,7 +119,7 @@ function byUrgency(a: Open, b: Open): number {
 }
 
 /**
- * The scans waiting for these scanners, and those they did not pick up, with Cancel or Request
+ * The scans waiting for these scanners, and those they did not upload, with Cancel or Request
  * again.
  */
 export function ScannerRequests(props: {
@@ -144,7 +144,7 @@ export function ScannerRequests(props: {
   const unknown =
     props.scans.load === "failed" ? (
       <p className="problem" role="alert">
-        Ilune could not load the latest scans, so scans a scanner did not pick up are not listed.
+        Ilune could not load the latest scans, so scans a scanner did not upload are not listed.
         Refresh to try again.
       </p>
     ) : null;

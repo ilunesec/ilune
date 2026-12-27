@@ -49,10 +49,10 @@ Role-scoped API tokens expire after at most 90 days. `GET /api/v1/health` report
 within 30 days under `api_tokens.expiring` and expired tokens still being presented under
 `api_tokens.expired_in_use`.
 
-Create a replacement token under **User management** > **Tokens**, update the script or integration
-that presents the old token, and select **Revoke** on the old token row (or follow the API commands
-in [Scan from a pipeline](../get-started/pipeline.md#replace-the-token)). Administrators can view
-and revoke tokens created by any user.
+Create a replacement token under **Your settings**, update the script or integration that presents
+the old token, and select **Revoke** on the old token row (or follow the API commands in
+[Scan from a pipeline](../get-started/pipeline.md#replace-the-token)). Administrators can view and
+revoke tokens created by any user under **User management** > **Tokens**.
 
 A revoked token stops working at once. If something still presents it, such as a script that you
 missed or someone who holds a leaked copy, the audit log shows **Used a revoked token**, at most

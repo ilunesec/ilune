@@ -374,3 +374,47 @@ func TestAScannerRetiredDuringItsUploadIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// A request is in progress while the scanner that picked it up is in contact. A
+// check-in without run counts as contact but not as another try.
+func TestAPickedUpRequestIsInProgressWhileTheScannerIsInContact(t *testing.T) {
+	f := newInventoryFixture(t)
+	scannerID, token := f.newScanner()
+	f.requestScan(http.StatusAccepted, nil)
+	ping := func(run bool) {
+		f.expect(http.StatusOK, http.MethodPost, "/api/v1/ping", token, map[string]any{
+			"version": "0.4.0", "host": "scan01", "run": run,
+			"sources": []map[string]string{{"name": "tenant-one", "integration": "fake"}},
+		})
+	}
+	check := func(when string, tries float64, inProgress any) {
+		got := f.get("/api/v1/scanners/" + scannerID).body
+		requests, _ := got["scan_requests"].([]any)
+		request, _ := requests[0].(map[string]any)
+		if request["tries"] != tries || request["in_progress"] != inProgress {
+			t.Errorf("%s: tries %v, in_progress %v; want %v and %v", when, request["tries"],
+				request["in_progress"], tries, inProgress)
+		}
+	}
+	silentFor := func(interval string) {
+		inWorkspaceAsOwner(t, f.access.Workspace,
+			`UPDATE scanners SET last_contact_at = now() - interval '`+interval+`'`)
+	}
+
+	check("before the scanner asks", 0, nil)
+	ping(false)
+	check("after a check that takes nothing", 0, nil)
+	ping(true)
+	check("picked up", 1, true)
+	silentFor("1 minute")
+	check("silent for 1 minute", 1, true)
+	silentFor("3 minutes")
+	check("silent for 3 minutes", 1, false)
+	ping(false)
+	check("back in contact", 1, true)
+	stream := f.stream([]record.Line{app(1, "billing")}, record.StatusComplete, "tenant-1")
+	if res := f.uploadAs(token, f.source, stream); res.status != http.StatusCreated {
+		t.Fatalf("upload = %d: %s", res.status, res.raw)
+	}
+	check("uploaded", 1, nil)
+}

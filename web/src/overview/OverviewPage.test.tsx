@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { daysBefore, utcDay } from "@/overview/counts";
 import { fakeControlPlane, renderApp } from "@/test/render";
@@ -1049,5 +1049,57 @@ describe("the age panel and the top owners", () => {
     for (const title of ["Stored secrets", "Age", "Top owners"]) {
       expect(within(panel(title)).getByText("Loading…")).toBeVisible();
     }
+  });
+});
+
+describe("the overview while a scan is requested", () => {
+  const PANELS = [
+    "/identities/daily-counts",
+    "/identities/summary",
+    "/identities/breakdown",
+    "/findings/summary",
+    "/identities/facets",
+    "/identities",
+    "/events",
+    "/sources",
+    "/health",
+  ];
+
+  it("reloads every panel when the scan finishes, and not before", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let state = "pending";
+    const plane = controlPlane({
+      "GET /scanners": () => ({
+        status: 200,
+        body: [
+          {
+            ...lateScanner,
+            scan_requests: [{ id: "request-1", source_id: ENTRA, state, requested_at: ago(0) }],
+          },
+        ],
+      }),
+    });
+    const sent = (path: string) =>
+      plane.requests.filter((request) => new URL(request.url).pathname === `/api/v1${path}`).length;
+    const counts = () => PANELS.map(sent);
+    renderApp("/", { controlPlane: plane });
+    await ready();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    const loaded = counts();
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(sent("/scanners")).toBeGreaterThan(1);
+    expect(counts()).toEqual(loaded);
+
+    state = "uploaded";
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    const unchanged = () => PANELS.filter((path, index) => sent(path) <= (loaded[index] ?? 0));
+    await waitFor(() => expect(unchanged()).toEqual([]));
+
+    const after = [...counts(), sent("/scanners")];
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect([...counts(), sent("/scanners")]).toEqual(after);
+    expect([sent("/me"), sent("/integrations")]).toEqual([1, 1]);
+    vi.useRealTimers();
   });
 });

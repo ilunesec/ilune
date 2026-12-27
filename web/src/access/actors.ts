@@ -27,6 +27,13 @@ export function isMe(me: Me, person: Person): boolean {
   return me.kind === "user" && me.issuer === person.issuer && me.subject === person.subject;
 }
 
+/** Whether the actor string names the signed-in person. */
+export function isMyActor(me: Me, actor: string): boolean {
+  const { issuer, subject } = me;
+  if (issuer === undefined || subject === undefined) return false;
+  return actor === actorOf({ issuer, subject });
+}
+
 /** The prefixes of actors that are not people. */
 const NOT_PEOPLE: readonly [string, string][] = [
   ["api_token:", "An API token"],

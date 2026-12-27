@@ -90,6 +90,17 @@ updates:
       docs-tools:
         patterns: ["*"]
 
+  # zizmor, which checks the workflows.
+  - package-ecosystem: uv
+    directory: /tools/workflows
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      workflow-tools:
+        patterns: ["*"]
+
   - package-ecosystem: npm
     directory: /tools/bats
     schedule:
