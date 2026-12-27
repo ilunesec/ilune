@@ -8,7 +8,7 @@ bats_require_minimum_version 1.5.0
 readonly REGISTRY_IMAGE="registry:3.1.4@sha256:5899cc96578f6bebce9d7cf8a910ced5f15b42ca5914544d2552ba8e89cfb92a"
 
 setup_file() {
-  export CONTAINER="lume-test-release-registry-$$"
+  export CONTAINER="ilune-test-release-registry-$$"
   docker run -d --name "$CONTAINER" -p 127.0.0.1::5000 "$REGISTRY_IMAGE" >/dev/null
   PORT=$(docker port "$CONTAINER" 5000/tcp | head -n 1)
   export PORT=${PORT##*:}
