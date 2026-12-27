@@ -65,7 +65,7 @@ jobs:
           tools/check-docker.sh --image ilune-server:ci-amd64 ilune:ci-amd64 \
             ilune-server:ci-arm64 ilune:ci-arm64
       # A scan does not show that an image runs. The runner is ARM, so these run without emulation.
-      # The smoke test starts the Intel images.
+      # The smoke test starts the Intel server image.
       - name: Start the ARM images
         run: |
           docker run --rm ilune-server:ci-arm64 --version
