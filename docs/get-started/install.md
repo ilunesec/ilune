@@ -132,7 +132,8 @@ ilune --version
 ```
 
 Once official releases are published, you can download and verify signed release archives instead
-(see [Verify a release](verify.md)).
+(see [Verify a release](verify.md)). The macOS binaries aren't signed by Apple, so macOS may block
+a downloaded `ilune`; see [Allow ilune on macOS](verify.md#allow-ilune-on-macos).
 
 ## 4. Run a scanner beside the control plane
 

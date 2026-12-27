@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -42,7 +43,8 @@ func newRunCmd() *cobra.Command {
 			"server section, scan the sources its reply asks for, at most 4 at a time, " +
 			"upload each as it ends, then wait --cycle before pinging again. While it scans, " +
 			"it also pings every 30 s, so that Ilune knows it is still working. Scans only on " +
-			"request. A failed ping or upload is tried again next cycle and never stops the " +
+			"request. At the start it also tests the sign-in of each source, and reports each " +
+			"conclusive result. A failed ping or upload is tried again next cycle and never stops the " +
 			"loop. Nothing is kept on disk between cycles. Stopping it (Ctrl-C or SIGTERM) " +
 			"cancels the scans in progress without uploading them, so the next start runs " +
 			"them, and exits 0. Needs a scanner token.",
@@ -79,9 +81,10 @@ func runService(ctx context.Context, opts runOptions, stdout, stderr io.Writer) 
 	report.Run = true
 	s := &service{
 		file: file, up: up, report: report,
-		stdout: &lockedWriter{w: stdout}, stderr: &lockedWriter{w: stderr},
+		stdout: &lockedWriter{w: stdout}, stderr: &lockedWriter{w: stderr}, every: opts.cycle,
 	}
 	s.note(fmt.Sprintf("started; pinging %s every %s", up.server, opts.cycle))
+	defer s.signInTests.Wait()
 	for {
 		s.cycle(ctx)
 		if err := sleep(ctx, opts.cycle); err != nil {
@@ -97,6 +100,10 @@ type service struct {
 	up             *uploader
 	report         pingReport
 	stdout, stderr io.Writer
+	every          time.Duration // --cycle
+	// The tests of the sign-ins start once, after the first ping.
+	testSignIns sync.Once
+	signInTests sync.WaitGroup
 }
 
 func (s *service) note(text string) {
@@ -112,6 +119,9 @@ func (s *service) cycle(ctx context.Context) {
 		var reply pingReply
 		reply, err = s.up.ping(ctx, s.report, s.note)
 		if err == nil {
+			s.testSignIns.Do(func() {
+				s.signInTests.Go(func() { s.reportSignIns(ctx) })
+			})
 			s.scanAll(ctx, s.requested(reply, sources), sources)
 			return
 		}

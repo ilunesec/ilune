@@ -1330,10 +1330,34 @@ export interface components {
              * @description When a ping last named the source or the scanner last uploaded it.
              */
             reported_at?: string;
+            sign_in?: components["schemas"]["SignIn"];
         };
         ReportedSource: {
             name: string;
             integration: string;
+            sign_in?: components["schemas"]["SignInReport"];
+        };
+        /**
+         * @description `signed_in`: the scanner read from the source. `sign_in_failed`: it got no credential, or
+         *     the source refused it. `unreachable`: the source did not answer. `setup_failed`: the
+         *     scanner's configuration or environment is not complete.
+         * @enum {string}
+         */
+        SignInResult: "signed_in" | "sign_in_failed" | "unreachable" | "setup_failed";
+        /** @description A sign-in the scanner tested. Only in a ping. */
+        SignInReport: {
+            result: components["schemas"]["SignInResult"];
+            /** @description How long ago the test began. */
+            age_seconds: number;
+        };
+        /**
+         * @description The latest the scanner showed about signing in to the source, from a test or from an
+         *     upload. Absent until then, which never means that the sign-in works.
+         */
+        SignIn: {
+            result: components["schemas"]["SignInResult"];
+            /** Format: date-time */
+            checked_at: string;
         };
         ScannerScanRequest: {
             /** @description Sources on the scanner's list, by name or ID; all of them when absent. */

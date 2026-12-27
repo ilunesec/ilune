@@ -723,6 +723,30 @@ func (e SignInProviderType) Valid() bool {
 	}
 }
 
+// Defines values for SignInResult.
+const (
+	SetupFailed  SignInResult = "setup_failed"
+	SignInFailed SignInResult = "sign_in_failed"
+	SignedIn     SignInResult = "signed_in"
+	Unreachable  SignInResult = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the SignInResult enum.
+func (e SignInResult) Valid() bool {
+	switch e {
+	case SetupFailed:
+		return true
+	case SignInFailed:
+		return true
+	case SignedIn:
+		return true
+	case Unreachable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SignInSettingsType.
 const (
 	SignInSettingsTypeEntra  SignInSettingsType = "entra"
@@ -2085,6 +2109,9 @@ type ReportRowRef struct {
 type ReportedSource struct {
 	Integration string `json:"integration"`
 	Name        string `json:"name"`
+
+	// SignIn A sign-in the scanner tested. Only in a ping.
+	SignIn *SignInReport `json:"sign_in,omitempty"`
 }
 
 // Role Viewer reads; Operator also manages sources, scans, uploads and
@@ -2335,6 +2362,10 @@ type ScannerSource struct {
 	// ReportedAt When a ping last named the source or the scanner last uploaded it.
 	ReportedAt *time.Time `json:"reported_at,omitempty"`
 
+	// SignIn The latest the scanner showed about signing in to the source, from a test or from an
+	// upload. Absent until then, which never means that the sign-in works.
+	SignIn *SignIn `json:"sign_in,omitempty"`
+
 	// State `configured` if the scanner's latest ping named the source, or the scanner has
 	// uploaded it since that ping.
 	State ScannerSourceState `json:"state"`
@@ -2372,6 +2403,17 @@ type SchedulerHealth struct {
 
 // SchedulerHealthState not_responding when the last heartbeat is more than a minute old: the scheduler or the control plane has stopped, so no scheduled scans are being requested.
 type SchedulerHealthState string
+
+// SignIn The latest the scanner showed about signing in to the source, from a test or from an
+// upload. Absent until then, which never means that the sign-in works.
+type SignIn struct {
+	CheckedAt time.Time `json:"checked_at"`
+
+	// Result `signed_in`: the scanner read from the source. `sign_in_failed`: it got no credential, or
+	// the source refused it. `unreachable`: the source did not answer. `setup_failed`: the
+	// scanner's configuration or environment is not complete.
+	Result SignInResult `json:"result"`
+}
 
 // SignInProvider defines model for SignInProvider.
 type SignInProvider struct {
@@ -2444,6 +2486,22 @@ type SignInProviders struct {
 	// TotpRequired Whether local accounts must give a one-time code at every sign-in, as this server is configured (ILUNE_REQUIRE_TOTP); Dex must be given the same value, which the Compose file does. Single sign-on providers ask for their own second factor. Absent when sign-in is managed outside Ilune.
 	TotpRequired *bool `json:"totp_required,omitempty"`
 }
+
+// SignInReport A sign-in the scanner tested. Only in a ping.
+type SignInReport struct {
+	// AgeSeconds How long ago the test began.
+	AgeSeconds int `json:"age_seconds"`
+
+	// Result `signed_in`: the scanner read from the source. `sign_in_failed`: it got no credential, or
+	// the source refused it. `unreachable`: the source did not answer. `setup_failed`: the
+	// scanner's configuration or environment is not complete.
+	Result SignInResult `json:"result"`
+}
+
+// SignInResult `signed_in`: the scanner read from the source. `sign_in_failed`: it got no credential, or
+// the source refused it. `unreachable`: the source did not answer. `setup_failed`: the
+// scanner's configuration or environment is not complete.
+type SignInResult string
 
 // SignInSettingsType entra is Microsoft Entra ID, pinned to one tenant. google is Google Workspace, limited to its domains. github is GitHub, limited to members of its organizations. oidc is any other OpenID Connect provider, such as Okta; it may have no client secret and sign in as a public client with PKCE.
 type SignInSettingsType string

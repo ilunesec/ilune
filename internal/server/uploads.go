@@ -201,7 +201,7 @@ func (h *handlers) recordUpload(
 	}
 	stopped := result.Outcome == record.OutcomeFailed || result.Outcome == record.OutcomeCancelled
 	pending, err := h.access.RecordUpload(ctx, p, access.Uploaded{
-		Source: source, Run: result.Run, Stopped: stopped,
+		Source: source, Run: result.Run, Stopped: stopped, SignIn: shownSignIn(result),
 	}, report)
 	if err != nil {
 		h.logger.Error("record an upload's scan requests", "source", source, "actor", p.Actor(),

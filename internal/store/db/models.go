@@ -310,11 +310,13 @@ type Scanner struct {
 }
 
 type ScannerSource struct {
-	WorkspaceID uuid.UUID
-	ScannerID   uuid.UUID
-	SourceID    uuid.UUID
-	AddedAt     time.Time
-	ReportedAt  pgtype.Timestamptz
+	WorkspaceID     uuid.UUID
+	ScannerID       uuid.UUID
+	SourceID        uuid.UUID
+	AddedAt         time.Time
+	ReportedAt      pgtype.Timestamptz
+	SignInResult    pgtype.Text
+	SignInCheckedAt pgtype.Timestamptz
 }
 
 type Source struct {

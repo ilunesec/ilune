@@ -7,8 +7,12 @@ ARG ILUNE_COMMIT_DATE=""
 # Set to experimental to build in the unfinished connectors, which releases leave out.
 ARG GO_TAGS=""
 
+# The stages that run commands use the builder's own processor (BUILDPLATFORM), also for an image for
+# another one. Go cross-compiles, and the web UI and license files are the same everywhere. Nothing
+# then runs emulated, and the final stages only copy.
+
 # The web UI's packages, installed with the pnpm version and hash that web/package.json pins.
-FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS web-deps
+FROM --platform=$BUILDPLATFORM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS web-deps
 WORKDIR /web
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable pnpm
@@ -21,7 +25,7 @@ FROM web-deps AS web
 COPY web/ ./
 RUN pnpm build
 
-FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS source
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS source
 WORKDIR /src
 COPY go.mod go.sum ./
 # The caches survive between builds on one machine and never reach the image.
@@ -33,15 +37,21 @@ COPY . .
 # rebuilds the binaries and nothing before them.
 FROM source AS build
 ARG ILUNE_VERSION ILUNE_COMMIT ILUNE_COMMIT_DATE GO_TAGS
+# BuildKit sets these to the platform of the image being built.
+ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -tags "${GO_TAGS}" -ldflags "-s -w -X main.version=${ILUNE_VERSION} \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -tags "${GO_TAGS}" -ldflags "-s -w -X main.version=${ILUNE_VERSION} \
     -X main.commit=${ILUNE_COMMIT} -X main.commitDate=${ILUNE_COMMIT_DATE}" \
     -o /ilune-server ./cmd/ilune-server
 
 FROM source AS build-scanner
 ARG ILUNE_VERSION ILUNE_COMMIT ILUNE_COMMIT_DATE GO_TAGS
+# BuildKit sets these to the platform of the image being built.
+ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -tags "${GO_TAGS}" -ldflags "-s -w -X main.version=${ILUNE_VERSION} \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -tags "${GO_TAGS}" -ldflags "-s -w -X main.version=${ILUNE_VERSION} \
     -X main.commit=${ILUNE_COMMIT} -X main.commitDate=${ILUNE_COMMIT_DATE}" \
     -o /ilune ./cmd/ilune
 

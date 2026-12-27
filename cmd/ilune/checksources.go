@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -53,6 +54,7 @@ type checkResult struct {
 	Predictions []prediction `json:"predictions"`
 	Error       string       `json:"error,omitempty"`
 	code        int
+	signIn      signInTest
 }
 
 // prediction is one coverage unit's predicted access.
@@ -119,21 +121,31 @@ func checkSource(ctx context.Context, source scanconfig.Source) checkResult {
 		Source: source.Key, Integration: source.Integration,
 		Predictions: []prediction{},
 	}
+	result.signIn = signInTest{name: source.Name, started: time.Now()}
 	ready, err := prepareSource(source)
 	if err != nil {
 		result.Error, result.code = err.Error(), cli.ExitUsage
+		result.signIn.result = setupFailed
 		return result
 	}
+	client, watch := watchSignIn(ctx, ready.client)
 	meta := ready.connector.Metadata()
 	request := sdk.Request{
 		Config: ready.config,
-		HTTP:   discovery.ReadOnly(ready.client, meta.ReadOnlyPosts, meta.ReadOnlyTargets),
+		HTTP:   discovery.ReadOnly(client, meta.ReadOnlyPosts, meta.ReadOnlyTargets),
 	}
 	predictions, err := ready.connector.Check(ctx, request)
 	if err != nil {
 		result.Error, result.code = err.Error(), cli.ExitFailed
+		result.signIn.result = watch.result(false)
+		// A check that fails before its first request has a setting it cannot use.
+		if ctx.Err() == nil && !watch.sent() {
+			result.signIn.result = setupFailed
+		}
 		return result
 	}
+	result.signIn.result = watch.result(slices.ContainsFunc(predictions,
+		func(p sdk.Prediction) bool { return p.Access == sdk.AccessSufficient }))
 	for _, p := range predictions {
 		result.Predictions = append(result.Predictions,
 			prediction{Unit: string(p.Unit), Access: p.Access, Detail: p.Detail})
