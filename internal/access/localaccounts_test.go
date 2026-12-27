@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ilunesec/ilune/internal/access"
 	"github.com/ilunesec/ilune/internal/dexadmin"
@@ -24,6 +25,8 @@ type fakeAccounts struct {
 	resets                   []string
 	locks                    []string // user IDs Lock was asked to lock, in order
 	afterReset, beforeDelete func()
+	// afterSet runs after Dex has a password that the owner chose.
+	afterSet func()
 	// deleteErr is returned by Delete after the caller has disconnected.
 	deleteErr error
 	// setErr is returned after a password change is applied, and lockErr by
@@ -70,6 +73,9 @@ func (f *fakeAccounts) SetPassword(_ context.Context, userID, password string) e
 		return dexadmin.ErrNotFound
 	}
 	f.accounts[userID] = password
+	if f.afterSet != nil {
+		f.afterSet()
+	}
 	return f.setErr
 }
 
@@ -623,6 +629,9 @@ func TestADisabledPersonHasNoAccessUntilReset(t *testing.T) {
 	if _, err := service.ResetLocalPassword(ctx, alice, carol); err != nil {
 		t.Fatalf("reset: %v", err)
 	}
+	// Signing in again after the reset gives a newer token.
+	carol.IssuedAt = time.Now()
+	service.Verifier = fixedVerifier{raw: carolToken, identity: carol}
 	if got, err := authenticate(service, carolToken); err != nil || got.Role != access.RoleOperator {
 		t.Errorf("carol after the reset = %+v, %v; want operator", got, err)
 	}

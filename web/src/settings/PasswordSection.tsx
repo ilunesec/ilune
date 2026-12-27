@@ -41,37 +41,45 @@ function read(form: HTMLFormElement, name: Field): string {
 }
 
 /**
- * True if Dex changed the password but could not end the sessions. The change stands, so never
+ * The message of a change that Dex made although a later step failed. The change stands, so never
  * tell the person it may not have happened, or they would retry with the old password.
  */
-function sessionsKept(error: Error | undefined): boolean {
-  return (
-    error instanceof ApiError &&
+function failureAfterChange(error: Error | undefined): string | undefined {
+  return error instanceof ApiError &&
     error.status === 500 &&
     error.message.startsWith("the password changed")
+    ? error.message
+    : undefined;
+}
+
+/** What is still open after a change that only partly worked. */
+function StillOpen({ message }: { message: string }) {
+  return (
+    <>
+      <strong>Password changed,</strong>{" "}
+      {message.includes("recording the change failed")
+        ? "but Ilune could not record when, so open pages may still work."
+        : "but Ilune could not end your sign-in sessions. A browser with one can sign in again " +
+          "without the new password."}{" "}
+      Change it again, with the new password as the current one.
+    </>
   );
 }
 
 function ChangeOutcome({ call }: { call: ReturnType<typeof useAccountCall> }) {
-  const kept = call.state === "failed" && sessionsKept(call.error);
+  const partly = call.state === "failed" ? failureAfterChange(call.error) : undefined;
   return (
     <>
       <p className="settings-done" aria-live="polite">
         {call.state === "done" ? (
           <>
-            <strong>Password changed.</strong> Your sign-in sessions have ended, so signing in again
-            needs the new password. Pages already open, this one included, keep working until their
-            sign-in expires.
+            <strong>Password changed.</strong> You are signed out everywhere. Sign in again with the
+            new password.
           </>
         ) : null}
-        {kept ? (
-          <>
-            <strong>Password changed,</strong> but Ilune could not end your other sign-in sessions.
-            To end them, change it again, with the new password as the current one.
-          </>
-        ) : null}
+        {partly === undefined ? null : <StillOpen message={partly} />}
       </p>
-      {call.state === "failed" && call.error !== undefined && !kept ? (
+      {call.state === "failed" && call.error !== undefined && partly === undefined ? (
         <p className="form-error" role="alert">
           {refusalWords(
             call.error,
@@ -145,6 +153,9 @@ function ChangePassword() {
           />
         </label>
       </div>
+      <p className="muted settings-text">
+        Changing it signs you out everywhere, this page included.
+      </p>
       <div className="inline actions">
         <button type="submit" className="btn primary" disabled={pending}>
           {pending ? "Changing…" : "Change password"}

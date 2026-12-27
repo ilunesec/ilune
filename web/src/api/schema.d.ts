@@ -48,7 +48,9 @@ export interface paths {
          *     sessions, the change is recorded and the answer is 500 saying so.
          *     The new one needs at least 15 characters and at most 72 bytes, the
          *     part bcrypt reads. Changing it ends the person's sessions at the
-         *     provider. A person who signs in through another provider: 409. An API
+         *     provider and refuses the ID tokens issued before, the caller's
+         *     included. If the change cannot be recorded, the answer is 500 saying
+         *     that open pages may still work. A person who signs in through another provider: 409. An API
          *     token cannot call it.
          */
         post: operations["changeMyPassword"];
@@ -339,8 +341,9 @@ export interface paths {
         put?: never;
         /**
          * Give a local account a new password
-         * @description Ends the account's sessions, enables it if it was disabled, and returns
-         *     the new password only in this response. Answers 409 for a person from
+         * @description Ends the account's sessions, refuses the ID tokens issued before,
+         *     enables it if it was disabled, and returns the new password only in
+         *     this response. Answers 409 for a person from
          *     another provider.
          */
         post: operations["resetLocalPassword"];

@@ -156,10 +156,31 @@ func (s *Service) changeAccount(
 		}
 		detail["sessions_ended"] = false
 	}
-	return errors.Join(err, s.Audit(dex, p, Event{
+	return errors.Join(err, s.recordChange(dex, p, Event{
 		Action: action, Target: p.Issuer + "#" + p.Subject, Outcome: OutcomeSucceeded,
 		Detail: detail,
 	}))
+}
+
+// recordChange records a change that a person made to their own account. For a
+// new password it also stores when, in the same transaction.
+func (s *Service) recordChange(ctx context.Context, p Principal, event Event) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditTimeout)
+	defer cancel()
+	newPassword := event.Action == actionPasswordChanged
+	err := s.Store.InWorkspace(ctx, p.Workspace, func(q *db.Queries) error {
+		if newPassword {
+			err := markPasswordChanged(ctx, q, Identity{Issuer: p.Issuer, Subject: p.Subject})
+			if err != nil {
+				return err
+			}
+		}
+		return Record(ctx, q, p, event)
+	})
+	if newPassword && err != nil {
+		return fmt.Errorf("%w: %w", ErrChangeNotRecorded, err)
+	}
+	return err
 }
 
 // ownLocalAccount returns the signed-in person's local account. API tokens,

@@ -222,7 +222,7 @@ func (q *Queries) FindAPIToken(ctx context.Context, tokenHash []byte) (FindAPITo
 }
 
 const findUser = `-- name: FindUser :one
-SELECT name, role, last_seen_at, disabled_at FROM users
+SELECT name, role, last_seen_at, disabled_at, password_changed_at FROM users
 WHERE issuer = $1 AND subject = $2
 `
 
@@ -232,10 +232,11 @@ type FindUserParams struct {
 }
 
 type FindUserRow struct {
-	Name       string
-	Role       pgtype.Text
-	LastSeenAt pgtype.Timestamptz
-	DisabledAt pgtype.Timestamptz
+	Name              string
+	Role              pgtype.Text
+	LastSeenAt        pgtype.Timestamptz
+	DisabledAt        pgtype.Timestamptz
+	PasswordChangedAt pgtype.Timestamptz
 }
 
 func (q *Queries) FindUser(ctx context.Context, arg FindUserParams) (FindUserRow, error) {
@@ -246,6 +247,7 @@ func (q *Queries) FindUser(ctx context.Context, arg FindUserParams) (FindUserRow
 		&i.Role,
 		&i.LastSeenAt,
 		&i.DisabledAt,
+		&i.PasswordChangedAt,
 	)
 	return i, err
 }
@@ -665,6 +667,23 @@ type SetDisabledParams struct {
 // Disables a person, or enables them again with a NULL time.
 func (q *Queries) SetDisabled(ctx context.Context, arg SetDisabledParams) error {
 	_, err := q.db.Exec(ctx, setDisabled, arg.DisabledAt, arg.Issuer, arg.Subject)
+	return err
+}
+
+const setPasswordChanged = `-- name: SetPasswordChanged :exec
+UPDATE users SET password_changed_at = $1::timestamptz
+WHERE issuer = $2 AND subject = $3
+`
+
+type SetPasswordChangedParams struct {
+	ChangedAt time.Time
+	Issuer    string
+	Subject   string
+}
+
+// Records when a person's password was reset or changed.
+func (q *Queries) SetPasswordChanged(ctx context.Context, arg SetPasswordChangedParams) error {
+	_, err := q.db.Exec(ctx, setPasswordChanged, arg.ChangedAt, arg.Issuer, arg.Subject)
 	return err
 }
 

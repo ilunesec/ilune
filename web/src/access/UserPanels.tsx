@@ -119,9 +119,9 @@ export function PasswordPanel({ user, onClose }: { user: User; onClose: () => vo
       onConfirm={() => reset.mutate(user)}
       onCancel={close}
     >
-      <strong>Give {user.name} a new password?</strong> Their current one stops working and their
-      sign-in sessions end, though a page they already have open can keep working until its sign-in
-      expires. Ilune shows the new one once, for you to pass on.
+      <strong>Give {user.name} a new password?</strong> Their current one stops working, their
+      sign-in sessions end and pages they have open must sign in again. Ilune shows the new one
+      once, for you to pass on.
       {user.disabled_at === undefined ? null : " This also enables the account."}
     </Confirm>
   );

@@ -313,7 +313,7 @@ func accessRefusal(err error) *refusal {
 // For these unexpected errors, the caller is shown the message, because it says
 // what to do next.
 var actionableErrors = []error{
-	access.ErrResetNotRecorded, dexadmin.ErrPasswordSessionsKept,
+	access.ErrResetNotRecorded, access.ErrChangeNotRecorded, dexadmin.ErrPasswordSessionsKept,
 	dexadmin.ErrLockSessionsKept, dexadmin.ErrLockPasswordKept,
 }
 

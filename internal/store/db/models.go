@@ -354,16 +354,17 @@ type UnitStatus struct {
 }
 
 type User struct {
-	WorkspaceID uuid.UUID
-	Issuer      string
-	Subject     string
-	Name        string
-	GrantedBy   pgtype.Text
-	GrantedAt   pgtype.Timestamptz
-	Role        pgtype.Text
-	FirstSeenAt pgtype.Timestamptz
-	LastSeenAt  pgtype.Timestamptz
-	DisabledAt  pgtype.Timestamptz
+	WorkspaceID       uuid.UUID
+	Issuer            string
+	Subject           string
+	Name              string
+	GrantedBy         pgtype.Text
+	GrantedAt         pgtype.Timestamptz
+	Role              pgtype.Text
+	FirstSeenAt       pgtype.Timestamptz
+	LastSeenAt        pgtype.Timestamptz
+	DisabledAt        pgtype.Timestamptz
+	PasswordChangedAt pgtype.Timestamptz
 }
 
 type WorkerStatus struct {
