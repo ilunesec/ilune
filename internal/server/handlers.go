@@ -246,7 +246,7 @@ func (h *handlers) writeError(w http.ResponseWriter, r *http.Request, err error)
 		status, title = http.StatusRequestEntityTooLarge, "Request too large"
 	case errors.As(err, &bad):
 		status, title, detail = http.StatusBadRequest, "Bad request", bad.message
-	case overRequestLimit(err):
+	case answersAsBusy(err):
 		h.logger.Warn("request over its database time limit", "method", r.Method,
 			"path", r.URL.Path, "error", err)
 		status, title = http.StatusServiceUnavailable, "Busy"
@@ -258,6 +258,12 @@ func (h *handlers) writeError(w http.ResponseWriter, r *http.Request, err error)
 	}
 	problem.Title, problem.Status = title, status
 	h.writeProblem(w, r, problem, detail)
+}
+
+// answersAsBusy reports whether to ask the caller to try again. An error with an
+// actionable message is excluded, because it says what has already happened.
+func answersAsBusy(err error) bool {
+	return overRequestLimit(err) && internalDetail(err) == ""
 }
 
 // refusal says how to answer an access error. detail is true if the error
