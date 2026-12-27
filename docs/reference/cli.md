@@ -188,7 +188,7 @@ Flags:
 
 ## ilune ping
 
-Check the sign-in of each source --source selects, as ilune check does, then report this scanner to the control plane in the configuration's server section: its version, its host name, and every source in the file by name and integration, never a setting or a credential. Prints the control plane's response and any requested scans. Requires a scanner token. Optional in a pipeline because each upload also reports the scanner. Exits with the worst result.
+Check the sign-in of each source --source selects, as ilune check does, then report this scanner to the control plane in the configuration's server section: its version, its host name, every source in the file by name and integration, and the sign-in result of each source whose check is conclusive, never a setting or a credential. Prints the control plane's response and any requested scans. Requires a scanner token. Optional in a pipeline because each upload also reports the scanner. Exits with the worst result.
 
 ```text
 Usage:
@@ -205,7 +205,7 @@ Flags:
 
 ## ilune run
 
-Run until stopped. Each cycle, ping the control plane in the configuration's server section, scan the sources its reply asks for, at most 4 at a time, upload each as it ends, then wait --cycle before pinging again. While it scans, it also pings every 30 s, so that Ilune knows it is still working. Scans only on request. A failed ping or upload is tried again next cycle and never stops the loop. Nothing is kept on disk between cycles. Stopping it (Ctrl-C or SIGTERM) cancels the scans in progress without uploading them, so the next start runs them, and exits 0. Needs a scanner token.
+Run until stopped. Each cycle, ping the control plane in the configuration's server section, scan the sources its reply asks for, at most 4 at a time, upload each as it ends, then wait --cycle before pinging again. While it scans, it also pings every 30 s, so that Ilune knows it is still working. Scans only on request. At the start it also tests the sign-in of each source, and reports each conclusive result. A failed ping or upload is tried again next cycle and never stops the loop. Nothing is kept on disk between cycles. Stopping it (Ctrl-C or SIGTERM) cancels the scans in progress without uploading them, so the next start runs them, and exits 0. Needs a scanner token.
 
 ```text
 Usage:

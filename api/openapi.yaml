@@ -2048,6 +2048,8 @@ components:
           type: string
           format: date-time
           description: When a ping last named the source or the scanner last uploaded it.
+        sign_in:
+          $ref: "#/components/schemas/SignIn"
 
     ReportedSource:
       type: object
@@ -2055,6 +2057,38 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
         integration: { type: string, minLength: 1, maxLength: 100 }
+        sign_in:
+          $ref: "#/components/schemas/SignInReport"
+
+    SignInResult:
+      type: string
+      enum: [signed_in, sign_in_failed, unreachable, setup_failed]
+      description: |
+        `signed_in`: the scanner read from the source. `sign_in_failed`: it got no credential, or
+        the source refused it. `unreachable`: the source did not answer. `setup_failed`: the
+        scanner's configuration or environment is not complete.
+
+    SignInReport:
+      type: object
+      required: [result, age_seconds]
+      description: A sign-in the scanner tested. Only in a ping.
+      properties:
+        result: { $ref: "#/components/schemas/SignInResult" }
+        age_seconds:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          description: How long ago the test began.
+
+    SignIn:
+      type: object
+      required: [result, checked_at]
+      description: |
+        The latest the scanner showed about signing in to the source, from a test or from an
+        upload. Absent until then, which never means that the sign-in works.
+      properties:
+        result: { $ref: "#/components/schemas/SignInResult" }
+        checked_at: { type: string, format: date-time }
 
     ScannerScanRequest:
       type: object

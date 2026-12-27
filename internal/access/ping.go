@@ -17,6 +17,15 @@ import (
 type ReportedSource struct {
 	Name        string `json:"name"`
 	Integration string `json:"integration"`
+	// SignIn is the result of a test of the sign-in, if the ping carries one.
+	SignIn *SignInReport `json:"-"`
+}
+
+// SignInReport is a sign-in that a scanner tested AgeSeconds ago. Result is one
+// of the words that the API contract lists.
+type SignInReport struct {
+	Result     string
+	AgeSeconds int32
 }
 
 // ScannerReport is what a scanner says about itself. Ilune cannot verify it. An
@@ -72,16 +81,15 @@ func (s *Service) Ping(ctx context.Context, p Principal, report ScannerReport) (
 			return err
 		}
 		reported := matchReport(listed, report.Sources, &result)
-		notAllowed, err := notAllowedJSON(result.NotAllowed)
-		if err != nil {
-			return err
-		}
-		if err := recordContact(ctx, q, p.ScannerID, report, notAllowed); err != nil {
+		if err := recordPing(ctx, q, p.ScannerID, report, result.NotAllowed); err != nil {
 			return err
 		}
 		if err := q.MarkReportedSources(ctx, db.MarkReportedSourcesParams{
 			ScannerID: p.ScannerID, Reported: reported,
 		}); err != nil {
+			return err
+		}
+		if err := recordSignIns(ctx, q, p.ScannerID, listed, report.Sources); err != nil {
 			return err
 		}
 		result.ScanRequests, err = deliverScanRequests(ctx, q, p.ScannerID, report.Run)
@@ -93,6 +101,46 @@ func (s *Service) Ping(ctx context.Context, p Principal, report ScannerReport) (
 	return result, nil
 }
 
+// listedIndex returns where the reported source is on the list, or -1.
+func listedIndex(listed []db.ScannerSourcesRow, source ReportedSource) int {
+	return slices.IndexFunc(listed, func(row db.ScannerSourcesRow) bool {
+		return row.Name == source.Name && row.Integration == source.Integration
+	})
+}
+
+// recordPing stores the contact and the reported sources that are not allowed.
+func recordPing(
+	ctx context.Context, q *db.Queries, scanner uuid.UUID, report ScannerReport,
+	notAllowed []ReportedSource,
+) error {
+	encoded, err := notAllowedJSON(notAllowed)
+	if err != nil {
+		return err
+	}
+	return recordContact(ctx, q, scanner, report, encoded)
+}
+
+// recordSignIns stores the sign-in results of the reported sources that are on
+// the scanner's list.
+func recordSignIns(
+	ctx context.Context, q *db.Queries, scanner uuid.UUID, listed []db.ScannerSourcesRow,
+	sources []ReportedSource,
+) error {
+	for _, source := range sources {
+		i := listedIndex(listed, source)
+		if source.SignIn == nil || i < 0 {
+			continue
+		}
+		if err := q.RecordCheckedSignIn(ctx, db.RecordCheckedSignInParams{
+			ScannerID: scanner, SourceID: listed[i].SourceID, Result: source.SignIn.Result,
+			AgeSeconds: source.SignIn.AgeSeconds,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // matchReport fills result with the reported sources, listed or not. It returns
 // the IDs of the listed ones.
 func matchReport(
@@ -100,9 +148,7 @@ func matchReport(
 ) []uuid.UUID {
 	reported := []uuid.UUID{}
 	for _, source := range sources {
-		i := slices.IndexFunc(listed, func(row db.ScannerSourcesRow) bool {
-			return row.Name == source.Name && row.Integration == source.Integration
-		})
+		i := listedIndex(listed, source)
 		if i < 0 {
 			result.NotAllowed = append(result.NotAllowed, source)
 			continue
@@ -121,10 +167,12 @@ func matchReport(
 }
 
 // Uploaded describes an upload. Stopped means that the scan failed or was
-// cancelled. Such a scan does not close other scanners' requests.
+// cancelled. Such a scan does not close other scanners' requests. SignIn is what
+// the upload shows about signing in, or "" if it shows nothing.
 type Uploaded struct {
 	Source, Run uuid.UUID
 	Stopped     bool
+	SignIn      string
 }
 
 // RecordUpload closes the scan requests for an uploaded source:
@@ -175,6 +223,13 @@ func recordScannerUpload(
 		ScannerID: scanner, SourceID: upload.Source,
 	}); err != nil {
 		return nil, err
+	}
+	if upload.SignIn != "" {
+		if err := q.RecordScannedSignIn(ctx, db.RecordScannedSignInParams{
+			ScannerID: scanner, RunID: upload.Run, Result: upload.SignIn,
+		}); err != nil {
+			return nil, err
+		}
 	}
 	if err := q.LinkRunToScanRequest(ctx, db.LinkRunToScanRequestParams{
 		RunID: upload.Run, ScannerID: scanner,

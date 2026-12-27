@@ -42,6 +42,8 @@ type testControlPlane struct {
 	token   string
 	service *access.Service
 	admin   access.Principal
+	// logs is what the control plane logged.
+	logs *bytes.Buffer
 }
 
 // controlPlane runs the real API against the test database, in its own workspace, and returns its
@@ -89,7 +91,8 @@ func startControlPlane(t *testing.T) testControlPlane {
 	if err != nil {
 		t.Fatal(err)
 	}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logs := &bytes.Buffer{}
+	logger := slog.New(slog.NewTextHandler(logs, nil))
 	handler, err := server.New(server.Config{
 		Database: database, Access: service, Connectors: connectors.List(), Logger: logger,
 		Ingest: &ingest.Service{Store: database, Metadata: connectors.Find, Logger: logger},
@@ -99,7 +102,9 @@ func startControlPlane(t *testing.T) testControlPlane {
 	}
 	api := httptest.NewServer(handler)
 	t.Cleanup(api.Close)
-	return testControlPlane{address: api.URL, token: token.Value, service: service, admin: admin}
+	return testControlPlane{
+		address: api.URL, token: token.Value, service: service, admin: admin, logs: logs,
+	}
 }
 
 // createSource creates a source for the fake connector's tenant 1111 through the API.

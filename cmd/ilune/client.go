@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ilunesec/ilune/internal/cli"
@@ -41,6 +42,8 @@ type uploader struct {
 	token  string
 	client *http.Client
 	limits limits
+	// noSignIns is set once the control plane has refused sign-in results.
+	noSignIns atomic.Bool
 	// wait sleeps between retries. Tests replace it.
 	wait func(context.Context, time.Duration) error
 }
