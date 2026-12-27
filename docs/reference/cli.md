@@ -188,7 +188,7 @@ Flags:
 
 ## ilune ping
 
-Check the sign-in of each source --source selects, as ilune check does, then report this scanner to the control plane in the configuration's server section: its version, its host name, and every source in the file by name and integration, never a setting or a credential. Prints the control plane's response and any requested scans. Requires a scanner token. Optional in a pipeline because each upload also reports the scanner. Exits with the worst result.
+Check the sign-in of each source --source selects, as ilune check does, then report this scanner to the control plane in the configuration's server section: its version, its host name, every source in the file by name and integration, and the sign-in result of each source it checks, never a setting or a credential. Prints the control plane's response and any requested scans. Requires a scanner token. Optional in a pipeline because each upload also reports the scanner. Exits with the worst result.
 
 ```text
 Usage:

@@ -164,3 +164,19 @@ func TestAnUploadUpdatesTheSignIn(t *testing.T) {
 	upload(record.StatusComplete, "")
 	f.expectSignIn("a scan that ended at the check's time", "signed_in")
 }
+
+// A scanner's clock can be hours ahead. Its upload's result is dated no later
+// than the upload, so a later test still replaces it.
+func TestAFastScannerClockDoesNotPinTheSignIn(t *testing.T) {
+	f := newCheckFixture(t)
+	f.clock = time.Now().UTC().Truncate(time.Second).Add(5 * time.Hour)
+	data := f.streamOfBothAreas(record.StatusComplete, "")
+	if res := f.uploadAs(f.token, f.source, data); res.status != http.StatusCreated {
+		t.Fatalf("upload = %d: %s", res.status, res.raw)
+	}
+	if checked := f.expectSignIn("uploaded", "signed_in"); checked.After(time.Now()) {
+		t.Errorf("checked_at = %s, which has not come yet", checked)
+	}
+	f.pingSource(http.StatusOK, map[string]any{"result": "sign_in_failed", "age_seconds": 0})
+	f.expectSignIn("a test after the upload", "sign_in_failed")
+}

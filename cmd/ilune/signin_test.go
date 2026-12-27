@@ -100,8 +100,6 @@ type signInPlane struct {
 
 func (p *signInPlane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
-	var ping pingReport
-	_ = json.Unmarshal(body, &ping)
 	var sent struct {
 		Sources []struct {
 			Name   string

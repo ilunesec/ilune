@@ -156,6 +156,8 @@ WHERE scanner_id = sqlc.arg(scanner_id) AND source_id = sqlc.arg(source_id)
 -- name: RecordScannedSignIn :exec
 -- A sign-in that an uploaded run shows, as of when its scan finished. A newer
 -- result stays. At the same time the run wins, because it read the source.
+-- Ingest never stores a finish time later than now, so a scanner's fast clock
+-- cannot date a result in the future.
 UPDATE scanner_sources ss
 SET sign_in_result = sqlc.arg(result)::text, sign_in_checked_at = r.finished_at
 FROM scan_runs r

@@ -654,6 +654,8 @@ type RecordScannedSignInParams struct {
 
 // A sign-in that an uploaded run shows, as of when its scan finished. A newer
 // result stays. At the same time the run wins, because it read the source.
+// Ingest never stores a finish time later than now, so a scanner's fast clock
+// cannot date a result in the future.
 func (q *Queries) RecordScannedSignIn(ctx context.Context, arg RecordScannedSignInParams) error {
 	_, err := q.db.Exec(ctx, recordScannedSignIn, arg.Result, arg.RunID, arg.ScannerID)
 	return err
