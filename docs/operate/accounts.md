@@ -84,7 +84,7 @@ API:
 
 | Endpoint | Effect |
 | --- | --- |
-| `POST /api/v1/users/password?issuer=...&subject=...` | Generates a new one-time password and ends sign-in sessions. A page already open can keep working [until its sign-in expires](#after-a-stolen-device) |
+| `POST /api/v1/users/password?issuer=...&subject=...` | Generates a new one-time password, ends sign-in sessions, and [refuses open pages](#after-a-stolen-device) from their next request |
 | `POST /api/v1/users/mfa-reset?issuer=...&subject=...` | Clears a lost TOTP authenticator device so the user enrolls a new one at next sign-in. Sessions and open pages stay signed in |
 | `POST /api/v1/users/disable?issuer=...&subject=...` | Removes the user's Ilune role, revokes their API tokens, and locks their password |
 | `DELETE /api/v1/users?issuer=...&subject=...` | Deletes the user from Ilune and removes the local account from Dex |
@@ -104,7 +104,7 @@ display name, change their password, or reset their authenticator from **Your se
 | Endpoint | Effect |
 | --- | --- |
 | `PATCH /api/v1/me` (`{"name": "..."}`) | Updates the user's display name (up to 100 bytes) |
-| `POST /api/v1/me/password` (`{"current_password": "...", "new_password": "..."}`) | Verifies the current password, sets a new password (15 characters to 72 bytes), and ends sign-in sessions. Pages already open, yours included, keep working [until their sign-in expires](#after-a-stolen-device) |
+| `POST /api/v1/me/password` (`{"current_password": "...", "new_password": "..."}`) | Verifies the current password, sets a new password (15 characters to 72 bytes), ends sign-in sessions, and [refuses every open page](#after-a-stolen-device), yours included |
 | `POST /api/v1/me/mfa-reset` (`{"current_password": "..."}`) | Verifies the current password and clears the enrolled TOTP device. Sessions and open pages stay signed in |
 
 After five failed current-password checks within 15 minutes across password and MFA endpoints, Ilune
@@ -158,8 +158,8 @@ These recovery steps apply to local Dex accounts. Users who sign in through an e
 - **Reset a local password:** On **User management** > **Users**, select **Reset password** next to
   the user (or call `POST /api/v1/users/password` with `issuer` and `subject` query parameters).
   Share the one-time generated password securely so the user can sign in and set a new password
-  under **Your settings**. The reset ends the user's sign-in sessions, but a page they already have
-  open can keep working until its sign-in expires.
+  under **Your settings**. The reset ends the user's sign-in sessions, and their open pages must
+  sign in again.
 - **Reset a lost authenticator device:** On **User management** > **Users**, select
   **Reset authenticator** next to the user (or call `POST /api/v1/users/mfa-reset` with `issuer`
   and `subject`, which returns HTTP `204`). The user enrolls a new authenticator device on their
@@ -167,23 +167,23 @@ These recovery steps apply to local Dex accounts. Users who sign in through an e
 
 ### After a stolen device
 
-A sign-in to Ilune with a local account expires after 24 hours, the default lifetime of an ID token
-in Dex. Until then, a page that is already open keeps working. Resetting the password or the
-authenticator does not change that. If the stolen device may be signed in, or has the password
-saved, disable the account:
+A password reset or change makes Ilune refuse every sign-in of that person from before it. A page
+that is open on the stolen device goes to the sign-in page on its next request. What it already
+shows stays on screen.
 
-1. On **User management** > **Users**, select **Disable** next to the user (or call
-   `POST /api/v1/users/disable`). Open pages lose access at once. This also revokes every token
-   the user created, so scripts and scanners that use one stop working.
-2. Wait 24 hours. An old page gets its access back if you give the role back sooner.
-3. Select **Reset password to enable**. Copy the new password, and don't hand it over yet. Until
-   step 5, the codes on the old device still count.
-4. Under **Waiting for a role**, choose the user's role, and select **Grant**.
-5. Select **Reset authenticator**, which the web interface offers only for a user with a role. Then
-   give the user the new password.
+1. On **User management** > **Users**, select **Reset password** next to the user (or call
+   `POST /api/v1/users/password`). Copy the new password, and don't hand it over yet. Until step 2,
+   the codes on the old device still count. If the account was disabled, first give the role back
+   under **Waiting for a role**, because step 2 needs it.
+2. Select **Reset authenticator** next to the user (or call `POST /api/v1/users/mfa-reset`).
+3. Give the user the new password.
+4. On **User management** > **Tokens**, look for API tokens and scanner tokens that the user
+   created, and select **Revoke** on any that you don't recognize. A password reset leaves tokens
+   working, and somebody at the open page could have created one.
 
-You cannot disable your own account, so ask another Administrator. If you are the only one, create
-a second Administrator account, sign in to it, and disable your first account from there.
+You cannot reset your own password there, so ask another Administrator. If you are the only one,
+change your password under **Your settings**, sign in again, reset your authenticator there, and
+check your tokens.
 
 ## Regain the Administrator role
 

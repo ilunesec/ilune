@@ -59,5 +59,7 @@ func (v *OIDCVerifier) Verify(ctx context.Context, raw string) (Identity, error)
 			name = candidate
 		}
 	}
-	return Identity{Issuer: token.Issuer, Subject: token.Subject, Name: name}, nil
+	return Identity{
+		Issuer: token.Issuer, Subject: token.Subject, Name: name, IssuedAt: token.IssuedAt,
+	}, nil
 }

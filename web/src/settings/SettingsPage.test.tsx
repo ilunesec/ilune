@@ -278,7 +278,7 @@ describe("Changing the password", () => {
     const { client } = renderApp("/settings", { controlPlane: plane });
     const form = await changePassword(SECRET, NEW_PASSWORD);
     expect(await screen.findByText("Password changed.")).toBeVisible();
-    expect(screen.getByText(/sign-in sessions have ended/)).toBeVisible();
+    expect(screen.getByText(/signed out everywhere. Sign in again/)).toBeVisible();
     const posts = sent(plane, "POST", "/me/password");
     expect(posts).toHaveLength(1);
     expect(await posts[0]?.json()).toEqual({
@@ -381,10 +381,33 @@ describe("Answers that are not refusals", () => {
     });
     renderApp("/settings", { controlPlane: plane });
     const form = await changePassword(SECRET, NEW_PASSWORD);
-    expect(await screen.findByText(/could not end your other sign-in sessions/)).toBeVisible();
+    expect(await screen.findByText(/could not end your sign-in sessions/)).toBeVisible();
+    expect(screen.getByText(/can sign in again without the new password/)).toBeVisible();
     expect(screen.getByText(/with the new password as the current one/)).toBeVisible();
     expect(screen.queryByText(/may or may not have changed/)).toBeNull();
     expectEmptied(form);
+  });
+
+  it("says open pages may still work when the change could not be recorded", async () => {
+    const plane = controlPlane({
+      "POST /me/password": problem(
+        500,
+        "the password changed, but recording the change failed, so open pages may still work; " +
+          "change it again",
+      ),
+    });
+    renderApp("/settings", { controlPlane: plane });
+    const form = await changePassword(SECRET, NEW_PASSWORD);
+    expect(await screen.findByText(/open pages may still work/)).toBeVisible();
+    expect(screen.queryByText(/could not end your sign-in sessions/)).toBeNull();
+    expect(screen.queryByText(/may or may not have changed/)).toBeNull();
+    expectEmptied(form);
+  });
+
+  it("says before the change that it signs you out everywhere", async () => {
+    renderApp("/settings", { controlPlane: controlPlane() });
+    const form = await screen.findByRole("form", { name: "Change your password" });
+    expect(within(form).getByText(/signs you out everywhere, this page included/)).toBeVisible();
   });
 
   it("says the change may have happened when the answer is not a refusal", async () => {

@@ -517,6 +517,10 @@ describe("A new password, shown once", () => {
     await resetTom(plane);
     expect(await screen.findByText(SECRET)).toBeVisible();
     expect(screen.queryByRole("button", { name: /Reset password/ })).toBeNull();
+    // After a stolen device, the authenticator is reset before the password is handed over.
+    expect(screen.getAllByRole("button", { name: "Reset authenticator" }).length).toBeGreaterThan(
+      0,
+    );
   });
 
   it("shows a reset password before the list has reloaded", async () => {
