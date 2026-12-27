@@ -124,11 +124,6 @@
   margin-top: 4px;
 }
 
-/* Keeps a visually hidden header inside the scrolling table on a phone. */
-:is(.access, .settings) .dt-wrap {
-  position: relative;
-}
-
 .spent-toggle {
   margin: 12px 0 0;
 }
