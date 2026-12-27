@@ -29,13 +29,19 @@ export function pollWhilePending(scanners: Scanner[]): number | false {
   return pendingRequests(scanners).length > 0 ? POLL_MS : false;
 }
 
-/** Once a request is no longer pending, reloads what its scan may have changed. */
+/** A scan cannot change these, and "scanners" is the query that noticed it ended. */
+const KEPT_AFTER_A_SCAN = new Set<unknown>(["scanners", "me", "config", "integrations"]);
+
+/**
+ * Once a request is no longer pending, reloads what its scan may have changed. That can be
+ * anything read from the inventory, so it names only what stays.
+ */
 export function reloadAfterScans(client: QueryClient, before: Scanner[], after: Scanner[]) {
   const pending = new Set(pendingRequests(after));
   if (pendingRequests(before).every((id) => pending.has(id))) return;
-  for (const key of ["runs", "health", "sources", "identities", "identity-facets"]) {
-    void client.invalidateQueries({ queryKey: [key] });
-  }
+  void client.invalidateQueries({
+    predicate: (query) => !KEPT_AFTER_A_SCAN.has(query.queryKey[0]),
+  });
 }
 
 /** Includes retired scanners. The lists say which sources each may scan. */
