@@ -318,6 +318,49 @@ func TestAPingSortsTheFilesSources(t *testing.T) {
 	}
 }
 
+// An upload marks only its own source on the uploading scanner's list, also when
+// the scan stopped. A person's upload marks none.
+func TestAnUploadMarksOnlyItsSource(t *testing.T) {
+	service, alice := newService(t)
+	ctx := context.Background()
+	prod := source(t, service, "entra-prod")
+	test := source(t, service, "entra-test")
+	other := source(t, service, "vault")
+	created, scanner := addScanner(t, service, alice, "entra-prod", "entra-test")
+	upload := func(p access.Principal, upload access.Uploaded) {
+		t.Helper()
+		if _, err := service.RecordUpload(ctx, p, upload, access.ScannerReport{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	upload(alice, access.Uploaded{Source: test, Run: uuid.New()})
+	upload(scanner, access.Uploaded{Source: other, Run: uuid.New()})
+	upload(scanner, access.Uploaded{Source: prod, Run: uuid.New(), Stopped: true})
+	want := []uuid.UUID{prod}
+	if got := reportedSources(t, service, created.ScannerID); !slices.Equal(got, want) {
+		t.Errorf("reported sources = %v, want only prod %v", got, want)
+	}
+}
+
+func reportedSources(t *testing.T, service *access.Service, id uuid.UUID) []uuid.UUID {
+	t.Helper()
+	var reported []uuid.UUID
+	err := service.Store.InWorkspace(context.Background(), service.Workspace,
+		func(q *db.Queries) error {
+			rows, err := q.ScannerSources(context.Background(), []uuid.UUID{id})
+			for _, row := range rows {
+				if row.ReportedAt.Valid {
+					reported = append(reported, row.SourceID)
+				}
+			}
+			return err
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return reported
+}
+
 // Only pings from ilune run count as a try. Uploads and ilune ping do not, so a
 // run that uploads many sources does not fail its own requests. A request fails
 // at the run ping after its third try.

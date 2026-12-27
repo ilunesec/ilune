@@ -27,6 +27,11 @@ function grantsOf(integration: Integration): Grant[] {
     grant.areas.push(unit.id);
     grants.set(permissions, grant);
   }
+  // It adds detail to owners and reads no area of its own, so /integrations never names it.
+  if (integration.id === "entra") {
+    const permissions = "User.ReadBasic.All";
+    grants.set(permissions, { permissions, required: false, areas: [] });
+  }
   return [...grants.values()].toSorted((a, b) => Number(b.required) - Number(a.required));
 }
 
@@ -38,10 +43,9 @@ function Permissions({ integration }: { integration: Integration }) {
           <strong>{grant.permissions}</strong>
           <span className="muted">{grant.required ? "Required" : "Optional"}</span>
           <small>
-            {areaList(integration.id, grant.areas)}
-            {PERMISSION_NOTES[grant.permissions] === undefined
-              ? null
-              : `. ${PERMISSION_NOTES[grant.permissions]}`}
+            {[areaList(integration.id, grant.areas), PERMISSION_NOTES[grant.permissions]]
+              .filter(Boolean)
+              .join(". ")}
           </small>
         </div>
       ))}

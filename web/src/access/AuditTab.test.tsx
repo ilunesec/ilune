@@ -91,6 +91,11 @@ const scheduleSet = event({
   detail: { enabled: true, interval_hours: 24 },
 });
 const strangerToken = event({ action: "api_token.revoked", target: "gone-token" });
+const revokedUse = event({
+  action: "api_token.revoked_presented",
+  target: TOKEN,
+  detail: { name: "ci-old-scan" },
+});
 const scannerToken = event({
   action: "api_token.created",
   target: TOKEN,
@@ -125,6 +130,7 @@ const FIRST = [
   retired,
   scheduleSet,
   strangerToken,
+  revokedUse,
   scannerToken,
   firstRole,
   roleRemoved,
@@ -151,7 +157,7 @@ function controlPlane(overrides: Handlers = {}) {
           ? [{ id: DELETED_SOURCE, name: "old-tenant" }]
           : [{ id: SOURCE, name: "contoso (organisation)" }],
     }),
-    "GET /scanners": { status: 200, body: [{ id: SCANNER, name: "ci-entra" }] },
+    "GET /scanners": { status: 200, body: [{ id: SCANNER, name: "ci-entra", scan_requests: [] }] },
     ...overrides,
   });
 }
@@ -181,11 +187,10 @@ describe("The Audit log tab for each role", () => {
   it("is not offered to an Operator, who asks for no audit events", async () => {
     const plane = controlPlane({
       "GET /me": { status: 200, body: { ...admin, role: "operator", subject: "kenji" } },
-      "GET /tokens": { status: 200, body: [] },
     });
     const { router } = renderApp("/access/audit", { controlPlane: plane });
-    expect(await screen.findByRole("heading", { name: "Your tokens" })).toBeVisible();
-    expect(router.state.location.pathname).toBe("/access/tokens");
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/");
     expect(screen.queryByRole("link", { name: "Audit log" })).toBeNull();
     expect(auditRequests(plane)).toEqual([]);
   });
@@ -278,6 +283,7 @@ describe("The audit log", () => {
     ]);
     expect((await rowOf("Set a scan schedule"))[2]).toBe("Set a scan scheduleold-tenant");
     expect((await rowOf("Revoked a token"))[2]).toBe("Revoked a tokenA token not listed here");
+    expect((await rowOf("Used a revoked token"))[2]).toBe("Used a revoked tokenci-old-scan");
   });
 });
 

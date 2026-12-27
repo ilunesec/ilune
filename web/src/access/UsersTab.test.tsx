@@ -104,14 +104,11 @@ describe("User management for each role", () => {
     expect(sent(plane, "GET", "/users")).toHaveLength(0);
   });
 
-  it("sends an Operator who opens the Users tab to their tokens", async () => {
-    const plane = controlPlane(
-      { "GET /tokens": { status: 200, body: [] } },
-      { kind: "user", name: "Priya Nair", role: "operator" },
-    );
+  it("sends an Operator who opens the Users tab to the Overview", async () => {
+    const plane = controlPlane({}, { kind: "user", name: "Priya Nair", role: "operator" });
     const { router } = renderApp("/access/users", { controlPlane: plane });
-    expect(await screen.findByRole("heading", { name: "Your tokens" })).toBeVisible();
-    expect(router.state.location.pathname).toBe("/access/tokens");
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/");
     expect(sent(plane, "GET", "/users")).toHaveLength(0);
   });
 

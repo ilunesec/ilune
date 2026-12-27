@@ -41,7 +41,7 @@ Use "ilune [command] --help" for more information about a command.
 
 ## ilune check
 
-Predict, for each source --source selects, which coverage units its credential can read, with the missing permission where Ilune can tell. Exits with the worst result among the sources: 3 when one could not be set up, 1 when a check failed.
+Predict, for each source --source selects, which coverage units its credential can read, with the missing permission where Ilune can tell. Exits with the worst result among the sources: 3 when one could not be set up, 1 when a check failed or could not determine access to any area of a source.
 
 ```text
 Usage:
@@ -205,7 +205,7 @@ Flags:
 
 ## ilune run
 
-Run until stopped. Each cycle, ping the control plane in the configuration's server section, scan the sources its reply asks for, at most 4 at a time, upload each as it ends, then wait --cycle before pinging again. Scans only on request. A failed ping or upload is tried again next cycle and never stops the loop. Nothing is kept on disk between cycles. Stopping it (Ctrl-C or SIGTERM) cancels the scans in progress without uploading them, so the next start runs them, and exits 0. Needs a scanner token.
+Run until stopped. Each cycle, ping the control plane in the configuration's server section, scan the sources its reply asks for, at most 4 at a time, upload each as it ends, then wait --cycle before pinging again. While it scans, it also pings every 30 s, so that Ilune knows it is still working. Scans only on request. A failed ping or upload is tried again next cycle and never stops the loop. Nothing is kept on disk between cycles. Stopping it (Ctrl-C or SIGTERM) cancels the scans in progress without uploading them, so the next start runs them, and exits 0. Needs a scanner token.
 
 ```text
 Usage:

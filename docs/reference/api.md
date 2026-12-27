@@ -30,7 +30,7 @@ curl -s -H "Authorization: Bearer $ILUNE_TOKEN" http://127.0.0.1:8080/api/v1/hea
    an interactive user session. Required for self-service `/api/v1/me/*` routes, `/bootstrap/claim`,
    creating API tokens, and registering or rotating scanners.
 2. **Role-scoped API tokens:** created by an Operator or Administrator under `POST /api/v1/tokens`
-   (or **User management** > **Tokens**) with a fixed role (`viewer`, `operator`, or
+   (or **Your settings** in the web interface) with a fixed role (`viewer`, `operator`, or
    `administrator`) up to the creator's own role and a maximum lifetime of 90 days.
 3. **Source-scoped scanner tokens:** issued per scanner (`POST /api/v1/scanners` and
    `POST /api/v1/scanners/{id}/token`), restricted strictly to `POST /api/v1/ping`, listing the
@@ -76,6 +76,8 @@ All paths below are relative to `/api/v1`:
   with no continuation cursor, and `/objects/{id}/history` takes no paging parameters and returns
   at most `100` content versions newest first. Smaller administrative lists (`/sources`,
   `/scanners`, `/tokens`, `/integrations`, and `/reports`) return all entries in a single response.
+- **Unknown fields:** a request with a JSON body is refused with `400` if it has a field that the
+  API contract does not list. The `detail` names the field, never its value.
 - **Problem details (RFC 9457):** error responses return `application/problem+json` bodies with
   `status`, `title`, and a human-readable `detail` field explaining why the request failed.
 - **Timeouts and upload limits:** interactive API queries enforce a 1-minute SQL statement limit

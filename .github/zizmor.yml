@@ -1,0 +1,7 @@
+# Settings for zizmor, which the commit hook and CI run.
+rules:
+  # actionlint cannot read the "$/" form this rule asks for yet, and the rule matters once a
+  # workflow clones other code before it uses one of our own actions. Turn it on again when
+  # actionlint can read it.
+  self-repository:
+    disable: true

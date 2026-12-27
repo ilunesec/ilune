@@ -26,7 +26,7 @@ const SECTIONS: readonly {
     end: false,
     also: ["/sources", "/history", "/runs", "/scanners"],
   },
-  { to: "/access", label: "User management", end: false, needs: "createToken" },
+  { to: "/access", label: "User management", end: false, needs: "listUsers" },
 ];
 
 function belongs(section: (typeof SECTIONS)[number], pathname: string): boolean {

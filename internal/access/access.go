@@ -176,7 +176,7 @@ func (s *Service) authenticateToken(ctx context.Context, raw string) (Principal,
 		return q.TouchAPIToken(ctx, token.ID)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Principal{}, errors.Join(ErrUnauthenticated, s.noteExpiredToken(ctx, workspace, raw))
+		return Principal{}, errors.Join(ErrUnauthenticated, s.noteRefusedToken(ctx, workspace, raw))
 	}
 	if err != nil {
 		return Principal{}, fmt.Errorf("look up the API token: %w", err)

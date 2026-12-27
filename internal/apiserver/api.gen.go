@@ -2286,8 +2286,13 @@ type ScannerScanRequest struct {
 
 // ScannerScanRequestState defines model for ScannerScanRequestState.
 type ScannerScanRequestState struct {
-	ClosedAt    *time.Time                   `json:"closed_at,omitempty"`
-	Id          openapi_types.UUID           `json:"id"`
+	ClosedAt *time.Time         `json:"closed_at,omitempty"`
+	Id       openapi_types.UUID `json:"id"`
+
+	// InProgress The scanner picked up the request and has been in contact within the last 2 minutes.
+	// It may still be scanning other sources first. Present only on a pending request that
+	// was picked up.
+	InProgress  *bool                        `json:"in_progress,omitempty"`
 	RequestedAt time.Time                    `json:"requested_at"`
 	RequestedBy string                       `json:"requested_by"`
 	ScannerId   openapi_types.UUID           `json:"scanner_id"`
@@ -2326,13 +2331,17 @@ type ScannerSource struct {
 	Id          openapi_types.UUID `json:"id"`
 	Integration string             `json:"integration"`
 	Name        string             `json:"name"`
-	ReportedAt  *time.Time         `json:"reported_at,omitempty"`
 
-	// State Whether the latest ping named the source.
+	// ReportedAt When a ping last named the source or the scanner last uploaded it.
+	ReportedAt *time.Time `json:"reported_at,omitempty"`
+
+	// State `configured` if the scanner's latest ping named the source, or the scanner has
+	// uploaded it since that ping.
 	State ScannerSourceState `json:"state"`
 }
 
-// ScannerSourceState Whether the latest ping named the source.
+// ScannerSourceState `configured` if the scanner's latest ping named the source, or the scanner has
+// uploaded it since that ping.
 type ScannerSourceState string
 
 // Schedule defines model for Schedule.

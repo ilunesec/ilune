@@ -31,7 +31,11 @@ type Handlers = Parameters<typeof fakeControlPlane>[0];
 type Plane = ReturnType<typeof fakeControlPlane>;
 
 function controlPlane(overrides: Handlers = {}, me: object = tom) {
-  return fakeControlPlane({ "GET /me": { status: 200, body: me }, ...overrides });
+  return fakeControlPlane({
+    "GET /me": { status: 200, body: me },
+    "GET /tokens": { status: 200, body: [] },
+    ...overrides,
+  });
 }
 
 const problem = (status: number, detail: string) => ({
@@ -108,9 +112,7 @@ async function resetAuthenticator(current: string) {
 
 describe("Reaching Your settings", () => {
   it("links to it from the account menu, and the menu link opens the page", async () => {
-    const { router } = renderApp("/access/tokens", {
-      controlPlane: controlPlane({ "GET /tokens": { status: 200, body: [] } }),
-    });
+    const { router } = renderApp("/", { controlPlane: controlPlane() });
     const link = await screen.findByRole("link", { name: "Your settings", hidden: true });
     const signOut = screen.getByRole("button", { name: "Sign out", hidden: true });
     expect(link.closest("[popover]")).toBe(signOut.closest("[popover]"));
@@ -132,21 +134,6 @@ describe("Reaching Your settings", () => {
     if (!(head instanceof HTMLElement)) throw new Error("the page has no head");
     await userEvent.click(within(head).getByRole("button", { name: "Sign out" }));
     expect(session.signOut).toHaveBeenCalledOnce();
-  });
-
-  it("points an Operator to their API tokens", async () => {
-    renderApp("/settings", { controlPlane: controlPlane() });
-    const tokens = await screen.findByRole("region", { name: "Your API tokens" });
-    expect(
-      within(tokens).getByRole("link", { name: "Tokens tab of User management" }),
-    ).toHaveAttribute("href", "/access/tokens");
-  });
-
-  it("tells a Viewer that creating API tokens needs the Operator role", async () => {
-    renderApp("/settings", { controlPlane: controlPlane({}, { ...tom, role: "viewer" }) });
-    const tokens = await screen.findByRole("region", { name: "Your API tokens" });
-    expect(within(tokens).getByText("Creating API tokens needs the Operator role.")).toBeVisible();
-    expect(within(tokens).queryByRole("link")).toBeNull();
   });
 });
 
@@ -237,7 +224,7 @@ describe("Someone who signs in through single sign-on", () => {
       ),
     ).toBeVisible();
     expect(screen.queryByRole("textbox")).toBeNull();
-    expect(document.querySelector("input")).toBeNull();
+    expect(document.querySelector(".settings-grid input")).toBeNull();
     expect(screen.queryByRole("button", { name: /Save name|Change password|Reset my/ })).toBeNull();
   });
 
@@ -270,7 +257,7 @@ describe("Someone who signs in through single sign-on", () => {
     expect(await screen.findByText("Tom Becker · Operator", { selector: ".lede" })).toBeVisible();
     expect(screen.getByText(/did not say how you sign in/)).toBeVisible();
     expect(screen.queryByRole("region", { name: "Password and authenticator" })).toBeNull();
-    expect(document.querySelector("input")).toBeNull();
+    expect(document.querySelector(".settings-grid input")).toBeNull();
   });
 });
 

@@ -211,7 +211,7 @@ describe("the Sources tab", () => {
       controlPlane: controlPlane(viewer, { "GET /scanners": { status: 200, body: [pending] } }),
     });
     const contoso = await row("contoso.onmicrosoft.com");
-    expect(contoso.getByText(/no check-in has named this source/)).toBeVisible();
+    expect(contoso.getByText(/no check-in or upload has named this source/)).toBeVisible();
   });
 
   it("offers Add a source and editable end dates only to an Operator", async () => {
@@ -642,6 +642,30 @@ describe("Add a source when something is missing", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Microsoft Entra ID" }));
     expect(screen.getAllByText("Application.Read.All")).toHaveLength(1);
     expect(screen.getByText("Applications, service principals")).toBeVisible();
+  });
+});
+
+describe("Add a source: permissions for owners", () => {
+  it("says what each one adds", async () => {
+    const agentUsers = { ...entra.units[1], id: "agent_users", permissions: ["User.Read.All"] };
+    renderApp("/sources/new", {
+      controlPlane: addPlane({
+        "GET /integrations": {
+          status: 200,
+          body: [{ ...entra, units: [...entra.units, agentUsers] }],
+        },
+      }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Microsoft Entra ID" }));
+    expect(screen.getByText("User.ReadBasic.All").parentElement).toHaveTextContent(
+      "Optional" +
+        "Adds the names and email addresses of human owners, who otherwise show as object IDs. " +
+        "Not needed if you grant User.Read.All.",
+    );
+    expect(screen.getByText("User.Read.All").parentElement).toHaveTextContent(
+      "Agent users. Also covers User.ReadBasic.All, and adds whether each human owner's " +
+        "account is enabled or disabled.",
+    );
   });
 });
 

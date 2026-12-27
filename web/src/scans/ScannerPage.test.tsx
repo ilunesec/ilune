@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { fakeControlPlane, renderApp } from "@/test/render";
 
@@ -500,13 +500,13 @@ const waiting = {
 describe("the scans requested of a scanner", () => {
   it("lists the waiting and failed ones, naming who asked", async () => {
     renderApp(page, { controlPlane: controlPlane(operator, waiting) });
-    expect(await screen.findByText("Not picked up")).toBeInTheDocument();
+    expect(await screen.findByText("Not scanned")).toBeInTheDocument();
     const rows = screen.getAllByRole("row").slice(1);
     const text = rows.map((row) => row.textContent);
     expect(text.some((row) => row?.includes("Waiting for ci-runner") && row.includes("You"))).toBe(
       true,
     );
-    expect(screen.getByText("Not picked up")).toBeInTheDocument();
+    expect(screen.getByText("Not scanned")).toBeInTheDocument();
     expect(screen.getByText("A person")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Requested scans 2" })).toBeInTheDocument();
   });
@@ -563,11 +563,11 @@ describe("refused changes to the scans requested of a scanner", () => {
       scan_requests: [pending, { ...failed, requested_at: "2026-11-16T12:00:00Z" }],
     };
     renderApp(page, { controlPlane: controlPlane(operator, later) });
-    expect(await screen.findByText("Not picked up")).toBeInTheDocument();
+    expect(await screen.findByText("Not scanned")).toBeInTheDocument();
     const heading = screen.getByRole("heading", { name: "Requested scans 2" });
     const rows = within(heading.closest("section") ?? document.body).getAllByRole("row");
     expect(rows[1]).toHaveTextContent("Waiting for ci-runner");
-    expect(rows[2]).toHaveTextContent("Not picked up");
+    expect(rows[2]).toHaveTextContent("Not scanned");
   });
 
   it("leaves out a failed one whose source is off the list", async () => {
@@ -576,21 +576,58 @@ describe("refused changes to the scans requested of a scanner", () => {
     // The latest scans have loaded once a source on the list shows its own as unknown.
     expect(await screen.findByText("Unknown")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Requested scan 1" })).toBeInTheDocument();
-    expect(screen.queryByText("Not picked up")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not scanned")).not.toBeInTheDocument();
   });
 
   it("leaves out failed ones, and says why, while the latest scans are unknown", async () => {
     const plane = controlPlane(operator, waiting, { "GET /health": problem(400, "Refused.") });
     renderApp(page, { controlPlane: plane });
-    expect(await screen.findByText(/scans a scanner did not pick up are not listed/)).toBeVisible();
+    expect(await screen.findByText(/scans a scanner did not upload are not listed/)).toBeVisible();
     expect(screen.getByRole("heading", { name: "Requested scan 1" })).toBeInTheDocument();
-    expect(screen.queryByText("Not picked up")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not scanned")).not.toBeInTheDocument();
   });
 
   it("offers a viewer no actions on them", async () => {
     renderApp(page, { controlPlane: controlPlane(viewer, waiting) });
-    expect(await screen.findByText("Not picked up")).toBeInTheDocument();
+    expect(await screen.findByText("Not scanned")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Cancel the scan/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /again$/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("a scanner's page while a scan is under way", () => {
+  it("says the scanner is working, and asks again until it has finished", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let state = "pending";
+      const busy = () => ({
+        status: 200,
+        body: {
+          ...waiting,
+          scan_requests: [
+            {
+              ...request,
+              id: "r1",
+              tries: 1,
+              state,
+              in_progress: true,
+              requested_by: "system:scheduler",
+            },
+          ],
+        },
+      });
+      const plane = controlPlane(operator, waiting, { [`GET /scanners/${ID}`]: busy });
+      renderApp(page, { controlPlane: plane });
+      expect(await screen.findByText("ci-runner is working on it")).toBeVisible();
+      const healthBefore = countSent(plane, "GET", "/health");
+
+      state = "uploaded";
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      await waitFor(() => expect(screen.queryByText(/is working on it/)).not.toBeInTheDocument());
+      // The latest scan of each source comes from the health.
+      await waitFor(() => expect(countSent(plane, "GET", "/health")).toBeGreaterThan(healthBefore));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -898,8 +898,9 @@ paths:
       summary: Set a source's scan schedule
       description: |
         A source is scanned every 24 hours unless its schedule is turned off or
-        given another interval, at least one hour, measured from its previous
-        scheduled request. A due source gets a scan request for each active
+        given another interval, at least one hour, counted from its last
+        scheduled request or its last scan that was complete or partial,
+        whichever is later. A due source gets a scan request for each active
         scanner that may scan it.
       parameters:
         - { $ref: "#/components/parameters/Id" }
@@ -2040,8 +2041,13 @@ components:
         state:
           type: string
           enum: [configured, not_detected]
-          description: Whether the latest ping named the source.
-        reported_at: { type: string, format: date-time }
+          description: |
+            `configured` if the scanner's latest ping named the source, or the scanner has
+            uploaded it since that ping.
+        reported_at:
+          type: string
+          format: date-time
+          description: When a ping last named the source or the scanner last uploaded it.
 
     ReportedSource:
       type: object
@@ -2083,6 +2089,12 @@ components:
           description: How many ping replies have carried it; it fails after three.
         state: { type: string, enum: [pending, uploaded, failed, cancelled] }
         closed_at: { type: string, format: date-time }
+        in_progress:
+          type: boolean
+          description: |
+            The scanner picked up the request and has been in contact within the last 2 minutes.
+            It may still be scanning other sources first. Present only on a pending request that
+            was picked up.
 
     Ping:
       type: object
