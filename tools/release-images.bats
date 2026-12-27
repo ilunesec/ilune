@@ -43,7 +43,7 @@ EOF
 FROM scratch AS scanner
 COPY file /ilune
 FROM scratch
-COPY file /ilune-server
+COPY server-file /ilune-server
 EOF
   cat >"$BATS_TEST_TMPDIR/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -74,6 +74,7 @@ EOF
 
 new_commit() {
   echo "$RANDOM$RANDOM" >file
+  cp file server-file
   git add -A
   git commit -qm change
   commit=$(git rev-parse HEAD)
@@ -162,10 +163,11 @@ stop_half_tagged() {
 
 @test "a run that stopped after one version tag keeps that image and finishes" {
   stop_half_tagged
+  # Building the server again would now fail: only the registry still has its file.
+  mv server-file gone
   run release build
   [ "$status" -eq 0 ]
   [[ "$output" == *"scanned: --image ilune-server:release-amd64 ilune-server:release-arm64"* ]]
-  [[ "$output" != *"-t ilune-server:release"* ]]
   release push
   sign ilune
   release tag
