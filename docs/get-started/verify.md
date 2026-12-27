@@ -40,11 +40,21 @@ alone does not prove build provenance.
 ## Verify an archive with GitHub CLI (`gh`)
 
 1. Set `version` to the release version without the leading `v` (for example, `0.1.0`), resolve the
-   tagged commit SHA, download the archive, and verify its provenance attestation:
+   tagged commit SHA, download the archive, and verify its provenance attestation. Choose the
+   `archive` value for the system that will run `ilune`:
+
+    | System | `archive` value |
+    | --- | --- |
+    | Linux, x86-64 | `ilune_${version}_linux_amd64.tar.gz` |
+    | Linux, ARM64 | `ilune_${version}_linux_arm64.tar.gz` |
+    | macOS, Apple silicon | `ilune_${version}_darwin_arm64.tar.gz` |
+    | macOS, Intel | `ilune_${version}_darwin_amd64.tar.gz` |
+    | Windows, x86-64 | `ilune_${version}_windows_amd64.zip` |
+    | Windows, ARM64 | `ilune_${version}_windows_arm64.zip` |
 
     ```sh
     version=0.1.0
-    archive="ilune_${version}_linux_amd64.tar.gz"
+    archive="ilune_${version}_linux_amd64.tar.gz" # your value from the table
     commit=$(gh api "repos/ilunesec/ilune/commits/v${version}" --jq .sha)
     gh release download "v${version}" --repo ilunesec/ilune --pattern "$archive"
     gh attestation verify "$archive" --repo ilunesec/ilune \
@@ -66,9 +76,12 @@ alone does not prove build provenance.
     ```
 
     If your shell does not find `ilune`, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.profile`
-    or your shell startup file. On Windows, set `archive="ilune_${version}_windows_amd64.zip"` (or
-    `_arm64.zip`), verify with the same `gh attestation verify` command, extract with
-    `tar -xf "$archive" ilune.exe`, and move `ilune.exe` to a directory on your `PATH`.
+    or your shell startup file.
+
+    On macOS, if macOS blocks `ilune`, see [Allow ilune on macOS](#allow-ilune-on-macos).
+
+    On Windows, run `tar -xf "$archive" ilune.exe` instead of these commands, and move `ilune.exe`
+    to a directory on your `PATH`.
 
 ## Verify an archive with `cosign`
 
@@ -97,7 +110,7 @@ Each archive has a companion SPDX JSON SBOM named `<archive>.sbom.json` (generat
 binary. Verify the SBOM against the same provenance attestation:
 
 ```sh
-sbom="ilune_${version}_linux_amd64.tar.gz.sbom.json"
+sbom="${archive}.sbom.json"
 gh release download "v${version}" --repo ilunesec/ilune --pattern "$sbom"
 gh attestation verify "$sbom" --repo ilunesec/ilune \
   --signer-workflow github.com/ilunesec/ilune/.github/workflows/release.yml \
@@ -106,3 +119,29 @@ gh attestation verify "$sbom" --repo ilunesec/ilune \
 
 For automated verification inside CI/CD jobs before running a scan, see the GitHub Actions workflow
 in [Scan from a pipeline](pipeline.md#3-configure-the-ci-workflow).
+
+## Allow ilune on macOS
+
+Ilune's macOS binaries aren't signed with an Apple Developer ID or notarized by Apple. So macOS may
+block a downloaded `ilune` the first time you run it, for example after you download the archive
+with a web browser. The message says that macOS can't verify the developer or check the app for
+malicious software.
+
+We haven't tried these steps on a Mac yet. If something looks different, please
+[open an issue](https://github.com/ilunesec/ilune/issues/new/choose).
+
+1. [Verify the archive](#verify-an-archive-with-github-cli-gh) that you downloaded. Don't go on if
+   the check fails.
+2. Run `ilune --version`, and close the warning.
+3. Open **System Settings** > **Privacy & Security**, and scroll to **Security**.
+4. Click **Open Anyway**. The button is there for about an hour after you try to run `ilune`.
+5. If macOS asks you to confirm, confirm that you want to open `ilune`. If it asks for your login
+   password, enter it.
+6. Run `ilune --version` again.
+
+This makes an exception for `ilune` only. Leave Gatekeeper and the other security settings as they
+are. If macOS says that `ilune` will damage your computer or is damaged, don't open it.
+
+Apple describes these steps in
+[Open an app by overriding security settings](https://support.apple.com/guide/mac-help/open-an-app-by-overriding-security-settings-mh40617/mac)
+and [Safely open apps on your Mac](https://support.apple.com/en-us/102445).
