@@ -53,12 +53,14 @@ released() {
   echo "$digest"
 }
 
+# check_compose compares the names too: a scanner service that names the server image would start
+# the wrong program. The server image is named once and shared through a YAML anchor.
 check_compose() {
   local named
-  named=$(sed -nE 's#^ *image: (&[a-z-]+ )?[^ ]*/ilune(-server)?:([^ ]+)$#\3#p' \
-    deploy/compose.yaml)
-  [[ "$named" == "$version"$'\n'"$version" ]] ||
-    die "deploy/compose.yaml must name version $version for both images, but names:" \
+  named=$(sed -nE 's#^ *image: (&[a-z-]+ )?[^ ]*/(ilune(-server)?:[^ ]+)$#\2#p' \
+    deploy/compose.yaml | LC_ALL=C sort)
+  [[ "$named" == "ilune-server:$version"$'\n'"ilune:$version" ]] ||
+    die "deploy/compose.yaml must name version $version for ilune-server and ilune, but names:" \
       "${named//$'\n'/ }"
 }
 

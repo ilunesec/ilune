@@ -125,6 +125,13 @@ no_version_tags() {
   [[ "$output" == *"must name version 1.0.0"* ]]
 }
 
+@test "a compose.yaml that names the server image for the scanner is refused" {
+  sed -i 's#example/ilune:#example/ilune-server:#' deploy/compose.yaml
+  run release check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"for ilune-server and ilune"* ]]
+}
+
 @test "a scan that fails leaves the registry untouched, and the next run releases" {
   FAIL_SCAN=ilune:release-arm64 run release build
   [ "$status" -eq 1 ]

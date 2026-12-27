@@ -72,9 +72,16 @@ ilune --version
 
 `deploy/compose.yaml` names the images after a release. A build from your checkout with `--build`
 gets the same name, although it isn't that release, and Compose keeps using it. To replace it with
-the published image, run `docker compose -f deploy/compose.yaml pull`. `--version` shows the commit
-that an image was built from. Until the first release the name ends in `0.0.0-unreleased`, and there
-is nothing to download.
+the published image, download that image and start it:
+
+```sh
+docker compose -f deploy/compose.yaml --profile scanner pull
+docker compose -f deploy/compose.yaml up -d --wait
+docker compose -f deploy/compose.yaml --profile scanner up -d ilune-scanner  # if you run it here
+```
+
+`--version` shows the commit that an image was built from. Until the first release the name ends in
+`0.0.0-unreleased`, and there is nothing to download.
 
 ## Database migrations
 
