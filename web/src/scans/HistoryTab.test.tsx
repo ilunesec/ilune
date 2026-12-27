@@ -189,7 +189,7 @@ describe("the History tab's requested scans", () => {
     const heading = await screen.findByRole("heading", { name: "Requested scans 2" });
     const rows = within(heading.closest("section") ?? document.body).getAllByRole("row");
     expect(rows).toHaveLength(3);
-    expect(screen.queryByText("Not picked up")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not scanned")).not.toBeInTheDocument();
   });
 
   it("offers a viewer no Cancel", async () => {

@@ -2089,6 +2089,12 @@ components:
           description: How many ping replies have carried it; it fails after three.
         state: { type: string, enum: [pending, uploaded, failed, cancelled] }
         closed_at: { type: string, format: date-time }
+        in_progress:
+          type: boolean
+          description: |
+            The scanner picked up the request and has been in contact within the last 2 minutes.
+            It may still be scanning other sources first. Present only on a pending request that
+            was picked up.
 
     Ping:
       type: object

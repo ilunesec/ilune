@@ -18,6 +18,9 @@ import (
 const (
 	defaultCycle = 30 * time.Second
 	minCycle     = 10 * time.Second
+	// checkInCycle does not follow --cycle: the control plane takes a scanner that has been
+	// silent for 2 minutes to have stopped working on its scans.
+	checkInCycle = 30 * time.Second
 )
 
 const runExample = `  ilune run                         # ping every 30 s, scan what Ilune asks for
@@ -37,7 +40,8 @@ func newRunCmd() *cobra.Command {
 		Short: "Run until stopped, scanning what the control plane asks for",
 		Long: "Run until stopped. Each cycle, ping the control plane in the configuration's " +
 			"server section, scan the sources its reply asks for, at most 4 at a time, " +
-			"upload each as it ends, then wait --cycle before pinging again. Scans only on " +
+			"upload each as it ends, then wait --cycle before pinging again. While it scans, " +
+			"it also pings every 30 s, so that Ilune knows it is still working. Scans only on " +
 			"request. A failed ping or upload is tried again next cycle and never stops the " +
 			"loop. Nothing is kept on disk between cycles. Stopping it (Ctrl-C or SIGTERM) " +
 			"cancels the scans in progress without uploading them, so the next start runs " +
@@ -155,8 +159,9 @@ func (s *service) sourceNamed(name string) (scanconfig.Source, bool) {
 }
 
 // scanAll scans the requested sources, at most scanConcurrency at a time, and uploads each as it
-// ends. The scan files go into a folder that is removed when the cycle ends. A scan that was cut
-// short because ilune run stopped is not uploaded, so its request stays open.
+// ends. It checks in with the control plane while it works. The scan files go into a folder that is
+// removed when the cycle ends. A scan that was cut short because ilune run stopped is not
+// uploaded, so its request stays open.
 func (s *service) scanAll(ctx context.Context, work []requestedScan, sources []iluneSource) {
 	if len(work) == 0 {
 		return
@@ -171,9 +176,35 @@ func (s *service) scanAll(ctx context.Context, work []requestedScan, sources []i
 			s.note(fmt.Sprintf("remove %s: %v", dir, err))
 		}
 	}()
+	defer s.checkIn(ctx)()
 	inTurn(ctx, len(work), func(i int) {
 		s.scanOne(ctx, work[i], sources, dir)
 	}, func(int) {})
+}
+
+// checkIn pings every checkInCycle until the function it returns is called, which waits for a
+// ping under way. These pings do not set run, so they count no try, and their replies are ignored.
+func (s *service) checkIn(ctx context.Context) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	report := s.report
+	report.Run = false
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		noted := false
+		for sleep(ctx, checkInCycle) == nil {
+			// The retries are not noted, so that an outage does not fill the log.
+			_, err := s.up.ping(ctx, report, func(string) {})
+			if err != nil && ctx.Err() == nil && !noted {
+				s.note("check in during the scan: " + cli.EscapeError(err))
+				noted = true
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 func (s *service) scanOne(

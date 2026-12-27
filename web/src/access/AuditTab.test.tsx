@@ -157,7 +157,7 @@ function controlPlane(overrides: Handlers = {}) {
           ? [{ id: DELETED_SOURCE, name: "old-tenant" }]
           : [{ id: SOURCE, name: "contoso (organisation)" }],
     }),
-    "GET /scanners": { status: 200, body: [{ id: SCANNER, name: "ci-entra" }] },
+    "GET /scanners": { status: 200, body: [{ id: SCANNER, name: "ci-entra", scan_requests: [] }] },
     ...overrides,
   });
 }

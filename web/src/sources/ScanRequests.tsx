@@ -51,18 +51,45 @@ function contactLine(scanner: Scanner): string {
   return scanner.late ? `Late: last check-in ${when}` : `Last check-in ${when}`;
 }
 
+/** How many times a scanner is sent a request before Ilune gives up on it. */
+const TRIES = 3;
+
+/** A scanner picked the request up and then fell silent, so Ilune does not know what it does. */
+function LostContact({ request, scanner, since }: Open & { since: string }) {
+  return (
+    <>
+      <StateLabel tone="warn">
+        {scanner.name} picked it up, but has not been in contact since {formatDateTime(since)}
+      </StateLabel>
+      {request.tries < TRIES ? (
+        <div className="muted">It tries again at its next check-in.</div>
+      ) : null}
+    </>
+  );
+}
+
 export function RequestState({ request, scanner }: Open) {
   if (request.state === "failed") {
     return (
       <>
-        <StateLabel tone="bad">Not picked up</StateLabel>
-        <div className="muted">{scanner.name} did not run it in 3 check-ins</div>
+        <StateLabel tone="bad">Not scanned</StateLabel>
+        <div className="muted">
+          {scanner.name} did not upload a scan after {TRIES} tries
+        </div>
       </>
     );
   }
+  // in_progress is absent until the scanner picks the request up.
+  if (request.in_progress === false && scanner.last_contact_at !== undefined) {
+    return <LostContact request={request} scanner={scanner} since={scanner.last_contact_at} />;
+  }
   return (
     <>
-      <StateLabel tone="run">Waiting for {scanner.name}</StateLabel>
+      <StateLabel tone="run">
+        {request.in_progress === true
+          ? `${scanner.name} is working on it`
+          : `Waiting for ${scanner.name}`}
+      </StateLabel>
       <div className="muted">{contactLine(scanner)}</div>
     </>
   );
@@ -142,7 +169,7 @@ type RequestRights = { cancel: boolean; request: boolean };
 
 /**
  * Shows requests waiting for a scanner, which an Operator can cancel. If none is waiting, it
- * shows requests no scanner picked up, which an Operator can request again.
+ * shows requests that no scanner completed, which an Operator can request again.
  */
 export function ScanRequests(props: {
   source: Source;

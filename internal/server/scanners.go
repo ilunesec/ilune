@@ -11,12 +11,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/ilunesec/ilune/internal/access"
 	"github.com/ilunesec/ilune/internal/apiserver"
-	"github.com/ilunesec/ilune/internal/ingest"
 	"github.com/ilunesec/ilune/internal/store/db"
 	"github.com/ilunesec/ilune/record"
 )
@@ -29,6 +27,8 @@ const (
 	maxVersionLength  = 100
 	// Finished scan requests are shown this long, so that failures are seen.
 	closedRequestsShown = 7 * 24 * time.Hour
+	// ilune run is in contact every 30 seconds while it scans.
+	inContactFor = 2 * time.Minute
 )
 
 // ListScanners implements apiserver.StrictServerInterface.
@@ -179,126 +179,6 @@ func (h *handlers) Ping(
 		ScanRequests: pendingScans(result.ScanRequests),
 	}
 	return reply, nil
-}
-
-func uploadEvent(
-	source uuid.UUID, result ingest.Result, override overrideChoice, sender client,
-) access.Event {
-	event := access.Event{
-		Action: "scan.uploaded", Target: result.Run.String(), Outcome: access.OutcomeSucceeded,
-		Detail: map[string]any{
-			"source": source, "outcome": result.Outcome,
-			"override_deletion_threshold": result.Overridden,
-		},
-	}
-	switch {
-	case override.apply && !result.Overridden:
-		event.Detail["override_from"] = "scan_request_unconfirmed:" + override.request.String()
-	case override.from != "":
-		event.Detail["override_from"] = override.from
-	}
-	if origin := originOf(sender, result.Reported); origin != nil {
-		event.Detail["origin"] = origin
-	}
-	return event
-}
-
-// overrideChoice says whether to override the deletion threshold, and who
-// asked.
-type overrideChoice struct {
-	apply bool
-	// from is one of:
-	//
-	//   - "caller": a person or API token asked
-	//   - "scan_request:<id>": a requested scan asked
-	//   - "scanner_ignored": a scanner asked without such a request
-	//   - "": nobody asked
-	from string
-	// The scan request that asked for the override, if any. It is checked again
-	// before the scan is applied, because it may have been cancelled or
-	// changed. If it cannot be confirmed, the audit event says
-	// "scan_request_unconfirmed:<id>".
-	request uuid.UUID
-}
-
-// uploadOverride decides whether to override the deletion threshold. A person
-// or API token with the Operator role can ask for it. A scanner can only
-// override if an Operator's open scan request for that scanner and source asked
-// for it. So someone who controls the scanner's machine cannot turn this
-// protection off.
-func (h *handlers) uploadOverride(
-	ctx context.Context, p access.Principal, source uuid.UUID, asked bool,
-) (overrideChoice, error) {
-	switch {
-	case !asked:
-		return overrideChoice{}, nil
-	case p.Scope != access.ScopeScanner:
-		return overrideChoice{apply: true, from: "caller"}, nil
-	}
-	var request uuid.UUID
-	err := h.inWorkspace(ctx, func(q *db.Queries) error {
-		var err error
-		request, err = q.OverrideRequestOf(ctx, db.OverrideRequestOfParams{
-			ScannerID: p.ScannerID, SourceID: source,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		return err
-	})
-	switch {
-	case err != nil:
-		return overrideChoice{}, fmt.Errorf("find the scan request that asked for the override: %w",
-			err)
-	case request == uuid.Nil:
-		return overrideChoice{from: "scanner_ignored"}, nil
-	}
-	return overrideChoice{apply: true, from: "scan_request:" + request.String(), request: request},
-		nil
-}
-
-// recordUpload closes the scan requests that the upload completes, and returns
-// the scans still waiting for the scanner. The upload is already stored, so a
-// failure is only logged. The scanner gets the requests at its next ping or
-// upload.
-func (h *handlers) recordUpload(
-	ctx context.Context, p access.Principal, source uuid.UUID, result ingest.Result,
-) *[]apiserver.PendingScan {
-	var report access.ScannerReport
-	if p.Scope == access.ScopeScanner {
-		report = h.uploadReport(p, result)
-	}
-	stopped := result.Outcome == record.OutcomeFailed || result.Outcome == record.OutcomeCancelled
-	pending, err := h.access.RecordUpload(ctx, p, access.Uploaded{
-		Source: source, Run: result.Run, Stopped: stopped,
-	}, report)
-	if err != nil {
-		h.logger.Error("record an upload's scan requests", "source", source, "actor", p.Actor(),
-			"run", result.Run, "error", err)
-		return nil
-	}
-	if p.Scope != access.ScopeScanner {
-		return nil
-	}
-	scans := pendingScans(pending)
-	return &scans
-}
-
-// uploadReport takes the scanner's host and version from its upload. The
-// version is only used if it is valid.
-func (h *handlers) uploadReport(p access.Principal, result ingest.Result) access.ScannerReport {
-	var report access.ScannerReport
-	if result.Reported != nil {
-		report.Host = result.Reported.Hostname
-	}
-	if reportedText(result.Runtime, maxVersionLength) {
-		report.Version = result.Runtime
-	} else {
-		h.logger.Warn("a scanner's upload names a version that is not printable ASCII without "+
-			"spaces, or longer than the limit; its earlier version is kept",
-			"scanner", p.ScannerID, "run", result.Run, "length", len(result.Runtime))
-	}
-	return report
 }
 
 func pingReport(body *apiserver.Ping) (access.ScannerReport, error) {
@@ -513,6 +393,7 @@ func remoteScanner(row db.Scanner, parts scannerDetails) (apiserver.Scanner, err
 		NotAllowed: notAllowed, Sources: orEmpty(parts.sources[row.ID]),
 		ScanRequests: orEmpty(parts.requests[row.ID]),
 	}
+	markInProgress(scanner.ScanRequests, row.LastContactAt)
 	if expiry, ok := parts.expiries[row.ID]; ok {
 		scanner.TokenExpiresAt = &expiry
 	}
@@ -523,6 +404,19 @@ func remoteScanner(row db.Scanner, parts scannerDetails) (apiserver.Scanner, err
 			isLate(row.LastContactAt, row.CreatedAt, time.Duration(hours)*time.Hour)
 	}
 	return scanner, nil
+}
+
+// markInProgress says, for each pending request that the scanner picked up,
+// whether it has been in contact recently enough to still be working on it.
+func markInProgress(
+	requests []apiserver.ScannerScanRequestState, lastContact pgtype.Timestamptz,
+) {
+	inContact := lastContact.Valid && time.Since(lastContact.Time) < inContactFor
+	for i := range requests {
+		if requests[i].State == "pending" && requests[i].Tries > 0 {
+			requests[i].InProgress = &inContact
+		}
+	}
 }
 
 // A scanner that never reported is measured from when it was added.
