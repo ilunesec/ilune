@@ -21,8 +21,10 @@ dist/
 # A copy that deploy/scanner/start.sh leaves if it is killed while it changes that file.
 /deploy/.env.*
 
-# The docs site, which Zensical builds from docs/ (zensical.toml).
+# The docs site, which Zensical builds from docs/ (zensical.toml), and the whole website with it
+# (tools/docs/assemble_site.py).
 /site/
+/_site/
 # Python bytecode from running tools/docs/check_nav.py and its tests.
 __pycache__/
 # Downloaded by tools/docs/fetch_mermaid.py.

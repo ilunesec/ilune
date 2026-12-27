@@ -1,11 +1,12 @@
-name: Docs site
+name: Website
 
-# Publishes the documentation site at docs.ilune.dev with GitHub Pages. pr.yml builds the site for
-# each pull request that changes it. This workflow builds it again from main and publishes it.
+# Publishes https://ilune.dev/ with GitHub Pages: the home page in website/, and the documentation
+# under /docs/. pr.yml builds both for each pull request that changes them. This workflow builds them
+# again from main and publishes them.
 on:
   push:
     branches: [main]
-    paths: [docs/**, zensical.toml, tools/docs/**, .github/workflows/docs.yml]
+    paths: [website/**, docs/**, zensical.toml, tools/docs/**, .github/workflows/website.yml]
   workflow_dispatch:
 
 # Nothing by default: each job grants only what it needs.
@@ -15,7 +16,7 @@ permissions: {}
 # group, because GitHub keeps only one waiting run per group: a run started by hand on another branch
 # would replace the waiting run of main, and the site would stay old.
 concurrency:
-  group: docs-site-${{ github.ref }}
+  group: website-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -39,11 +40,16 @@ jobs:
       # Fails if the file cannot be had, so that no site is published without its diagrams.
       - name: Fetch Mermaid
         run: uv run --no-build --locked --project tools/docs python -I tools/docs/fetch_mermaid.py
-      - name: Build the site
+      - name: Build the docs
         run: uv run --no-build --locked --project tools/docs zensical build --strict
+      # Fails on a broken link or on anything loaded from another host, before it is published.
+      - name: Put the website together
+        run: uv run --no-build --locked --project tools/docs python -I tools/docs/assemble_site.py
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: site
+          path: _site
+          # /.well-known/security.txt is in a folder whose name starts with a dot.
+          include-hidden-files: true
 
   deploy:
     name: Publish to GitHub Pages

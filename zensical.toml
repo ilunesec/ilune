@@ -4,8 +4,8 @@
 [project]
 # The product name, the repository and the edit link are set here and nowhere else in the site.
 site_name = "Ilune"
-# GitHub Pages serves the site at this address (.github/workflows/docs.yml).
-site_url = "https://docs.ilune.dev/"
+# The docs are part of the website (website/), under /docs/ (.github/workflows/website.yml).
+site_url = "https://ilune.dev/docs/"
 site_description = """
 Free, open source, self-hosted security posture management for non-human identities and AI agents.
 """

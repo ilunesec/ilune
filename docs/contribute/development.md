@@ -207,22 +207,43 @@ of each new dependency.
 A web UI that you build with `pnpm build` has no `/licenses.txt`, and `ilune-server` answers 404 for
 it. The container image adds the file.
 
-## Documentation site
+## Website and documentation
 
-[Zensical](https://zensical.org/) builds `docs/` from `zensical.toml`, and
-[rumdl](https://rumdl.dev/) lints Markdown structure against `.rumdl.toml`. Both tools are hash-pinned
-in `tools/docs/uv.lock` and run via [uv](https://docs.astral.sh/uv/) 0.13.7+ with Python 3.13:
+`https://ilune.dev/` is one website, published from this repository. The home page is in `website/`,
+as plain HTML and CSS. The documentation is under `/docs/`:
+[Zensical](https://zensical.org/) builds it from `docs/` with `zensical.toml`, and
+[rumdl](https://rumdl.dev/) lints its Markdown against `.rumdl.toml`. Both tools are hash-pinned in
+`tools/docs/uv.lock` and run through [uv](https://docs.astral.sh/uv/) 0.13.7+ with Python 3.13.
+
+To work on a documentation page, with a preview that reloads:
 
 ```sh
 uv run --locked --project tools/docs zensical serve
+```
+
+To look at the whole website as it will be published:
+
+```sh
 uv run --locked --project tools/docs zensical build --strict
+uv run --locked --project tools/docs python -I tools/docs/assemble_site.py
+uv run --no-project python -m http.server --bind localhost --directory _site 8000
+```
+
+A local server does not show `website/404.html` for an unknown address, as GitHub Pages does. Open
+`/404.html` to see it.
+
+Check your change:
+
+```sh
 uv run --locked --project tools/docs python -I tools/docs/check_nav.py zensical.toml
 uv run --locked --project tools/docs rumdl check .
 ```
 
-`zensical build --strict` fails on any broken relative link or `#heading` anchor, and
-`tools/docs/check_nav.py` fails whenever a file in `docs/` is missing from `nav` in `zensical.toml`
-(or vice versa). It also fails when the `llms.txt` sections in `zensical.toml` differ from `nav`.
+`zensical build --strict` fails on any broken relative link or `#heading` anchor.
+`check_nav.py` fails when a file in `docs/` is missing from `nav` in `zensical.toml` (or the other
+way round), and when the `llms.txt` sections there differ from `nav`. `assemble_site.py` fails on a
+broken link between the parts of the website, and on anything a browser would load from another
+host.
 
 Mermaid draws the diagrams. A local build shows them as text until you download it:
 
@@ -230,12 +251,12 @@ Mermaid draws the diagrams. A local build shows them as text until you download 
 uv run --locked --project tools/docs python -I tools/docs/fetch_mermaid.py
 ```
 
-A push to `main` that changes the site publishes it at `https://docs.ilune.dev/`
-(`.github/workflows/docs.yml`). A reader's browser must not contact another host, and the pages
-refuse to, so put images, scripts, and fonts in `docs/` instead of linking to the web.
+A push to `main` that changes the website publishes it (`.github/workflows/website.yml`). A reader's
+browser must not contact another host, and the pages refuse to, so put images, scripts, and fonts in
+the repository instead of linking to the web.
 
-Under WSL, pass `--dev-addr localhost:<port>` to `zensical serve` if Windows Hyper-V reserves port
-`8000`.
+Under WSL, if Windows Hyper-V reserves port `8000`, use another port: `--dev-addr localhost:<port>`
+for `zensical serve`, or the last number of the `http.server` command.
 
 ## Repository layout
 
@@ -267,4 +288,5 @@ and synthetic load testing (`tools/loadtest/`):
 | `web/` | React and TypeScript web interface embedded into `ilune-server` |
 | `deploy/` | Hardened container image, Docker Compose stack, and development overrides |
 | `tools/` | Pinned build linters, `tools/licenses/`, `tools/docs/` Zensical and `rumdl` environment, `tools/workflows/` `zizmor` environment, `tools/loadtest/`, and `tools/smoke/` |
+| `website/` | The home page of `ilune.dev`, published with the documentation |
 | `docs/` | User, operator, integration, reference, architecture, and contributor documentation |

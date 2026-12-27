@@ -106,13 +106,14 @@ repos:
         files: (\.md$|^\.rumdl\.toml$|^tools/docs/)
         pass_filenames: false
       - id: docs-site
-        name: docs site (navigation check, strict Zensical build)
+        name: website (navigation check, strict Zensical build, links and hosts)
         entry: >-
           bash -c 'uv run --locked --project tools/docs python -I -m unittest discover -s tools/docs
           && uv run --locked --project tools/docs python -I tools/docs/check_nav.py zensical.toml
-          && uv run --locked --project tools/docs zensical build --strict'
+          && uv run --locked --project tools/docs zensical build --strict
+          && uv run --locked --project tools/docs python -I tools/docs/assemble_site.py'
         language: system
-        files: ^(docs/|zensical\.toml$|tools/docs/)
+        files: ^(website/|docs/|zensical\.toml$|tools/docs/)
         pass_filenames: false
       - id: web-checks
         name: web (typecheck, oxlint, oxfmt, knip, vitest)

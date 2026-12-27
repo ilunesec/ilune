@@ -1,7 +1,7 @@
 """Downloads Mermaid, which draws the diagrams on the documentation site.
 
 The site serves it itself, so that a reader's browser contacts no other host. The file is large, so
-it is not in the repository: docs.yml runs this before it publishes the site. Run it from the
+it is not in the repository: website.yml runs this before it publishes the site. Run it from the
 repository root to see the diagrams in a local build:
 
     uv run --locked --project tools/docs python -I tools/docs/fetch_mermaid.py
