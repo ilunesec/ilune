@@ -127,6 +127,9 @@ block a downloaded `ilune` the first time you run it, for example after you down
 with a web browser. The message says that macOS can't verify the developer or check the app for
 malicious software.
 
+We haven't tried these steps on a Mac yet. If something looks different, please
+[open an issue](https://github.com/ilunesec/ilune/issues/new/choose).
+
 1. [Verify the archive](#verify-an-archive-with-github-cli-gh) that you downloaded. Don't go on if
    the check fails.
 2. Run `ilune --version`, and close the warning.
