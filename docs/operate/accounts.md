@@ -173,7 +173,8 @@ shows stays on screen.
 
 1. On **User management** > **Users**, select **Reset password** next to the user (or call
    `POST /api/v1/users/password`). Copy the new password, and don't hand it over yet. Until step 2,
-   the codes on the old device still count.
+   the codes on the old device still count. If the account was disabled, first give the role back
+   under **Waiting for a role**, because step 2 needs it.
 2. Select **Reset authenticator** next to the user (or call `POST /api/v1/users/mfa-reset`).
 3. Give the user the new password.
 4. On **User management** > **Tokens**, look for API tokens and scanner tokens that the user

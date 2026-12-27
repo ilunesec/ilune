@@ -114,7 +114,7 @@ func TestAnUnrecordedOwnChangeSaysOpenPagesMayStillWork(t *testing.T) {
 	accounts.afterSet = service.Store.Close
 	err := service.ChangeOwnPassword(context.Background(), carol, password, strings.Repeat("n", 15))
 	if !errors.Is(err, access.ErrChangeNotRecorded) ||
-		!strings.Contains(access.ErrChangeNotRecorded.Error(), "open pages may still work") {
+		!strings.Contains(err.Error(), "open pages may still work") {
 		t.Errorf("error = %v; want ErrChangeNotRecorded", err)
 	}
 }
