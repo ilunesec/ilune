@@ -760,3 +760,48 @@ func TestDecodedIDsAreLowerCased(t *testing.T) {
 		t.Errorf("definedIn = %q, want this_tenant", got)
 	}
 }
+
+// An assignment can name a role that the definition list does not hold. The
+// grant is recorded, and what only the definition says is unknown.
+func TestGrantOfAnUnknownDirectoryRole(t *testing.T) {
+	f := newFakeGraph(t)
+	f.fixture.Collections["/beta/roleManagement/directory/roleDefinitions"] = [][]json.RawMessage{{
+		json.RawMessage(`{"id":"role-reports-reader","displayName":"Reports Reader",` +
+			`"isPrivileged":false}`),
+	}}
+	assignment := func(id, principal, role string) json.RawMessage {
+		return json.RawMessage(`{"id":"` + id + `","principalId":"` + principal +
+			`","roleDefinitionId":"` + role + `","directoryScopeId":"/"}`)
+	}
+	f.fixture.Collections["/v1.0/roleManagement/directory/roleAssignments"] = [][]json.RawMessage{{
+		assignment("dra-1", "sp-billing", "role-reports-reader"),
+		assignment("dra-2", "sp-privileged", "role-gone"),
+		assignment("dra-3", "user-1", "role-gone"),
+		assignment("dra-4", "sp-billing", "role-gone"),
+	}}
+	res := scanTenant(t, f)
+
+	for _, id := range []string{"dra-2", "dra-4"} {
+		got := find[record.Relationship](t, res, "entra-role-assignment:"+testTenant+"/"+id)
+		if value, set := got.Attributes["privileged"]; set {
+			t.Errorf("%s: privileged = %v for an unknown role, want it left out", id, value)
+		}
+		grant, _ := got.Attributes["grant"].(map[string]any)
+		if grant["key"] != "entra-role:role-gone" {
+			t.Errorf("%s: grant = %v", id, got.Attributes["grant"])
+		}
+	}
+	known := find[record.Relationship](t, res, "entra-role-assignment:"+testTenant+"/dra-1")
+	if known.Attributes["privileged"] != false {
+		t.Errorf("privileged = %v for a listed role, want false", known.Attributes["privileged"])
+	}
+	// The count is of the grants recorded, so the person's assignment is not in it.
+	warned := res.warnings("role_definition_unknown")
+	if len(warned) != 1 || warned[0].Count != 2 || warned[0].Unit != instance(UnitDirectoryRoles) ||
+		!strings.Contains(warned[0].Message, "role-gone") {
+		t.Errorf("warnings = %+v, want one on directory_roles that counts 2 grants", warned)
+	}
+	if got := res.coverage(t, UnitDirectoryRoles); got.Status != record.StatusComplete {
+		t.Errorf("directory_roles = %+v, want complete", got)
+	}
+}

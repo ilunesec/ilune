@@ -14,20 +14,24 @@ import (
 // Graph did not find.
 type missingResources map[guid]int
 
-// warnMissingResources warns once for each of them, because one resource can
-// have thousands of grants and an upload keeps only so many warnings.
-func (s *scan) warnMissingResources(unit record.Unit, missing missingResources) error {
-	for _, id := range slices.Sorted(maps.Keys(missing)) {
-		err := s.Warn(record.Warning{
-			Code: "grant_resource_not_found", Unit: unit, Count: missing[id],
-			Message: fmt.Sprintf("microsoft graph did not find the service principal %s, so "+
-				"grants made on it lack what only it holds, such as a permission's name", id),
-		})
-		if err != nil {
+// warnPerObject warns once for each object that grants lack, because one object
+// can have thousands of grants and an upload keeps only so many warnings.
+// message takes the object's ID.
+func (s *scan) warnPerObject(warning record.Warning, grants map[guid]int, message string) error {
+	for _, id := range slices.Sorted(maps.Keys(grants)) {
+		warning.Count = grants[id]
+		warning.Message = fmt.Sprintf(message, id)
+		if err := s.Warn(warning); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (s *scan) warnMissingResources(unit record.Unit, missing missingResources) error {
+	return s.warnPerObject(record.Warning{Code: "grant_resource_not_found", Unit: unit}, missing,
+		"microsoft graph did not find the service principal %s, so grants made on it lack "+
+			"what only it holds, such as a permission's name")
 }
 
 // ---------------------------------------------------------------------------
