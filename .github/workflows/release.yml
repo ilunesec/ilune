@@ -107,13 +107,12 @@ jobs:
       # The checks that run on every push to main: lint, test on both PostgreSQL versions, Windows
       # and web UI in ci.yml, secrets in history in pr.yml, containers in docker.yml. The macOS
       # tests run once a day, so the maintainer starts them for the commit first. Each must have
-      # passed on this
-      # commit, and the release reuses those results rather than running them again. Only
-      # GitHub Actions' runs for main count. No other app can post a passing check under the same
-      # name, and a pull request's run tested a merge result, not this commit. A check suite names
-      # its branch but not the repository the branch is in or the event, so a pull request from a
-      # fork's own main also looks like a run for main. The suites are therefore read from the
-      # workflow runs, which name both.
+      # passed on this commit, and the release reuses those results rather than running them again.
+      # Only GitHub Actions' runs for main count. No other app can post a passing check under the
+      # same name, and a pull request's run tested a merge result, not this commit. A check suite
+      # names its branch but not the repository the branch is in or the event, so a pull request
+      # from a fork's own main also looks like a run for main. The suites are therefore read from
+      # the workflow runs, which name both.
       - name: Check CI passed on the commit
         run: |
           set -euo pipefail
