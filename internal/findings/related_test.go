@@ -454,3 +454,43 @@ func (h *harness) refuseReading(table, source, query string) {
 		})
 	})
 }
+
+// Moving findings can take seconds, so it runs only if a source stopped
+// reporting a finding and did not resolve it.
+func TestFindingsAreMovedOnlyIfOneMayNeedIt(t *testing.T) {
+	h := newHarness(t)
+	h.refuseMoving()
+	// An evaluation that tries to move findings fails and stores nothing.
+	h.scanAs(identitySource, vendor(), nil)
+	h.scanAs(grantSource, one(grant("fake:vendor", true)), nil)
+	if open := h.open(); !slices.Contains(open, vendorPrivileged) {
+		t.Fatalf("after first scans: %v, want the finding open", open)
+	}
+	h.scanAs(grantSource, nil, nil)
+	if open := h.open(); slices.Contains(open, vendorPrivileged) {
+		t.Errorf("after the only source that reported it stopped: %v, want it resolved", open)
+	}
+}
+
+// refuseMoving makes RepointFindings fail in this workspace.
+func (h *harness) refuseMoving() {
+	h.t.Helper()
+	name := "refuse_moving_" + strings.ReplaceAll(h.workspace.String(), "-", "_")
+	// sqlc starts each statement with a comment that has the query's name.
+	h.sql(func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+			CREATE FUNCTION `+name+`() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN RAISE EXCEPTION 'moving findings refused by the test'; END $$;
+			CREATE TRIGGER `+name+` BEFORE UPDATE ON findings FOR EACH STATEMENT
+			WHEN (current_setting('ilune.workspace_id', true) = '`+h.workspace.String()+`'
+			      AND position('-- name: RepointFindings ' IN current_query()) > 0)
+			EXECUTE FUNCTION `+name+`();`)
+		return err
+	})
+	h.t.Cleanup(func() {
+		h.sql(func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `DROP TRIGGER `+name+` ON findings; DROP FUNCTION `+name+`();`)
+			return err
+		})
+	})
+}
