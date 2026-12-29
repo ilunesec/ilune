@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -24,17 +26,61 @@ const usageBasisSignIn = "sign_in"
 func (s *scan) applications() error {
 	const path = "/v1.0/applications?$select=id,appId,displayName,createdDateTime," +
 		"signInAudience,publisherDomain,isDisabled,passwordCredentials,keyCredentials"
+	types := typeFilter{base: odataApplication, unknown: map[string]int{}}
 	// Each page's records are emitted before the next page is read.
-	return s.graph.pages(s.Ctx, path, func(page []json.RawMessage) error {
+	err := s.graph.pages(s.Ctx, path, func(page []json.RawMessage) error {
 		apps, err := decodeAll[application](page)
 		if err != nil {
 			return err
 		}
-		// Derived types, such as agent identity blueprints, belong to other units.
-		apps = slices.DeleteFunc(apps, func(app application) bool { return app.ODataType != "" })
+		apps = slices.DeleteFunc(apps, func(app application) bool {
+			return types.otherUnit(app.ODataType)
+		})
 		return inListed(s, listing[application]{UnitApplications, apps, applicationPath},
 			s.applicationDetails, s.application)
 	})
+	if err != nil {
+		return err
+	}
+	return s.warnUnknownTypes(UnitApplications, types.unknown)
+}
+
+// typeFilter picks what a general list's unit records. Graph may leave out the
+// type of an object of the base type, or name it.
+type typeFilter struct {
+	base string
+	// unknown counts the objects of each derived type that no unit knows.
+	unknown map[string]int
+}
+
+// otherUnit reports whether an agent unit records objects of this type. An
+// unknown derived type is still an object of the base type, and no other unit
+// reads it, so leaving it out would lose it.
+func (f typeFilter) otherUnit(odataType string) bool {
+	switch odataType {
+	case "", f.base:
+		return false
+	case odataAgentBlueprint, odataAgentIdentity, odataAgentBlueprintPrincipal:
+		return true
+	default:
+		f.unknown[odataType]++
+		return false
+	}
+}
+
+func (s *scan) warnUnknownTypes(unitID string, unknown map[string]int) error {
+	for _, odataType := range slices.Sorted(maps.Keys(unknown)) {
+		err := s.Warn(record.Warning{
+			Code: "unknown_object_type", Unit: instance(unitID), Count: unknown[odataType],
+			Message: fmt.Sprintf("microsoft graph returned objects of type %s, which ilune "+
+				"does not know, so they are recorded like any other object in this area",
+				odataType),
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func applicationPath(app application) string {
@@ -271,15 +317,18 @@ func (s *scan) servicePrincipalUnit() error {
 	if err != nil {
 		return err
 	}
-	// Derived types, such as agent identities, belong to the agent units.
+	types := typeFilter{base: odataServicePrincipal, unknown: map[string]int{}}
 	principals = slices.DeleteFunc(slices.Clone(principals), func(sp servicePrincipal) bool {
-		return sp.ODataType != ""
+		return types.otherUnit(sp.ODataType)
 	})
 	owners := func(ctx context.Context, sp servicePrincipal) ([]owner, error) {
 		return collect[owner](ctx, s.graph, relatedPath(principalPath(sp), "owners"))
 	}
-	return inListed(s, listing[servicePrincipal]{UnitServicePrincipals, principals, principalPath},
-		owners, s.servicePrincipal)
+	objects := listing[servicePrincipal]{UnitServicePrincipals, principals, principalPath}
+	if err := inListed(s, objects, owners, s.servicePrincipal); err != nil {
+		return err
+	}
+	return s.warnUnknownTypes(UnitServicePrincipals, types.unknown)
 }
 
 func principalPath(sp servicePrincipal) string {
