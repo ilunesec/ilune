@@ -112,7 +112,8 @@ func (g googleSigner) Sign(request *http.Request) error {
 		}
 	case r := <-done:
 		if r.err != nil {
-			return &fetch.SignInError{Err: fmt.Errorf("get Google access token: %w", r.err)}
+			failure := fmt.Errorf("get Google access token: %w", r.err)
+			return &fetch.SignInError{Err: markRefused(endpointRefused(r.err), failure)}
 		}
 		request.Header.Set("Authorization", "Bearer "+r.token.AccessToken)
 		return nil

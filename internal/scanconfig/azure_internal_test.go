@@ -13,6 +13,8 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/ilunesec/ilune/sdk/fetch"
 )
 
 type countingCredential struct {
@@ -252,5 +254,32 @@ func TestManagedIdentityIsBoundToTheSourcesTenant(t *testing.T) {
 	if bound, ok := cached.credential.(tenantBound); !ok || bound.tenant != tenant {
 		t.Errorf("the managed identity's credential %T is not bound to tenant %s",
 			cached.credential, tenant)
+	}
+}
+
+// A managed identity cannot move to another tenant, so its sign-in is not tried
+// again. A failure of the identity endpoint can pass.
+func TestOnlyAnotherTenantsIdentityIsRefused(t *testing.T) {
+	const tenant = "11111111-1111-1111-1111-111111111111"
+	other := jwt(t, map[string]any{"tid": "22222222-2222-2222-2222-222222222222"})
+	for name, tt := range map[string]struct {
+		credential fixedCredential
+		refused    bool
+	}{
+		"another tenant":  {fixedCredential{issued: other}, true},
+		"endpoint failed": {fixedCredential{err: context.DeadlineExceeded}, false},
+	} {
+		signer := &bearerSigner{tokens: newCachedTokens(
+			tenantBound{credential: tt.credential, tenant: tenant}, time.Now)}
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
+			"https://graph.microsoft.com/v1.0/applications", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = signer.Sign(request)
+		refused := errors.As(err, new(*fetch.RefusedSignInError))
+		if !errors.As(err, new(*fetch.SignInError)) || refused != tt.refused {
+			t.Errorf("%s: Sign error = %v, want a SignInError, refused %v", name, err, tt.refused)
+		}
 	}
 }

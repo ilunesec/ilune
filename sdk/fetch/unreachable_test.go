@@ -228,3 +228,86 @@ type roundTripper func(*http.Request) (*http.Response, error)
 func (f roundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
 	return f(request)
 }
+
+// Sending a wrong secret again cannot succeed, and can lock the account. A
+// failure to reach the identity provider can pass, so it is tried again. The
+// refusal changes neither one's coverage.
+func TestOnlyARefusedSignInIsNotRetried(t *testing.T) {
+	refused := &fetch.RefusedSignInError{Err: errors.New("invalid_client")}
+	down := &net.OpError{Op: "dial", Err: &net.DNSError{
+		Err: "no such host", Name: "login.example.test", IsNotFound: true,
+	}}
+	tests := map[string]struct {
+		err      error
+		attempts int
+		reason   string
+		cause    record.Cause
+	}{
+		"refused": {&fetch.SignInError{Err: refused}, 1, fetch.ReasonSignInFailed, ""},
+		"provider not found": {
+			&fetch.SignInError{Err: down}, 5, fetch.ReasonSignInFailed, "",
+		},
+		"provider timed out": {
+			&fetch.SignInError{Err: os.ErrDeadlineExceeded}, 5, fetch.ReasonSignInFailed, "",
+		},
+		// The source itself signs in, so these are no SignInError.
+		"refused by the source": {refused, 1, fetch.ReasonProviderError, ""},
+		"source not found":      {down, 5, fetch.ReasonUnreachable, record.CauseDNS},
+		// A refusal with a network error inside is judged like that error.
+		"refused, with a cause": {
+			&fetch.RefusedSignInError{Err: down}, 1, fetch.ReasonUnreachable, record.CauseDNS,
+		},
+	}
+	for name, test := range tests {
+		attempts := 0
+		client := &fetch.Client{
+			HTTP: &http.Client{Transport: roundTripper(func(*http.Request) (*http.Response, error) {
+				attempts++
+				return nil, fmt.Errorf("sign in: %w", test.err)
+			})},
+			Sleep: func(context.Context, time.Duration) error { return nil },
+		}
+		_, err := client.Get(context.Background(), "https://vault.internal/v1", nil)
+		if attempts != test.attempts {
+			t.Errorf("%s: %d attempts, want %d", name, attempts, test.attempts)
+		}
+		got := fetch.Assertion("secrets/vault", err, 0)
+		if got.Reason != test.reason || got.Cause != test.cause {
+			t.Errorf("%s: Assertion = %+v, want %s %s", name, got, test.reason, test.cause)
+		}
+		if !errors.Is(err, test.err) {
+			t.Errorf("%s: error %v lost the cause", name, err)
+		}
+	}
+}
+
+// A token renewal can be refused in the middle of a listing. What was read does
+// not make the unit complete.
+func TestARefusedRenewalLeavesTheUnitPartial(t *testing.T) {
+	calls := 0
+	client := &fetch.Client{
+		Sleep: func(context.Context, time.Duration) error { return nil },
+		HTTP: &http.Client{Transport: roundTripper(func(r *http.Request) (*http.Response, error) {
+			calls++
+			if calls == 1 {
+				return &http.Response{
+					StatusCode: http.StatusOK, Body: http.NoBody, Request: r,
+				}, nil
+			}
+			return nil, &fetch.SignInError{
+				Err: &fetch.RefusedSignInError{Err: errors.New("expired")},
+			}
+		})},
+	}
+	if _, err := client.Get(context.Background(), "https://vault.internal/1", nil); err != nil {
+		t.Fatalf("first page: %v", err)
+	}
+	_, err := client.Get(context.Background(), "https://vault.internal/2", nil)
+	got := fetch.Assertion("secrets/vault", err, 1)
+	want := record.Assertion{
+		Unit: "secrets/vault", Status: record.StatusPartial, Reason: fetch.ReasonSignInFailed,
+	}
+	if got != want || calls != 2 {
+		t.Errorf("Assertion = %+v after %d requests, want %+v after 2", got, calls, want)
+	}
+}

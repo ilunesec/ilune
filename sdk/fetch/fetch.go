@@ -210,10 +210,10 @@ func (c *Client) try(ctx context.Context, a call, out any) (http.Header, time.Du
 }
 
 // transportError returns the error and the wait for a request that failed in
-// the client. A cancelled request and a broken redirect (CheckLocations) are
-// not retried. It counts as getting no response only if the request itself
-// failed. A broken redirect, or a failure at the address that a redirect
-// pointed to, means that the source answered.
+// the client. A cancelled request, a broken redirect (CheckLocations) and a
+// refused sign-in (RefusedSignInError) are not retried. It counts as getting no
+// response only if the request itself failed. A broken redirect, or a failure
+// at the address that a redirect pointed to, means that the source answered.
 func transportError(
 	ctx context.Context, sent *url.URL, path string, err error,
 ) (time.Duration, error) {
@@ -225,10 +225,14 @@ func transportError(
 	if errors.As(err, &locationErr) {
 		return noRetry, failure
 	}
-	if redirected(sent, err) {
-		return defaultWait, failure
+	wait := defaultWait
+	if errors.As(err, new(*RefusedSignInError)) {
+		wait = noRetry
 	}
-	return defaultWait, &noresponse.Error{Err: failure}
+	if redirected(sent, err) {
+		return wait, failure
+	}
+	return wait, &noresponse.Error{Err: failure}
 }
 
 // redirected reports whether err came from a request that a redirect led to.
