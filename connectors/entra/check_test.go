@@ -2,6 +2,7 @@ package entra
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -86,6 +87,37 @@ func TestCheckIsUndeterminedWhenALaterListFails(t *testing.T) {
 	got := checkTenantAreas(t, f)[UnitAgentBlueprints]
 	if got.Access != sdk.AccessUndetermined {
 		t.Errorf("agent_blueprints = %+v, want undetermined", got)
+	}
+}
+
+// Without User.Read.All, Graph lists agent users but leaves out their parent, and
+// a scan of the area then fails.
+func TestCheckNeedsTheParentOfAnAgentUser(t *testing.T) {
+	refused := sdk.Prediction{
+		Access: sdk.AccessInsufficient, Detail: "grant the application permission User.Read.All",
+	}
+	sufficient := sdk.Prediction{Access: sdk.AccessSufficient}
+	tests := []struct {
+		name  string
+		users []json.RawMessage
+		want  sdk.Prediction
+	}{
+		{"parent left out", []json.RawMessage{json.RawMessage(`{"id":"agent-user-1"}`)}, refused},
+		{"parent null", []json.RawMessage{
+			json.RawMessage(`{"id":"agent-user-1","identityParentId":null}`),
+		}, refused},
+		// A scan of an empty list completes with either permission.
+		{"no agent users", nil, sufficient},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeGraph(t)
+			f.fixture.Collections[agentUsersPath] = [][]json.RawMessage{tt.users}
+			got := checkTenantAreas(t, f)[UnitAgentUsers]
+			if got.Access != tt.want.Access || got.Detail != tt.want.Detail {
+				t.Errorf("agent_users = %+v, want %s: %s", got, tt.want.Access, tt.want.Detail)
+			}
+		})
 	}
 }
 
