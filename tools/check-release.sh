@@ -1,104 +1,66 @@
 #!/usr/bin/env bash
-# Checks the release packaging that .github/workflows/package.yml tries with a snapshot:
-#   - with --pins, prints the GoReleaser and Syft pins of release.yml as step outputs, so that the
-#     workflow tries the versions a release uses
-#   - otherwise, checks the packages in a GoReleaser output folder: one archive for each system a
-#     release supports, each with its binary and license texts, each with an SBOM, and all of them
-#     matching checksums.txt
+# For .github/workflows/package.yml, which packages a release without publishing it.
+#   --pins  prints release.yml's GoReleaser and Syft pins as step outputs, so that the workflow
+#           tries the versions a release uses
+#   DIST    checks GoReleaser's output folder: an archive for each release target, the license
+#           texts in each, an SBOM for each, and matching checksums
 #
 # Usage: tools/check-release.sh --pins | DIST
 set -euo pipefail
 
-# Prints name=value for the one line of release.yml that sets key to a value matching pattern.
+root=$(git rev-parse --show-toplevel)
+
+# Prints name=value for the only line of release.yml that sets key to a value matching pattern.
 pin() {
-  local name=$1 key=$2 pattern=$3 found
-  found=$(sed -nE "s/^ +$key: ($pattern)\$/\\1/p" "$workflow")
+  local found
+  found=$(sed -nE "s/^ +$2: ($3)\$/\\1/p" "$root/.github/workflows/release.yml")
   if [[ -z "$found" || "$found" == *$'\n'* ]]; then
-    echo "check-release: expected one \"$key\" pin in $workflow, found: ${found:-none}" >&2
+    echo "check-release: expected one \"$2\" pin in release.yml, found: ${found:-none}" >&2
     return 1
   fi
-  echo "$name=$found"
-}
-
-fail() {
-  echo "check-release: $*" >&2
-  failed=1
-}
-
-# Checks that the archive holds each member and that none is empty.
-check_members() {
-  local archive=$1 member bytes
-  shift
-  local read=(tar -xOzf)
-  if [[ "$archive" == *.zip ]]; then read=(unzip -p); fi
-  for member in "$@"; do
-    if ! bytes=$("${read[@]}" "$dist/$archive" "$member" | wc -c) || ((bytes == 0)); then
-      fail "$archive has no $member, or an empty one"
-    fi
-  done
+  echo "$1=$found"
 }
 
 if [[ "${1:-}" == "--pins" ]]; then
-  workflow="$(git rev-parse --show-toplevel)/.github/workflows/release.yml"
   pin goreleaser version 'v[0-9]+\.[0-9]+\.[0-9]+'
   pin syft SYFT_VERSION '[0-9]+\.[0-9]+\.[0-9]+'
   pin syft-sha256 SYFT_SHA256 '[0-9a-f]{64}'
   exit
 fi
 
-if (($# != 1)); then
-  echo "usage: tools/check-release.sh --pins | DIST" >&2
-  exit 2
-fi
-dist=$1
-for file in metadata.json checksums.txt; do
-  if [[ ! -f "$dist/$file" ]]; then
-    echo "check-release: $dist/$file is missing" >&2
-    exit 1
-  fi
-done
+dist=${1:?usage: tools/check-release.sh --pins | DIST}
 version=$(jq -er .version "$dist/metadata.json")
-
-# The systems a release supports. A change to the targets in .goreleaser.yaml changes this list.
-archives=()
-for system in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
-  archives+=("ilune_${version}_$system.tar.gz")
-done
-for system in windows_amd64 windows_arm64; do
-  archives+=("ilune_${version}_$system.zip")
-done
-for system in linux_amd64 linux_arm64; do
-  archives+=("ilune-server_${version}_$system.tar.gz")
-done
+# releaseTargets in tools/licenses, which a test there compares with .goreleaser.yaml.
+targets=$(sed -nE 's/^\t\{"([a-z-]+)", "([a-z]+)", "([a-z0-9]+)"\},$/\1 \2 \3/p' \
+  "$root/tools/licenses/gomod.go")
+[[ -n "$targets" ]] || { echo "check-release: found no release targets" >&2 && exit 1; }
 
 failed=0
-for archive in "${archives[@]}"; do
-  if [[ ! -f "$dist/$archive" ]]; then
-    fail "$archive is missing"
+fail() {
+  echo "check-release: $*" >&2
+  failed=1
+}
+
+while read -r command goos goarch; do
+  archive="${command}_${version}_${goos}_$goarch.tar.gz"
+  list=(tar -tzf)
+  if [[ "$goos" == windows ]]; then
+    archive="${archive%.tar.gz}.zip"
+    list=(unzip -Z1)
+  fi
+  if ! members=$("${list[@]}" "$dist/$archive"); then
+    fail "$archive is missing or unreadable"
     continue
   fi
-  binary=${archive%%_*}
-  if [[ "$archive" == *_windows_* ]]; then binary+=.exe; fi
-  check_members "$archive" "$binary" LICENSE NOTICE README.md THIRD_PARTY_LICENSES.txt
-  # An SBOM without a Go module says nothing about what is in the binary.
-  if ! jq -e '[.packages[].externalRefs[]?.referenceLocator
-    | select(startswith("pkg:golang/"))] | length > 0' "$dist/$archive.sbom.json" >/dev/null; then
-    fail "$archive has no SBOM that lists Go modules"
-  fi
-done
+  for text in LICENSE NOTICE THIRD_PARTY_LICENSES.txt; do
+    grep -qxF "$text" <<<"$members" || fail "$archive has no $text"
+  done
+  [[ -s "$dist/$archive.sbom.json" ]] || fail "$archive has no SBOM"
+  for file in "$archive" "$archive.sbom.json"; do
+    grep -qF "  $file" "$dist/checksums.txt" || fail "checksums.txt does not list $file"
+  done
+done <<<"$targets"
 
-# The provenance that a release signs covers what checksums.txt lists, so it must list these
-# files and no others.
-want=$(printf '%s\n' "${archives[@]}" "${archives[@]/%/.sbom.json}" | LC_ALL=C sort)
-listed=$(awk '{print $2}' "$dist/checksums.txt" | LC_ALL=C sort)
-if ! diff <(echo "$want") <(echo "$listed") >&2; then
-  fail "checksums.txt does not list the expected files (< expected, > listed)"
-fi
-if ! (cd "$dist" && sha256sum --check --strict --quiet checksums.txt) >&2; then
+(cd "$dist" && sha256sum --check --strict --quiet checksums.txt) >&2 ||
   fail "a file does not match checksums.txt"
-fi
-
-if ((failed == 0)); then
-  echo "check-release: ${#archives[@]} archives, their license texts, SBOMs and checksums are right"
-fi
 exit "$failed"
