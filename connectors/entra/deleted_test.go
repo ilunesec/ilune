@@ -221,3 +221,28 @@ func TestDefaultAccessOnAResourceThatIsNotFound(t *testing.T) {
 		t.Errorf("privileged = %v, want false", got.Attributes["privileged"])
 	}
 }
+
+// A resource can be found and still not have the granted role among its app
+// roles. The name is then unknown, so only an API without privileged
+// permissions can be judged.
+func TestPrivilegeOfAnUnknownRoleOnAFoundResource(t *testing.T) {
+	for name, tt := range map[string]struct {
+		resource   string
+		privileged any
+	}{
+		"API with privileged permissions":    {"sp-graph", nil},
+		"API without privileged permissions": {"sp-vendor", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeGraph(t)
+			const vendor = "/v1.0/servicePrincipals/sp-vendor"
+			f.fixture.Objects[vendor] = json.RawMessage(`{"appId":"vendor-app","appRoles":[]}`)
+			grantOnly(f, "role-x", tt.resource)
+			res := scanTenant(t, f)
+			got := find[record.Relationship](t, res, "entra-approle-assignment:"+testTenant+"/ara-1")
+			if got.Attributes["privileged"] != tt.privileged {
+				t.Errorf("privileged = %v, want %v", got.Attributes["privileged"], tt.privileged)
+			}
+		})
+	}
+}

@@ -79,13 +79,13 @@ func (s *scan) appRoleGrant(
 			Key: s.objectKey(assignment.ResourceID), RefKind: record.RefIdentity,
 			DisplayName: assignment.ResourceDisplayName,
 		},
-		Attributes: appRoleAttributes(res, found, assignment.AppRoleID),
+		Attributes: appRoleAttributes(res, assignment.AppRoleID),
 	})
 }
 
-// appRoleAttributes describes an app role grant. What cannot be known without
-// the resource is left out, because a value would be a guess.
-func appRoleAttributes(res resource, found bool, appRoleID string) map[string]any {
+// appRoleAttributes describes an app role grant. What the resource does not say
+// is left out, because a value would be a guess.
+func appRoleAttributes(res resource, appRoleID string) map[string]any {
 	name := roleName(res, appRoleID)
 	attributes := map[string]any{"grant_kind": "application_permission"}
 	if res.AppID != "" {
@@ -96,7 +96,7 @@ func appRoleAttributes(res resource, found bool, appRoleID string) map[string]an
 	}
 	// Without the name, only an API with no privileged permissions is certain.
 	unlistedAPI := res.AppID != "" && len(privilegedPermissions[res.AppID]) == 0
-	if found || name != "" || unlistedAPI {
+	if name != "" || unlistedAPI {
 		attributes["privileged"] = privileged(res.AppID, name)
 	}
 	return attributes
