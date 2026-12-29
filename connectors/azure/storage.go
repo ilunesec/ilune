@@ -107,10 +107,8 @@ func (s *scan) storageKey(
 	}
 }
 
-// probeStorageAccounts reads only the first page. The list takes no $top.
+// probeStorageAccounts gives no $top, because the list takes none.
 func (s *scan) probeStorageAccounts() error {
-	var page struct{}
-	_, err := s.client.Get(s.Ctx, s.armBase+s.subscriptionPath()+
-		"/providers/Microsoft.Storage/storageAccounts?api-version="+storageAPIVersion, &page)
-	return err
+	return s.readFirstPage(s.subscriptionPath() +
+		"/providers/Microsoft.Storage/storageAccounts?api-version=" + storageAPIVersion)
 }

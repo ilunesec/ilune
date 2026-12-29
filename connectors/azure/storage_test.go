@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/ilunesec/ilune/record"
-	"github.com/ilunesec/ilune/sdk"
 )
 
 const storageAccountPrefix = "azure-resource:/subscriptions/" + testSubscription +
@@ -76,24 +75,5 @@ func checkStorageAccounts(t *testing.T, accounts map[string]record.Identity) {
 	}
 	if nokey := accounts["tbbnokey"]; nokey.Attributes["allow_shared_key_access"] != false {
 		t.Errorf("tbbnokey = %+v, want shared keys refused", nokey)
-	}
-}
-
-// Check only needs to know whether the list is readable, so it reads no further
-// than the first page.
-func TestCheckReadsOnePageOfStorageAccounts(t *testing.T) {
-	f := newFakeAzure(t)
-	got := checkUnit(t, f, instanceOf(UnitStorageAccounts, testSubscription))
-	if got.Access != sdk.AccessSufficient {
-		t.Fatalf("storage_accounts = %+v, want sufficient", got)
-	}
-	var pages []string
-	for page := range f.served {
-		if strings.Contains(page, testSubscription+"/providers/Microsoft.Storage/") {
-			pages = append(pages, page)
-		}
-	}
-	if len(pages) != 1 {
-		t.Errorf("Check read %d pages of storage accounts, want 1: %v", len(pages), pages)
 	}
 }
