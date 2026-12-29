@@ -21,6 +21,13 @@ and do not attach scan files. Say if the database tests did not run. For a conne
 change, say whether you tested against a live system or only the fake source.
 -->
 
+## Connector changes
+
+<!-- Delete this section if you did not change how a connector reads its source. -->
+
+- [ ] I checked the four points under "Check the real API" in CONTRIBUTING.md against the service's
+  own documentation, and linked the pages here or in code comments.
+
 ## AI use (optional)
 
 <!--

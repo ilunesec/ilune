@@ -137,6 +137,45 @@ CI rejects pull requests containing unsigned commits.
    against the fake source so the maintainer can determine whether live verification is needed
    before merging.
 
+### Check the real API
+
+`conformance.Run` tests your connector against a fake source that you write. The fake behaves as you
+expect the service to behave, so it cannot show where your expectation is wrong. Check these four
+points in the service's own API documentation, and link the pages in a code comment or in your pull
+request. The points are guidance. The [rules](AGENTS.md#rules) on read-only access, secrets and
+honest coverage are fixed.
+
+1. **Can a list be incomplete without an error?** A credential with too few permissions can get an
+   error, such as `403`, or only the items that it may see. In the second case, a successful answer
+   does not show that you read everything. Before `Check` predicts `sufficient` or `Discover`
+   reports `complete`, test that the credential sees everything, for example with a request that
+   only an administrator can make. If you find no way to test it, discuss it in your issue first.
+   Example: GitLab's [list of personal access
+   tokens](https://docs.gitlab.com/api/personal_access_tokens/) returns every token to an
+   administrator, but only their own tokens to other users.
+
+2. **Can two items get the same record key?** Ilune stores only one record for each key and gives no
+   error. Find out whether the service can return more than one entry for the same resource, role
+   and identity. Give each entry its own key, or combine them without losing access that has no
+   condition. Example: a Google Cloud
+   [allow policy](https://docs.cloud.google.com/iam/docs/policies) can give a service account the
+   same role twice, with a condition and without one. The account then always has the role.
+
+3. **Which responses hold secrets?** Read the whole response of each address that you use, also when
+   its name does not suggest a secret. Leave secret fields out of the type that you decode into, and
+   see [`GET` requests that return credentials](#get-requests-that-return-credentials). Example:
+   GitLab's
+   [list of CI/CD variables](https://docs.gitlab.com/api/project_level_variables/) returns each
+   value next to its name.
+
+4. **How does a list continue, and what are the limits?** Find out how the service points to the
+   next page (such as a `Link` header or a token), how large a page can be, and how it reports a
+   rate limit. A mistake here can lose records or give the wrong reason for incomplete coverage.
+   Example: GitHub can report a
+   [rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
+   with `403`, which looks like a missing permission. The `sdk/fetch` package retries `429`, reads
+   `Retry-After` and GitHub's rate-limit headers, and its `NewPages` stops pages that loop.
+
 ### Runtime read-only exceptions
 
 If an upstream API exposes a read-only metadata query exclusively over HTTP `POST` (such as
