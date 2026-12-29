@@ -28,13 +28,40 @@ type keyCredential struct {
 	EndDateTime         *time.Time `json:"endDateTime"`
 }
 
+// guid is the ID of a directory object, application, tenant or role, in lower
+// case. Graph does not promise that two of its lists spell an ID the same way,
+// and the Azure connector lower-cases these IDs too.
+//
+// The IDs of grants and role assignments stay strings, because their case can
+// tell two of them apart. A credential's key ID stays a string, so that people
+// see it as Graph spells it.
+type guid string
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (g *guid) UnmarshalText(text []byte) error {
+	*g = guid(strings.ToLower(string(text)))
+	return nil
+}
+
+// directoryScope is "/" or a path that ends in the ID of an object, which is
+// lower-cased like a guid.
+type directoryScope string
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (d *directoryScope) UnmarshalText(text []byte) error {
+	path := string(text)
+	id := strings.LastIndex(path, "/") + 1
+	*d = directoryScope(path[:id] + strings.ToLower(path[id:]))
+	return nil
+}
+
 // In a list, Graph sets @odata.type for derived types, such as agent identity
 // blueprints.
 
 type application struct {
 	ODataType           string               `json:"@odata.type"`
-	ID                  string               `json:"id"`
-	AppID               string               `json:"appId"`
+	ID                  guid                 `json:"id"`
+	AppID               guid                 `json:"appId"`
 	DisplayName         string               `json:"displayName"`
 	CreatedDateTime     *time.Time           `json:"createdDateTime"`
 	SignInAudience      string               `json:"signInAudience"`
@@ -46,48 +73,48 @@ type application struct {
 
 type servicePrincipal struct {
 	ODataType              string               `json:"@odata.type"`
-	ID                     string               `json:"id"`
-	AppID                  string               `json:"appId"`
+	ID                     guid                 `json:"id"`
+	AppID                  guid                 `json:"appId"`
 	DisplayName            string               `json:"displayName"`
 	ServicePrincipalType   string               `json:"servicePrincipalType"`
 	AccountEnabled         *bool                `json:"accountEnabled"`
-	AppOwnerOrganizationID string               `json:"appOwnerOrganizationId"`
+	AppOwnerOrganizationID guid                 `json:"appOwnerOrganizationId"`
 	PasswordCredentials    []passwordCredential `json:"passwordCredentials"`
 	KeyCredentials         []keyCredential      `json:"keyCredentials"`
 }
 
 type agentIdentity struct {
-	ID                       string     `json:"id"`
+	ID                       guid       `json:"id"`
 	DisplayName              string     `json:"displayName"`
 	AccountEnabled           *bool      `json:"accountEnabled"`
 	CreatedDateTime          *time.Time `json:"createdDateTime"`
-	AgentIdentityBlueprintID string     `json:"agentIdentityBlueprintId"`
+	AgentIdentityBlueprintID guid       `json:"agentIdentityBlueprintId"`
 }
 
 type agentUser struct {
-	ID               string     `json:"id"`
+	ID               guid       `json:"id"`
 	DisplayName      string     `json:"displayName"`
 	AccountEnabled   *bool      `json:"accountEnabled"`
 	CreatedDateTime  *time.Time `json:"createdDateTime"`
-	IdentityParentID string     `json:"identityParentId"`
+	IdentityParentID guid       `json:"identityParentId"`
 }
 
 type appRole struct {
-	ID    string `json:"id"`
+	ID    guid   `json:"id"`
 	Value string `json:"value"`
 }
 
 // resource holds what is needed to name the permissions granted on a service
 // principal.
 type resource struct {
-	AppID       string    `json:"appId"`
+	AppID       guid      `json:"appId"`
 	DisplayName string    `json:"displayName"`
 	AppRoles    []appRole `json:"appRoles"`
 }
 
 type owner struct {
 	ODataType         string `json:"@odata.type"`
-	ID                string `json:"id"`
+	ID                guid   `json:"id"`
 	DisplayName       string `json:"displayName"`
 	UserPrincipalName string `json:"userPrincipalName"`
 	// Graph returns AccountEnabled only with User.Read.All or
@@ -96,7 +123,7 @@ type owner struct {
 }
 
 type federatedCredential struct {
-	ID        string   `json:"id"`
+	ID        guid     `json:"id"`
 	Issuer    string   `json:"issuer"`
 	Subject   string   `json:"subject"`
 	Audiences []string `json:"audiences"`
@@ -104,30 +131,30 @@ type federatedCredential struct {
 
 type appRoleAssignment struct {
 	ID                  string `json:"id"`
-	AppRoleID           string `json:"appRoleId"`
-	ResourceID          string `json:"resourceId"`
+	AppRoleID           guid   `json:"appRoleId"`
+	ResourceID          guid   `json:"resourceId"`
 	ResourceDisplayName string `json:"resourceDisplayName"`
 }
 
 type roleDefinition struct {
-	ID           string `json:"id"`
+	ID           guid   `json:"id"`
 	DisplayName  string `json:"displayName"`
 	IsPrivileged bool   `json:"isPrivileged"`
 }
 
 type roleAssignment struct {
-	ID               string `json:"id"`
-	PrincipalID      string `json:"principalId"`
-	RoleDefinitionID string `json:"roleDefinitionId"`
-	DirectoryScopeID string `json:"directoryScopeId"`
+	ID               string         `json:"id"`
+	PrincipalID      guid           `json:"principalId"`
+	RoleDefinitionID guid           `json:"roleDefinitionId"`
+	DirectoryScopeID directoryScope `json:"directoryScopeId"`
 }
 
 type permissionGrant struct {
 	ID          string `json:"id"`
-	ClientID    string `json:"clientId"`
-	ResourceID  string `json:"resourceId"`
+	ClientID    guid   `json:"clientId"`
+	ResourceID  guid   `json:"resourceId"`
 	ConsentType string `json:"consentType"`
-	PrincipalID string `json:"principalId"`
+	PrincipalID guid   `json:"principalId"`
 	Scope       string `json:"scope"`
 }
 
@@ -136,15 +163,15 @@ type signInActivity struct {
 }
 
 type servicePrincipalActivity struct {
-	AppID              string          `json:"appId"`
+	AppID              guid            `json:"appId"`
 	LastSignInActivity *signInActivity `json:"lastSignInActivity"`
 }
 
 type credentialActivity struct {
-	AppID                    string          `json:"appId"`
+	AppID                    guid            `json:"appId"`
 	KeyID                    string          `json:"keyId"`
 	CredentialOrigin         string          `json:"credentialOrigin"`
-	ServicePrincipalObjectID string          `json:"servicePrincipalObjectId"`
+	ServicePrincipalObjectID guid            `json:"servicePrincipalObjectId"`
 	SignInActivity           *signInActivity `json:"signInActivity"`
 }
 
@@ -170,7 +197,7 @@ const (
 
 // microsoftTenants are the tenants that own Microsoft's own applications, which
 // are marked as part of the platform.
-var microsoftTenants = []string{
+var microsoftTenants = []guid{
 	"f8cdef31-a31e-4b4a-93e4-5f571e91255a", // Microsoft Services
 	"72f988bf-86f1-41af-91ab-2d7cd011db47", // Microsoft
 }

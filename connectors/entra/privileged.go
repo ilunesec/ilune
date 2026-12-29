@@ -10,7 +10,7 @@ import (
 // privileged permissions, so this is Ilune's own list. It follows two Tenable
 // indicators of exposure, "Dangerous application permissions affecting the
 // tenant" and "Dangerous delegated permissions affecting the tenant".
-var privilegedPermissions = map[string][]string{
+var privilegedPermissions = map[guid][]string{
 	microsoftGraphAppID: {
 		"AdministrativeUnit.ReadWrite.All",
 		"Application.ReadWrite.All",
@@ -48,7 +48,7 @@ var privilegedPermissions = map[string][]string{
 // privileged reports whether any of the permissions is on the list for that
 // API. It ignores case, because a delegated grant can spell a permission in any
 // case.
-func privileged(resourceAppID string, permissions ...string) bool {
+func privileged(resourceAppID guid, permissions ...string) bool {
 	listed := privilegedPermissions[resourceAppID]
 	for _, permission := range permissions {
 		if slices.ContainsFunc(listed, func(name string) bool {

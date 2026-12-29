@@ -20,7 +20,10 @@ func TestObjectsOfEveryTypeAreRecordedOnce(t *testing.T) {
 		unit, path, baseType, agentType string
 		key                             func(id string) string
 	}{
-		{UnitApplications, "/v1.0/applications", "application", "agentIdentityBlueprint", appKey},
+		{
+			UnitApplications, "/v1.0/applications", "application", "agentIdentityBlueprint",
+			func(id string) string { return appKey(guid(id)) },
+		},
 		{
 			UnitServicePrincipals, "/v1.0/servicePrincipals", "servicePrincipal", "agentIdentity",
 			func(id string) string { return "entra-object:" + testTenant + "/" + id },

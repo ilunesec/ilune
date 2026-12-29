@@ -290,7 +290,7 @@ func (c *Connector) Discover(ctx context.Context, req sdk.Request, emit sdk.Emit
 		// Entra ID.
 		tenant:    strings.ToLower(req.Config[configTenantID]),
 		now:       c.now().UTC(),
-		resources: map[string]resource{},
+		resources: map[guid]resource{},
 	}
 	requested := map[record.Unit]bool{}
 	for _, unit := range req.Scope {
