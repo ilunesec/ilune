@@ -78,6 +78,10 @@ Administrator` is never falsely flagged):
 - `Microsoft.Authorization/roleDefinitions/write` (modifies role permissions)
 - `Microsoft.KeyVault/vaults/accessPolicies/write` or `Microsoft.KeyVault/vaults/write` (grants
   vault data access on access-policy vaults)
+- `Microsoft.Storage/storageAccounts/listKeys/action` or
+  `Microsoft.Storage/storageAccounts/regenerateKey/action` (returns storage account keys, which give
+  full access to the account's data). Built-in roles such as `Storage Account Contributor`,
+  `Storage Account Key Operator Service Role` and `Virtual Machine Contributor` allow this.
 - Wildcard administrative actions across all providers (`*`, `*/write`, `*/delete`, or `*/action`)
 
 For Azure RBAC Key Vaults, Ilune determines **effective access** to stored entries from a role's
@@ -356,8 +360,8 @@ assignments remain bound to the service principal and require no changes during 
   group's Entra object ID without expanding group membership, so non-human identities that inherit
   access through a group are not listed individually under effective access.
 - Privilege detection evaluates only the control-plane operations listed in
-  [How Ilune judges roles](#how-ilune-judges-roles). Single-service data roles such as `Virtual
-  Machine Contributor` or `Storage Blob Data Owner` are not marked `privileged`.
+  [How Ilune judges roles](#how-ilune-judges-roles). Single-service data roles such as `Storage
+  Blob Data Owner` are not marked `privileged`.
 - Key Vault free-text `tags` and `contentType` strings are omitted so arbitrary user text cannot
   leak secret material into the inventory.
 - Certificate private-key exportability reflects the vault's renewal policy (`exportable`), which
