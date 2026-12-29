@@ -1062,3 +1062,26 @@ func withRecords(s scan, records ...record.Line) scan {
 	s.records = append(s.records, records...)
 	return s
 }
+
+// A header may say that its source is null. A source created from it has empty
+// settings, and the settings column accepts only an object.
+func TestANullSourceInTheHeaderCreatesASourceWithoutSettings(t *testing.T) {
+	h := newHarness(t)
+	data := bytes.Replace(h.file(scan{records: apps(1), coverage: complete()}),
+		[]byte(`"source":{"tenant_id":"tenant-1"}`), []byte(`"source":null`), 1)
+	result, err := h.service.Upload(context.Background(), ingest.Upload{
+		Workspace: h.workspace, Source: h.source, Actor: "test", Stream: bytes.NewReader(data),
+	})
+	if err != nil || result.Outcome != record.OutcomeComplete {
+		t.Fatalf("upload = %+v, %v; want a complete run", result, err)
+	}
+	var config []byte
+	err = h.store.InWorkspace(context.Background(), h.workspace, func(q *db.Queries) error {
+		source, err := q.GetSourceByName(context.Background(), h.source)
+		config = source.Config
+		return err
+	})
+	if err != nil || string(config) != "{}" {
+		t.Errorf("settings = %s, %v; want {}", config, err)
+	}
+}

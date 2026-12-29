@@ -412,7 +412,12 @@ func namedSource(
 func createSource(
 	ctx context.Context, q *db.Queries, upload Upload, header record.Header, meta sdk.Metadata,
 ) (uuid.UUID, error) {
-	config, err := marshal(header.Source)
+	settings := header.Source
+	if settings == nil {
+		// The column takes only an object, and a nil map is written as null.
+		settings = map[string]string{}
+	}
+	config, err := marshal(settings)
 	if err != nil {
 		return uuid.Nil, err
 	}
