@@ -107,6 +107,7 @@ func (s *Service) store(ctx context.Context, r *run, records *streamReader) erro
 			if err := s.applyBatch(ctx, r, sequence, batch); err != nil {
 				return err
 			}
+			s.refreshEarlyStatistics(ctx, r, sequence)
 			sequence++
 			// Cleared, so the slice's spare room keeps no stored record in memory.
 			clear(batch)

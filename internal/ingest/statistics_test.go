@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,11 @@ type countedStatistics struct {
 	store       *store.Store
 	estimateErr error
 	analyzeErr  error
-	updates     int
+	// rows, if set, is returned as the size of the table.
+	rows    int64
+	updates int
+	// counted holds the size of the table as each update left it.
+	counted []int64
 }
 
 func (c *countedStatistics) RecordsEstimate(ctx context.Context) (int64, bool, error) {
@@ -69,6 +74,9 @@ func (c *countedStatistics) RecordsEstimate(ctx context.Context) (int64, bool, e
 		// This large size would make any run look small. A failed read must not
 		// use it.
 		return 1_000_000_000, true, c.estimateErr
+	}
+	if c.rows != 0 {
+		return c.rows, true, nil
 	}
 	return c.store.RecordsEstimate(ctx)
 }
@@ -78,7 +86,12 @@ func (c *countedStatistics) AnalyzeInventory(ctx context.Context) error {
 	if c.analyzeErr != nil {
 		return c.analyzeErr
 	}
-	return c.store.AnalyzeInventory(ctx)
+	if err := c.store.AnalyzeInventory(ctx); err != nil {
+		return err
+	}
+	rows, _, err := c.store.RecordsEstimate(ctx)
+	c.counted = append(c.counted, rows)
+	return err
 }
 
 func (h *harness) countStatistics() *countedStatistics {
@@ -147,15 +160,47 @@ func TestFailedStatisticsUpdateLeavesTheRun(t *testing.T) {
 	counted.analyzeErr = errors.New("analyse refused")
 	var logs bytes.Buffer
 	h.logTo(&logs)
-	result := h.mustUpload(scan{records: apps(3), coverage: complete()})
-	if counted.updates != 1 {
-		t.Fatalf("updates = %d, want 1", counted.updates)
+	// Two batches, so that the update after the first batch fails too.
+	result := h.mustUpload(scan{records: apps(1500), coverage: complete()})
+	if counted.updates != 2 {
+		t.Fatalf("updates = %d, want 2", counted.updates)
 	}
 	if result.Outcome != record.OutcomeComplete || h.runState(result.Run) != "complete" {
 		t.Fatalf("outcome %s, state %s, want complete", result.Outcome, h.runState(result.Run))
 	}
 	if !strings.Contains(logs.String(), "analyse refused") {
 		t.Fatalf("the failure is not logged: %s", logs.String())
+	}
+}
+
+// The first batch of new records updates statistics that are missing or far too
+// old, so that the later batches are not planned for an empty table. The rows of
+// that batch are already counted.
+func TestStatisticsAreUpdatedAfterTheFirstBatch(t *testing.T) {
+	h := newFreshHarness(t)
+	counted := h.countStatistics()
+	h.mustUpload(scan{records: apps(1500), coverage: complete()})
+	if want := []int64{1000, 1500}; !slices.Equal(counted.counted, want) {
+		t.Fatalf("a first upload: rows counted by each update = %v, want %v",
+			counted.counted, want)
+	}
+	h.mustUpload(scan{records: apps(1500), coverage: complete()})
+	if counted.updates != 2 {
+		t.Fatalf("the same records again: updates = %d, want 2", counted.updates)
+	}
+	h.source = "tenant-two"
+	h.mustUpload(scan{records: apps(1500), coverage: complete(), tenant: "tenant-2"})
+	if want := []int64{1000, 1500, 2500, 3000}; !slices.Equal(counted.counted, want) {
+		t.Fatalf("a second source in a small inventory: rows counted = %v, want %v",
+			counted.counted, want)
+	}
+	// One batch is a small share of a large inventory, so only the end of the run
+	// updates the statistics.
+	counted.rows = 1_000_000
+	h.source = "tenant-three"
+	h.mustUpload(scan{records: apps(1500), coverage: complete(), tenant: "tenant-3"})
+	if counted.updates != 5 {
+		t.Fatalf("a new source in a large inventory: updates = %d, want 5", counted.updates)
 	}
 }
 
