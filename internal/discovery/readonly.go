@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // ReadOnly returns a copy of client that refuses requests that could change a
@@ -15,7 +16,8 @@ import (
 //   - a POST to a path that ends in one of readOnlyPosts
 //   - a POST whose X-Amz-Target header is one of readOnlyTargets
 //
-// A connector declares both lists in its metadata. Whatever the method,
+// A connector declares both lists in its metadata. A POST is also refused if a
+// server could read its address as a different path. Whatever the method,
 // ReadOnly also refuses a path in secretReads, and a path that it cannot
 // decode.
 func ReadOnly(client *http.Client, readOnlyPosts, readOnlyTargets []string) *http.Client {
@@ -191,6 +193,9 @@ func (t *readOnlyTransport) allowed(request *http.Request) bool {
 	case http.MethodGet, http.MethodHead:
 		return true
 	case http.MethodPost:
+		if !unambiguous(request.URL) {
+			return false
+		}
 		target := request.Header.Get("X-Amz-Target")
 		return slices.ContainsFunc(t.posts, func(suffix string) bool {
 			return strings.HasSuffix(request.URL.Path, suffix)
@@ -198,6 +203,25 @@ func (t *readOnlyTransport) allowed(request *http.Request) bool {
 	default:
 		return false
 	}
+}
+
+// unambiguous reports whether every server reads location as the same path. A
+// POST is allowed by how its path ends, or by a header that says nothing about
+// the path, so the path sent must not be one that resolves or is cut short to
+// another. Opaque replaces the path in the request that is sent.
+func unambiguous(location *url.URL) bool {
+	decoded, err := decodeFully(location.Path)
+	if location.Opaque != "" || err != nil || strings.ContainsFunc(decoded, endsPath) {
+		return false
+	}
+	literal, resolved := pathSegments(decoded)
+	return slices.Equal(literal, resolved)
+}
+
+// endsPath reports whether a server that decodes a path again could take r as
+// the end of it.
+func endsPath(r rune) bool {
+	return r == '?' || r == '#' || unicode.IsControl(r)
 }
 
 // refusedSecretRead reports whether location is a path in secretReads. A path

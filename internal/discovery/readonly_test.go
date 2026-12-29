@@ -434,3 +434,63 @@ func TestReadOnlyRefusesAzureSecretPaths(t *testing.T) {
 		}
 	}
 }
+
+// The guard matches a POST by the end of its path, so it refuses an address
+// that a server could read as a different path.
+func TestReadOnlyRefusesPostsAServerCouldReadDifferently(t *testing.T) {
+	server, reached := countingServer(t)
+	// The POSTs that the connectors declare.
+	client := ReadOnly(server.Client(),
+		[]string{"/list-items", "/auth-method-list", "/list-roles", "/secret-id-accessor/lookup"},
+		[]string{"secretsmanager.ListSecrets"})
+	const lookup = "/v1/auth/approle/role/ci/secret-id-accessor/lookup"
+
+	tests := []struct {
+		path, target, opaque string
+		allowed              bool
+	}{
+		{path: "/list-items", allowed: true},
+		{path: "/auth-method-list", allowed: true},
+		{path: "/api/v2/list-roles", allowed: true},
+		{path: lookup, allowed: true},
+		{path: "/v1/team%20a/auth/approle/role/ci/secret-id-accessor/lookup", allowed: true},
+		{path: "/discount-100%25/list-items", allowed: true},
+		{path: "/", target: "secretsmanager.ListSecrets", allowed: true},
+		{path: "/delete-item"},
+		{path: "/delete-item/../list-items"},
+		{path: "/delete-item/./list-items"},
+		{path: "/delete-item/%2e%2e/list-items"},
+		{path: "/delete-item/%252e%252e/list-items"},
+		{path: "/delete-item%5C..%5Clist-items"},
+		{path: "/delete-item/..;x/list-items"},
+		{path: "/delete-item%3F/list-items"},
+		{path: "/delete-item%253F/list-items"},
+		{path: "/delete-item%23/list-items"},
+		{path: "/delete-item%00/list-items"},
+		{path: "/delete-item%252Flist-items"},
+		{path: "/list-items", opaque: "/delete-item"},
+		{path: "/list-items", opaque: "//HOST/delete-item"},
+		{path: "/", target: "secretsmanager.ListSecrets", opaque: "/delete-item"},
+		{path: "/x/../", target: "secretsmanager.ListSecrets"},
+	}
+	for _, tt := range tests {
+		before := reached.Load()
+		request, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
+			server.URL+tt.path, strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.URL.Opaque = strings.ReplaceAll(tt.opaque, "HOST", request.URL.Host)
+		if tt.target != "" {
+			request.Header.Set("X-Amz-Target", tt.target)
+		}
+		err = send(t, client, request)
+		if got := err == nil && reached.Load() > before; got != tt.allowed {
+			t.Errorf("POST %s (opaque %q): allowed = %v, want %v (error %v)", tt.path, tt.opaque,
+				got, tt.allowed, err)
+		}
+		if !tt.allowed && reached.Load() > before {
+			t.Errorf("POST %s (opaque %q): reached the source", tt.path, tt.opaque)
+		}
+	}
+}
