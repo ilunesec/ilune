@@ -205,10 +205,10 @@ func (t *readOnlyTransport) allowed(request *http.Request) bool {
 	}
 }
 
-// unambiguous reports whether every server reads location as the same path. A
-// POST is allowed by how its path ends, or by a header that says nothing about
-// the path, so the path sent must not be one that resolves or is cut short to
-// another. Opaque replaces the path in the request that is sent.
+// unambiguous reports whether no server resolves location to another path or
+// cuts it short. A POST is allowed by how its path ends, or by a header that
+// says nothing about the path, so the path must end where it seems to. Opaque
+// replaces the path in the request that is sent.
 func unambiguous(location *url.URL) bool {
 	decoded, err := decodeFully(location.Path)
 	if location.Opaque != "" || err != nil || strings.ContainsFunc(decoded, endsPath) {
