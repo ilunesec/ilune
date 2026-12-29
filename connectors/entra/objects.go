@@ -28,8 +28,8 @@ type keyCredential struct {
 	EndDateTime         *time.Time `json:"endDateTime"`
 }
 
-// Graph sets @odata.type in a list only for derived types, such as agent
-// identity blueprints.
+// In a list, Graph sets @odata.type for derived types, such as agent identity
+// blueprints.
 
 type application struct {
 	ODataType           string               `json:"@odata.type"`
@@ -149,18 +149,23 @@ type credentialActivity struct {
 }
 
 const (
-	odataUser                 = "#microsoft.graph.user"
-	odataGroup                = "#microsoft.graph.group"
-	typeApplication           = "Application"
-	typeManagedIdentity       = "ManagedIdentity"
-	keyTypeCertificate        = "AsymmetricX509Cert"
-	consentPrincipal          = "Principal"
-	originServicePrincipal    = "servicePrincipal"
-	defaultAccessRoleID       = "00000000-0000-0000-0000-000000000000"
-	microsoftGraphAppID       = "00000003-0000-0000-c000-000000000000"
-	adSynchronizationAppID    = "6bf85cfa-ac8a-4be5-b5de-425a0d0dc016"
-	rootDirectoryScope        = "/"
-	directoryScopeDisplayName = "directory"
+	odataUser                    = "#microsoft.graph.user"
+	odataGroup                   = "#microsoft.graph.group"
+	odataApplication             = "#microsoft.graph.application"
+	odataServicePrincipal        = "#microsoft.graph.servicePrincipal"
+	odataAgentBlueprint          = "#microsoft.graph.agentIdentityBlueprint"
+	odataAgentIdentity           = "#microsoft.graph.agentIdentity"
+	odataAgentBlueprintPrincipal = "#microsoft.graph.agentIdentityBlueprintPrincipal"
+	typeApplication              = "Application"
+	typeManagedIdentity          = "ManagedIdentity"
+	keyTypeCertificate           = "AsymmetricX509Cert"
+	consentPrincipal             = "Principal"
+	originServicePrincipal       = "servicePrincipal"
+	defaultAccessRoleID          = "00000000-0000-0000-0000-000000000000"
+	microsoftGraphAppID          = "00000003-0000-0000-c000-000000000000"
+	adSynchronizationAppID       = "6bf85cfa-ac8a-4be5-b5de-425a0d0dc016"
+	rootDirectoryScope           = "/"
+	directoryScopeDisplayName    = "directory"
 )
 
 // microsoftTenants are the tenants that own Microsoft's own applications, which
