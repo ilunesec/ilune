@@ -1069,11 +1069,11 @@ func TestANullSourceInTheHeaderCreatesASourceWithoutSettings(t *testing.T) {
 	h := newHarness(t)
 	data := bytes.Replace(h.file(scan{records: apps(1), coverage: complete()}),
 		[]byte(`"source":{"tenant_id":"tenant-1"}`), []byte(`"source":null`), 1)
-	_, err := h.service.Upload(context.Background(), ingest.Upload{
+	result, err := h.service.Upload(context.Background(), ingest.Upload{
 		Workspace: h.workspace, Source: h.source, Actor: "test", Stream: bytes.NewReader(data),
 	})
-	if err != nil {
-		t.Fatalf("upload: %v", err)
+	if err != nil || result.Outcome != record.OutcomeComplete {
+		t.Fatalf("upload = %+v, %v; want a complete run", result, err)
 	}
 	var config []byte
 	err = h.store.InWorkspace(context.Background(), h.workspace, func(q *db.Queries) error {
