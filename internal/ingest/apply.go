@@ -70,7 +70,7 @@ func verify(stream *streamReader, declared declaration, spooled *spool) (receive
 	for {
 		line, text, err := stream.nextWithText()
 		if errors.Is(err, io.EOF) {
-			return got, verifyTrailer(got, declared.scope)
+			return got, got.end(declared.scope)
 		}
 		if err != nil {
 			return got, err
@@ -148,7 +148,7 @@ func (got *received) collect(line record.Line, declared declaration) (bool, erro
 			return false, fmt.Errorf("rejected %s %q: %w", line.LineType(), keyOf(line), err)
 		}
 		got.counts[line.LineType()]++
-		return true, nil
+		return got.keep(line), nil
 	}
 	return false, nil
 }

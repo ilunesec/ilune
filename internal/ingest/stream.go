@@ -89,11 +89,16 @@ type received struct {
 	// only the first maxStoredWarnings lines.
 	warnings     int
 	warningLines []record.Warning
-	trailer      *record.Trailer
+	// unreadable counts, for each unit, the dates that cannot be used.
+	unreadable map[record.Unit]int
+	trailer    *record.Trailer
 }
 
 func newReceived() received {
-	return received{counts: map[record.Type]int{}, asserted: map[record.Unit]bool{}}
+	return received{
+		counts: map[record.Type]int{}, asserted: map[record.Unit]bool{},
+		unreadable: map[record.Unit]int{},
+	}
 }
 
 // describe returns the unit and kind of a data record, and the two ends of a

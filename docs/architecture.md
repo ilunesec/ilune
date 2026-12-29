@@ -72,6 +72,10 @@ Every scan writes a newline-delimited JSON (`.ndjson`) stream with four ordered 
 The stream schema is published in `record/schema/v0.json`, and automated tests verify that the JSON
 Schema and the Go validators in `record/` accept and reject identical inputs.
 
+The control plane stores dates in UTC. If it cannot use a date, such as one in year 0 or year 1, it
+stores it as unknown and adds an `unreadable_date` warning to the scan. It leaves out a usage record
+with such a last use, so that the use is not measured.
+
 ### Provisional record types and secret-store entries
 
 Human-held credentials (such as personal access tokens), resource-held credentials (such as deploy

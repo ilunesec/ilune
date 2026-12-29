@@ -101,7 +101,9 @@ func checkKept(t *testing.T, lines []record.Line, verified ingest.Verified) {
 		switch line.(type) {
 		case record.Header, record.Coverage, record.Warning, record.Trailer:
 		default:
-			want = append(want, record.Bounded(line))
+			if ingest.Stored(line) {
+				want = append(want, record.Bounded(line))
+			}
 		}
 	}
 	if len(want) != len(verified.Spooled) {

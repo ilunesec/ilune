@@ -415,6 +415,51 @@ describe("a stored entry's page", () => {
   });
 });
 
+describe("an expiry that is unknown", () => {
+  const summary = { ...entrySummary, entry: { ...entrySummary.entry, expiry: "unknown" } };
+  const entry = {
+    ...entryRoutes,
+    [`GET /identities/${SECRET}`]: {
+      ...entryRoutes[`GET /identities/${SECRET}`],
+      summaries: [summary],
+    },
+  };
+
+  it("is shown as unknown on a stored entry's page and in its graph", async () => {
+    renderApp(`/identities/${SECRET}`, { controlPlane: controlPlane(entry) });
+    const validity = within(await screen.findByRole("region", { name: "Validity" }));
+    expect(validity.getByText("Unknown")).toBeVisible();
+    expect(validity.getByText("Expiry unknown.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Expiry", { selector: ".ocard *" }).closest(".ocard"),
+    ).toHaveTextContent("Unknown");
+    await userEvent.click(screen.getByRole("tab", { name: "Graph" }));
+    expect(await screen.findByText("Unknown")).toBeVisible();
+  });
+
+  it("is shown as unknown for a credential, in the table and the graph", async () => {
+    const key = "entra-cred:1";
+    const content = { kind: "secret", expiry: "unknown" };
+    const routes = {
+      ...appRoutes,
+      [`GET /identities/${APP}`]: {
+        ...appRoutes[`GET /identities/${APP}`],
+        credentials: [
+          {
+            record: record({ type: "credential", key, kind: "secret", content }),
+            usage: { known: false },
+          },
+        ],
+      },
+    };
+    renderApp(`/identities/${APP}?tab=credentials`, { controlPlane: controlPlane(routes) });
+    const row = await screen.findByRole("row", { name: /Client secret/ });
+    expect(within(row).getByText("Unknown")).toBeVisible();
+    await userEvent.click(screen.getByRole("tab", { name: "Graph" }));
+    expect(await screen.findByText("Expiry unknown")).toBeVisible();
+  });
+});
+
 describe("a stored entry's access from an earlier read", () => {
   it("marks access known only from an earlier read, and says what may be missing", async () => {
     const detail = entryRoutes[`GET /identities/${SECRET}`];
