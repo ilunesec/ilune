@@ -116,7 +116,7 @@ type incoming struct {
 }
 
 func prepare(line record.Line) (incoming, error) {
-	line = withoutEarlierScopes(line)
+	line, _ = usableDates(withoutEarlierScopes(line))
 	content, err := marshal(line)
 	if err != nil {
 		return incoming{}, err

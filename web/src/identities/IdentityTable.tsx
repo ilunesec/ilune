@@ -88,7 +88,7 @@ function CredentialsCell({ identity }: { identity: IdentitySummary }) {
       const warn = identity.entry.class === "secret";
       return <span className={warn ? "owner-warn" : undefined}>Never expires</span>;
     }
-    if (expiry === "unknown") return <span className="nm">Expiry not recorded</span>;
+    if (expiry === "unknown") return <span className="nm">Unknown</span>;
     return expiryNote(expiry, "Expires");
   }
   const { count, nearest_expiry: nearest } = identity.credentials;
