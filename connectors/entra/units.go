@@ -464,21 +464,45 @@ func (s *scan) directoryRoles() error {
 	if err != nil {
 		return err
 	}
-	return list(s, "/v1.0/roleManagement/directory/roleAssignments",
+	unknown := map[guid]int{}
+	err = list(s, "/v1.0/roleManagement/directory/roleAssignments",
 		func(assignment roleAssignment) error {
 			if !isPrincipal[assignment.PrincipalID] {
 				return nil
 			}
-			return s.roleGrant(assignment, definitions[assignment.RoleDefinitionID])
+			return s.roleGrant(assignment, definitions, unknown)
 		})
+	if err != nil {
+		return err
+	}
+	warning := record.Warning{Code: "role_definition_unknown", Unit: instance(UnitDirectoryRoles)}
+	return s.warnPerObject(warning, unknown, "the role definitions that microsoft graph listed "+
+		"do not hold role %s, so its assignments lack its name and whether it is privileged")
 }
 
-func (s *scan) roleGrant(assignment roleAssignment, definition roleDefinition) error {
+// roleGrant records an assignment. A role that the definition list does not
+// hold is counted in unknown, and whether it is privileged is left out.
+func (s *scan) roleGrant(
+	assignment roleAssignment, definitions map[guid]roleDefinition, unknown map[guid]int,
+) error {
 	scopeKey := "entra-scope:" + s.tenant + string(assignment.DirectoryScopeID)
 	scopeName := string(assignment.DirectoryScopeID)
 	if assignment.DirectoryScopeID == rootDirectoryScope {
 		scopeKey = "entra-scope:" + s.tenant
 		scopeName = directoryScopeDisplayName
+	}
+	definition, found := definitions[assignment.RoleDefinitionID]
+	attributes := map[string]any{
+		"grant": record.Ref{
+			Key:     "entra-role:" + string(assignment.RoleDefinitionID),
+			RefKind: record.RefDefinition, DisplayName: definition.DisplayName,
+		},
+		"grant_kind": "role",
+	}
+	if found {
+		attributes["privileged"] = definition.IsPrivileged
+	} else {
+		unknown[assignment.RoleDefinitionID]++
 	}
 	return s.relationship(record.Relationship{
 		Key:  s.scoped("entra-role-assignment", assignment.ID),
@@ -489,14 +513,7 @@ func (s *scan) roleGrant(assignment roleAssignment, definition roleDefinition) e
 			Key:     scopeKey,
 			RefKind: record.RefResource, DisplayName: scopeName,
 		},
-		Attributes: map[string]any{
-			"grant": record.Ref{
-				Key:     "entra-role:" + string(assignment.RoleDefinitionID),
-				RefKind: record.RefDefinition, DisplayName: definition.DisplayName,
-			},
-			"grant_kind": "role",
-			"privileged": definition.IsPrivileged,
-		},
+		Attributes: attributes,
 	})
 }
 
