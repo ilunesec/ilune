@@ -95,7 +95,7 @@ version 18 or later (connected as a non-superuser role that enforces row-level s
 | `ILUNE_OIDC_ISSUER` | OIDC provider issuer URL matching issued ID tokens |
 | `ILUNE_OIDC_AUDIENCE` | OAuth client ID used by the web interface |
 | `ILUNE_OIDC_KEYS_URL` | Optional internal JWKS endpoint when `ilune-server` reaches Dex at an internal container URL different from the browser-facing `ILUNE_OIDC_ISSUER` |
-| `ILUNE_ALLOWED_ORIGINS` | Comma-separated external origins permitted for CORS when hosting the web UI separately |
+| `ILUNE_ALLOWED_ORIGINS` | Comma-separated external origins permitted for CORS when hosting the web UI separately. `deploy/compose.dev.yaml` sets it for `pnpm dev` |
 | `ILUNE_TRUSTED_PROXIES` | Optional comma-separated reverse proxy IPs or CIDR prefixes trusted for `X-Forwarded-For` client IP resolution |
 | `ILUNE_REQUIRE_TOTP` | Optional (`true` or `false`). Reflects whether Dex requires TOTP on local accounts and must match Dex's configuration |
 | `ILUNE_WEB_DIR` | Optional directory of static web assets (`web/dist`) served on non-API paths (configured automatically in the container image) |
@@ -185,8 +185,10 @@ pnpm lint && pnpm format:check && pnpm typecheck
 
 `pnpm dev` serves the UI on `http://127.0.0.1:5173` pointing at the local Compose control plane and
 Dex (`ILUNE_DEV_API` and `ILUNE_DEV_ISSUER` override those targets if you changed ports in
-`deploy/.env`). Whenever `api/openapi.yaml` changes, regenerate TypeScript types and role maps with
-`pnpm api`.
+`deploy/.env`). Start that stack with `deploy/compose.dev.yaml`, as
+[Local control plane stack](#local-control-plane-stack) shows, because only that file lets the
+development server's origin call the API. Whenever `api/openapi.yaml` changes, regenerate
+TypeScript types and role maps with `pnpm api`.
 
 ## Third-party licenses
 
