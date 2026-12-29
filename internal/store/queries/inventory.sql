@@ -36,8 +36,9 @@ WHERE (key, source_id, record_type)
   AND (NOT sqlc.arg(privileged)::boolean
        OR (record_type = 'relationship' AND content->'attributes'->>'privileged' = 'true'))
   AND (sqlc.narg(expiring_before)::timestamptz IS NULL
-       OR (record_type IN ('credential', 'secret_entry') AND content->>'expiry' ~ '^[0-9]{4}-'
-           AND (content->>'expiry')::timestamptz < sqlc.narg(expiring_before)))
+       OR (record_type IN ('credential', 'secret_entry')
+           AND CASE WHEN content->>'expiry' ~ '^[0-9]{4}-'
+                    THEN (content->>'expiry')::timestamptz < sqlc.narg(expiring_before) END))
   AND (NOT sqlc.arg(no_owner)::boolean
        OR (record_type = 'identity' AND NOT EXISTS (
            SELECT 1 FROM records owner
@@ -69,8 +70,9 @@ WHERE true
   AND (NOT sqlc.arg(privileged)::boolean
        OR (record_type = 'relationship' AND content->'attributes'->>'privileged' = 'true'))
   AND (sqlc.narg(expiring_before)::timestamptz IS NULL
-       OR (record_type IN ('credential', 'secret_entry') AND content->>'expiry' ~ '^[0-9]{4}-'
-           AND (content->>'expiry')::timestamptz < sqlc.narg(expiring_before)))
+       OR (record_type IN ('credential', 'secret_entry')
+           AND CASE WHEN content->>'expiry' ~ '^[0-9]{4}-'
+                    THEN (content->>'expiry')::timestamptz < sqlc.narg(expiring_before) END))
   AND (NOT sqlc.arg(no_owner)::boolean
        OR (record_type = 'identity' AND NOT EXISTS (
            SELECT 1 FROM records owner

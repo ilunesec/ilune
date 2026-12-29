@@ -27,8 +27,8 @@ LEFT JOIN objects o ON o.workspace_id = r.workspace_id
                    AND h.record_type IN ('identity', 'secret_entry'))
 WHERE r.presence = 'present' AND r.record_type IN ('credential', 'secret_entry')
   AND (r.content->>'expiry' = 'none'
-       OR (r.content->>'expiry' NOT IN ('none', 'unknown')
-           AND (r.content->>'expiry')::timestamptz < sqlc.arg(window_end)::timestamptz)
+       OR CASE WHEN r.content->>'expiry' ~ '^[0-9]{4}-'
+               THEN (r.content->>'expiry')::timestamptz < sqlc.arg(window_end)::timestamptz END
        OR (r.kind = 'key' AND r.content->'holder'->>'ref_kind' = 'resource'
            AND (r.content->>'created_at')::timestamptz < sqlc.arg(rotation_cutoff)::timestamptz))
 ORDER BY s.name, r.key;
