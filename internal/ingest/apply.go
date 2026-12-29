@@ -75,11 +75,11 @@ func verify(stream *streamReader, declared declaration, spooled *spool) (receive
 		if err != nil {
 			return got, err
 		}
-		isData, err := got.collect(line, declared)
+		keep, err := got.collect(line, declared)
 		if err != nil {
 			return got, err
 		}
-		if isData {
+		if keep {
 			if err := spooled.add(text); err != nil {
 				return got, err
 			}
@@ -129,7 +129,7 @@ func batchFull(count, cost, next int) bool {
 }
 
 // collect checks one line against the declaration and reports whether it is a
-// data record.
+// data record to store.
 func (got *received) collect(line record.Line, declared declaration) (bool, error) {
 	if got.trailer != nil {
 		return false, errors.New("the stream continues after its trailer")

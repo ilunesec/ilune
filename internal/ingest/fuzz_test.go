@@ -52,8 +52,8 @@ func fuzzSeeds(tb testing.TB) [][]byte {
 
 // FuzzVerifyStream checks that verification never panics. For a file it accepts:
 //   - every line must decode on its own
-//   - the kept records must be the file's data records, in order, with long text
-//     cut
+//   - the kept records must be the file's data records that are stored, in
+//     order, with long text cut
 //   - the counts must match the trailer
 func FuzzVerifyStream(f *testing.F) {
 	for _, seed := range fuzzSeeds(f) {
