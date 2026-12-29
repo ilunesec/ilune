@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +38,18 @@ const (
 	UnitSignInActivity    = "sign_in_activity"
 	//nolint:gosec // G101: a coverage unit name, not a credential.
 	UnitCredentialActivity = "credential_activity"
+)
+
+// Application permissions of Microsoft Graph.
+const (
+	permissionApplications       = "Application.Read.All"
+	permissionRoles              = "RoleManagement.Read.Directory"
+	permissionDelegatedGrants    = "DelegatedPermissionGrant.Read.All"
+	permissionBlueprints         = "AgentIdentityBlueprint.Read.All"
+	permissionBlueprintPrincipal = "AgentIdentityBlueprintPrincipal.Read.All"
+	permissionAgentIdentities    = "AgentIdentity.Read.All"
+	permissionUsers              = "User.Read.All"
+	permissionAuditLog           = "AuditLog.Read.All"
 )
 
 const (
@@ -169,45 +182,94 @@ func units() []sdk.UnitKind {
 	permissions := []record.Rel{record.RelHasPermission}
 	return []sdk.UnitKind{
 		unit(UnitApplications, true, directoryTypes,
-			[]record.Rel{record.RelOwnedBy, record.RelFederatedWith}, "Application.Read.All"),
+			[]record.Rel{record.RelOwnedBy, record.RelFederatedWith}, permissionApplications),
 		unit(UnitServicePrincipals, true, directoryTypes,
-			[]record.Rel{record.RelInstanceOf, record.RelOwnedBy}, "Application.Read.All"),
-		unit(UnitAppPermissions, true, relationshipTypes, permissions, "Application.Read.All"),
+			[]record.Rel{record.RelInstanceOf, record.RelOwnedBy}, permissionApplications),
+		unit(UnitAppPermissions, true, relationshipTypes, permissions, permissionApplications),
 		unit(UnitDirectoryRoles, false, relationshipTypes, permissions,
-			"RoleManagement.Read.Directory"),
+			permissionRoles, permissionApplications),
 		unit(UnitDelegatedGrants, false, relationshipTypes, permissions,
-			"DelegatedPermissionGrant.Read.All"),
+			permissionDelegatedGrants, permissionApplications),
 		unit(UnitAgentBlueprints, false, directoryTypes,
 			[]record.Rel{record.RelOwnedBy, record.RelFederatedWith, record.RelInstanceOf},
-			"AgentIdentityBlueprint.Read.All", "AgentIdentityBlueprintPrincipal.Read.All"),
+			permissionBlueprints, permissionBlueprintPrincipal),
 		unit(UnitAgentIdentities, false, agentTypes,
-			[]record.Rel{record.RelInstanceOf, record.RelOwnedBy}, "AgentIdentity.Read.All"),
+			[]record.Rel{record.RelInstanceOf, record.RelOwnedBy}, permissionAgentIdentities),
 		unit(UnitAgentUsers, false, agentTypes,
-			[]record.Rel{record.RelAuthenticatesVia, record.RelOwnedBy}, "User.Read.All"),
-		unit(UnitSignInActivity, false, usageTypes, nil, "AuditLog.Read.All"),
-		unit(UnitCredentialActivity, false, usageTypes, nil, "AuditLog.Read.All"),
+			[]record.Rel{record.RelAuthenticatesVia, record.RelOwnedBy}, permissionUsers),
+		unit(UnitSignInActivity, false, usageTypes, nil,
+			permissionAuditLog, permissionApplications),
+		unit(UnitCredentialActivity, false, usageTypes, nil, permissionAuditLog),
 	}
 }
 
-// unitPlan sets the order of the units. Check sends each unit's probe request
-// to see whether the unit can be read.
+// probe is a request that Check sends, and the application permission that the
+// request needs.
+type probe struct{ path, permission string }
+
+// Check reads one item where Microsoft Graph documents $top for the list. The
+// role and delegated grant lists do not document it.
+var (
+	probeApplications = probe{"/v1.0/applications?$select=id&$top=1", permissionApplications}
+	probePrincipals   = probe{
+		"/v1.0/servicePrincipals?$select=id&$top=1", permissionApplications,
+	}
+	probeRoleDefinitions = probe{
+		"/beta/roleManagement/directory/roleDefinitions", permissionRoles,
+	}
+	probeRoleAssignments = probe{
+		"/v1.0/roleManagement/directory/roleAssignments", permissionRoles,
+	}
+	probeDelegatedGrants = probe{"/v1.0/oauth2PermissionGrants", permissionDelegatedGrants}
+	probeBlueprints      = probe{
+		agentBlueprintsPath + "?$select=id&$top=1", permissionBlueprints,
+	}
+	probeBlueprintPrincipals = probe{
+		blueprintPrincipalsPath + "?$select=id&$top=1", permissionBlueprintPrincipal,
+	}
+	probeAgentIdentities = probe{
+		agentIdentitiesPath + "?$select=id&$top=1", permissionAgentIdentities,
+	}
+	probeAgentUsers        = probe{agentUsersPath + "?$select=id&$top=1", permissionUsers}
+	probePrincipalActivity = probe{principalActivityPath + "?$top=1", permissionAuditLog}
+	probeCredentialReport  = probe{
+		"/beta/reports/appCredentialSignInActivities?$top=1", permissionAuditLog,
+	}
+)
+
+// unitPlan sets the order of the units. Check sends each unit's probes, one for
+// each list without which a scan cannot complete the unit.
 var unitPlan = []struct {
 	id        string
 	enumerate func(*scan) error
-	probe     string
+	probes    []probe
 }{
-	{UnitApplications, (*scan).applications, "/v1.0/applications?$select=id"},
-	{UnitServicePrincipals, (*scan).servicePrincipalUnit, "/v1.0/servicePrincipals?$select=id"},
-	{UnitAppPermissions, (*scan).appPermissions, "/v1.0/servicePrincipals?$select=id"},
-	{UnitDirectoryRoles, (*scan).directoryRoles, "/v1.0/roleManagement/directory/roleAssignments"},
-	{UnitDelegatedGrants, (*scan).delegatedGrants, "/v1.0/oauth2PermissionGrants"},
-	{UnitAgentBlueprints, (*scan).agentBlueprints, agentBlueprintsPath + "?$select=id"},
-	{UnitAgentIdentities, (*scan).agentIdentities, agentIdentitiesPath + "?$select=id"},
-	{UnitAgentUsers, (*scan).agentUsers, agentUsersPath + "?$select=id"},
-	{UnitSignInActivity, (*scan).signInActivity, "/beta/reports/servicePrincipalSignInActivities"},
+	{UnitApplications, (*scan).applications, []probe{probeApplications}},
+	{UnitServicePrincipals, (*scan).servicePrincipalUnit, []probe{probePrincipals}},
+	{UnitAppPermissions, (*scan).appPermissions, []probe{probePrincipals}},
 	{
+		UnitDirectoryRoles, (*scan).directoryRoles,
+		[]probe{probePrincipals, probeRoleDefinitions, probeRoleAssignments},
+	},
+	{
+		UnitDelegatedGrants, (*scan).delegatedGrants,
+		// A grant names its resource, which is a service principal.
+		[]probe{probeDelegatedGrants, probePrincipals},
+	},
+	{
+		UnitAgentBlueprints, (*scan).agentBlueprints,
+		[]probe{probeBlueprints, probeBlueprintPrincipals},
+	},
+	{UnitAgentIdentities, (*scan).agentIdentities, []probe{probeAgentIdentities}},
+	{UnitAgentUsers, (*scan).agentUsers, []probe{probeAgentUsers}},
+	{
+		UnitSignInActivity, (*scan).signInActivity,
+		[]probe{probePrincipals, probePrincipalActivity},
+	},
+	{
+		// The sign-in report tells whether the tenant has usage data at all.
 		UnitCredentialActivity, (*scan).credentialActivity,
-		"/beta/reports/appCredentialSignInActivities",
+		[]probe{probePrincipalActivity, probeCredentialReport},
 	},
 }
 
@@ -246,8 +308,8 @@ func (c *Connector) Discover(ctx context.Context, req sdk.Request, emit sdk.Emit
 	return nil
 }
 
-// Check implements sdk.Connector. It reads the first page each unit needs and
-// reports whether Graph allowed it.
+// Check implements sdk.Connector. It reads the first page of each list that a
+// unit needs and reports whether Graph allowed it.
 func (c *Connector) Check(ctx context.Context, req sdk.Request) ([]sdk.Prediction, error) {
 	if err := checkTenant(req.Config); err != nil {
 		return nil, err
@@ -255,68 +317,76 @@ func (c *Connector) Check(ctx context.Context, req sdk.Request) ([]sdk.Predictio
 	return c.check(ctx, req)
 }
 
+// answer is what Graph replied to a probe.
+type answer struct {
+	err   error
+	empty bool
+}
+
 func (c *Connector) check(ctx context.Context, req sdk.Request) ([]sdk.Prediction, error) {
 	g := c.graph(req)
-	permissions := map[string][]string{}
-	for _, unit := range units() {
-		permissions[unit.ID] = unit.Permissions
-	}
+	// Units share some lists, so each request is sent only once.
+	answers := map[probe]answer{}
 	predictions := make([]sdk.Prediction, 0, len(unitPlan))
 	for _, step := range unitPlan {
-		var page struct{}
-		err := g.object(ctx, step.probe, &page)
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		prediction := predict(instance(step.id), err, permissions[step.id])
-		if err == nil && (step.id == UnitSignInActivity || step.id == UnitCredentialActivity) {
-			prediction = predictUsage(ctx, g, prediction, permissions[step.id])
+		for _, p := range step.probes {
+			if _, sent := answers[p]; sent {
+				continue
+			}
+			var page struct {
+				Value []json.RawMessage `json:"value"`
+			}
+			err := g.object(ctx, p.path, &page)
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
+			answers[p] = answer{err: err, empty: len(page.Value) == 0}
 		}
-		predictions = append(predictions, prediction)
+		predictions = append(predictions, predict(instance(step.id), step.probes, answers))
 	}
 	return predictions, nil
 }
 
-// predictUsage checks that the tenant has usage data, because the reports also
-// need a licence. If the report is refused, the advice names permissions.
-func predictUsage(
-	ctx context.Context, g *graph, readable sdk.Prediction, permissions []string,
-) sdk.Prediction {
-	var page struct {
-		Value []json.RawMessage `json:"value"`
-	}
-	if err := g.object(ctx, principalActivityPath+"?$top=1", &page); err != nil {
-		return predict(readable.Unit, err, permissions)
-	}
-	if len(page.Value) > 0 {
-		return readable
-	}
-	return sdk.Prediction{
-		Unit: readable.Unit, Access: sdk.AccessUndetermined,
-		Detail: "the permission is granted but the sign-in activity report holds no data; " +
-			"it needs a Microsoft Entra ID P1 or P2 licence",
+// predict combines the answers to a unit's probes. A refusal outweighs any
+// other failure, because the user can fix it.
+func predict(unit record.Unit, probes []probe, answers map[probe]answer) sdk.Prediction {
+	missing, failed := refusals(probes, answers)
+	insufficient := sdk.Prediction{Unit: unit, Access: sdk.AccessInsufficient}
+	undetermined := sdk.Prediction{Unit: unit, Access: sdk.AccessUndetermined}
+	switch {
+	case fetch.HasStatus(failed, http.StatusUnauthorized):
+		insufficient.Detail = "Microsoft Graph did not accept the access token: check the " +
+			"credential and the tenant ID"
+		return insufficient
+	case len(missing) > 0:
+		insufficient.Detail = "grant the application permission " + strings.Join(missing, " and ")
+		return insufficient
+	case failed != nil:
+		undetermined.Detail = failed.Error()
+		return undetermined
+	case slices.Contains(probes, probePrincipalActivity) && answers[probePrincipalActivity].empty:
+		// The reports also need a licence, and are empty without it.
+		undetermined.Detail = "the permission is granted but the sign-in activity report " +
+			"holds no data; it needs a Microsoft Entra ID P1 or P2 licence"
+		return undetermined
+	default:
+		return sdk.Prediction{Unit: unit, Access: sdk.AccessSufficient}
 	}
 }
 
-func predict(unit record.Unit, err error, permissions []string) sdk.Prediction {
-	switch {
-	case err == nil:
-		return sdk.Prediction{Unit: unit, Access: sdk.AccessSufficient}
-	case fetch.HasStatus(err, http.StatusUnauthorized):
-		return sdk.Prediction{
-			Unit: unit, Access: sdk.AccessInsufficient,
-			Detail: "Microsoft Graph did not accept the access token: check the credential and " +
-				"the tenant ID",
+// refusals returns the permissions that Graph refused for the probes, and one
+// other error if there was any, preferably a refused token.
+func refusals(probes []probe, answers map[probe]answer) (missing []string, failed error) {
+	for _, p := range probes {
+		err := answers[p].err
+		switch {
+		case fetch.HasStatus(err, http.StatusForbidden):
+			if !slices.Contains(missing, p.permission) {
+				missing = append(missing, p.permission)
+			}
+		case err != nil && !fetch.HasStatus(failed, http.StatusUnauthorized):
+			failed = err
 		}
-	case fetch.HasStatus(err, http.StatusForbidden):
-		return sdk.Prediction{
-			Unit: unit, Access: sdk.AccessInsufficient,
-			Detail: "grant the application permission " + strings.Join(permissions, " and "),
-		}
-	default:
-		return sdk.Prediction{Unit: unit, Access: sdk.AccessUndetermined, Detail: err.Error()}
 	}
+	return missing, failed
 }
