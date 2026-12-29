@@ -360,7 +360,6 @@ SELECT DISTINCT ON (g.key) sqlc.embed(g), ro.id AS grantee_object_id,
        coalesce(ri.kind, '')::text AS grantee_kind,
        coalesce(ri.content->>'display_name', '')::text AS grantee_name
 FROM inventory g
-LEFT JOIN objects ro ON ro.workspace_id = g.workspace_id AND ro.key = g.from_key
 LEFT JOIN LATERAL (
     SELECT i.kind, i.content FROM records i
     WHERE i.workspace_id = g.workspace_id AND i.record_type = 'identity'
@@ -368,6 +367,10 @@ LEFT JOIN LATERAL (
     ORDER BY i.presence = 'present' DESC, i.last_seen_at DESC
     LIMIT 1
 ) ri ON true
+-- objects also keeps the IDs of keys that only deleted sources recorded. The ID
+-- is for the grantee's identity page, so it needs the identity record.
+LEFT JOIN objects ro ON ro.workspace_id = g.workspace_id AND ro.key = g.from_key
+    AND ri.kind IS NOT NULL
 WHERE g.record_type = 'relationship' AND g.kind = 'has_permission' AND g.presence = 'present'
   AND g.to_key = ANY (sqlc.arg(scopes)::text[])
   AND g.content->'access' @> jsonb_build_array(sqlc.arg(class)::text)

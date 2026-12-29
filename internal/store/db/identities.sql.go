@@ -148,7 +148,6 @@ SELECT DISTINCT ON (g.key) g.object_id, g.workspace_id, g.source_id, g.record_ty
        coalesce(ri.kind, '')::text AS grantee_kind,
        coalesce(ri.content->>'display_name', '')::text AS grantee_name
 FROM inventory g
-LEFT JOIN objects ro ON ro.workspace_id = g.workspace_id AND ro.key = g.from_key
 LEFT JOIN LATERAL (
     SELECT i.kind, i.content FROM records i
     WHERE i.workspace_id = g.workspace_id AND i.record_type = 'identity'
@@ -156,6 +155,8 @@ LEFT JOIN LATERAL (
     ORDER BY i.presence = 'present' DESC, i.last_seen_at DESC
     LIMIT 1
 ) ri ON true
+LEFT JOIN objects ro ON ro.workspace_id = g.workspace_id AND ro.key = g.from_key
+    AND ri.kind IS NOT NULL
 WHERE g.record_type = 'relationship' AND g.kind = 'has_permission' AND g.presence = 'present'
   AND g.to_key = ANY ($1::text[])
   AND g.content->'access' @> jsonb_build_array($2::text)
@@ -186,6 +187,8 @@ type EntryAccessGrantsRow struct {
 // only the newest copy counts, so that an old copy cannot keep access that was
 // removed. Azure allows 1,024 access policies per vault and 4,000 role
 // assignments per subscription, so the limit is high enough for all of them.
+// objects also keeps the IDs of keys that only deleted sources recorded. The ID
+// is for the grantee's identity page, so it needs the identity record.
 func (q *Queries) EntryAccessGrants(ctx context.Context, arg EntryAccessGrantsParams) ([]EntryAccessGrantsRow, error) {
 	rows, err := q.db.Query(ctx, entryAccessGrants, arg.Scopes, arg.Class)
 	if err != nil {
