@@ -187,8 +187,8 @@ pnpm lint && pnpm format:check && pnpm typecheck
 Dex (`ILUNE_DEV_API` and `ILUNE_DEV_ISSUER` override those targets if you changed ports in
 `deploy/.env`). Start that stack with `deploy/compose.dev.yaml`, as
 [Local control plane stack](#local-control-plane-stack) shows, because only that file lets the
-development server's origin call the API. Whenever `api/openapi.yaml` changes, regenerate
-TypeScript types and role maps with `pnpm api`.
+development server sign in through Dex and call the API. Whenever `api/openapi.yaml` changes,
+regenerate TypeScript types and role maps with `pnpm api`.
 
 ## Third-party licenses
 
