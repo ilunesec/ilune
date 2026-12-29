@@ -2,7 +2,7 @@
 # Dex, so the template expressions below read the environment. Dex starts with no accounts, and
 # ilune-server create-account adds the first one (docs/get-started/install.md). The development
 # override, deploy/compose.dev.yaml, mounts deploy/dex/dev-user.yaml, which has a test user with a
-# public password.
+# public password. Only then does Dex also allow the address of the web UI's development server.
 #
 # ILUNE_WEB_URL and ILUNE_DEX_URL are the addresses that browsers use. Compose sets them from
 # deploy/.env. Dex does not start if a value:
@@ -16,6 +16,7 @@
 # The check allows only a few characters, which also keeps a value from adding lines to this file.
 {{- $web := getenv "ILUNE_WEB_URL" }}
 {{- $dex := getenv "ILUNE_DEX_URL" }}
+{{- $dev := file.Exists "/etc/dex/dev-user.yaml" }}
 {{- $examples := dict "ILUNE_WEB_URL" "http://localhost:8080"
       "ILUNE_DEX_URL" "http://localhost:15556" }}
 {{- $byte := `(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])` }}
@@ -51,10 +52,11 @@ storage:
 
 web:
   http: 0.0.0.0:15556
-  # The web UI reads discovery and redeems its code in the browser, so Dex must allow these origins:
-  # the development server's, then the control plane's.
+  # The web UI reads discovery and redeems its code in the browser, so Dex must allow its origin.
   allowedOrigins:
+{{- if $dev }}
     - http://127.0.0.1:5173
+{{- end }}
     - {{ $web }}
 
 # Dex's one-time codes need sessions. Sessions need DEX_SESSIONS_ENABLED=true, which Compose sets.
@@ -100,16 +102,20 @@ staticClients:
     name: Ilune
     public: true
     redirectURIs:
+{{- if $dev }}
       - http://127.0.0.1:5173/auth/callback
+{{- end }}
       - {{ $web }}/auth/callback
     # Where Dex may send the browser after sign-out. It refuses any other address.
     postLogoutRedirectURIs:
+{{- if $dev }}
       - http://127.0.0.1:5173/signed-out
+{{- end }}
       - {{ $web }}/signed-out
 
 enablePasswordDB: true
 # Only the development override, compose.dev.yaml, mounts this file, for its development user.
-{{- if file.Exists "/etc/dex/dev-user.yaml" }}
+{{- if $dev }}
 {{ file.Read "/etc/dex/dev-user.yaml" }}
 {{- end }}
 

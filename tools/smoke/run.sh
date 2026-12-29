@@ -189,6 +189,10 @@ check_addresses() {
     grep -qxF -- "      - $web_url/$path" <<<"$rendered" ||
       fail "Dex's configuration does not list $web_url/$path: $rendered"
   done
+  # Only compose.dev.yaml, which this stack does not use, may allow the development server.
+  if grep -F "127.0.0.1:5173" <<<"$rendered"; then
+    fail "Dex allows the web UI's development server"
+  fi
   curl -sSf "$web_url/config.json" | jq -e --arg issuer "$issuer" '.oidc.issuer == $issuer' \
     >/dev/null || fail "the control plane does not give the web UI the issuer $issuer"
 }
