@@ -121,6 +121,18 @@ func TestCheckNeedsTheParentOfAnAgentUser(t *testing.T) {
 	}
 }
 
+// An answer that cannot be read says nothing about the permission.
+func TestCheckIsUndeterminedWhenAgentUsersCannotBeDecoded(t *testing.T) {
+	f := newFakeGraph(t)
+	f.fixture.Collections[agentUsersPath] = [][]json.RawMessage{{
+		json.RawMessage(`{"id":"agent-user-1","identityParentId":1}`),
+	}}
+	got := checkTenantAreas(t, f)[UnitAgentUsers]
+	if got.Access != sdk.AccessUndetermined {
+		t.Errorf("agent_users = %+v, want undetermined", got)
+	}
+}
+
 // Check runs at the start of every scanner, so it sends a list that several
 // areas need only once.
 func TestCheckSendsEachRequestOnce(t *testing.T) {

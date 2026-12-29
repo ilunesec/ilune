@@ -348,7 +348,7 @@ func (c *Connector) check(ctx context.Context, req sdk.Request) ([]sdk.Predictio
 			answers[p] = answer{
 				err: err, empty: len(page.Value) == 0,
 				// Without User.Read.All, Graph lists agent users without their parent.
-				withheld: p == probeAgentUsers && len(page.Value) > 0 &&
+				withheld: err == nil && p == probeAgentUsers && len(page.Value) > 0 &&
 					page.Value[0].IdentityParentID == "",
 			}
 		}
