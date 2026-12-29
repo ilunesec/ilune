@@ -114,14 +114,24 @@ func TestRolePrivilegeFollowsWhatTheRoleAllows(t *testing.T) {
 			rolePermission{Actions: []string{
 				"Microsoft.Storage/storageAccounts/regenerateKey/action",
 			}}), true},
+		{"custom role that creates account SAS", definition(customRole, "Account Sharer",
+			rolePermission{Actions: []string{
+				"Microsoft.Storage/storageAccounts/listAccountSas/action",
+			}}), true},
+		{"custom role that creates service SAS", definition(customRole, "Service Sharer",
+			rolePermission{Actions: []string{
+				"microsoft.storage/storageaccounts/listservicesas/action",
+			}}), true},
 		{"custom role with every storage action", definition(customRole, "Storage Helper",
 			rolePermission{Actions: []string{"Microsoft.Storage/*"}}), true},
-		{"custom role whose notActions take the storage keys away", definition(customRole,
+		{"custom role whose notActions take the storage keys and SAS away", definition(customRole,
 			"Storage Editor", rolePermission{
 				Actions: []string{"Microsoft.Storage/*"},
 				NotActions: []string{
 					"Microsoft.Storage/storageAccounts/listKeys/action",
 					"Microsoft.Storage/storageAccounts/regenerateKey/action",
+					"Microsoft.Storage/storageAccounts/listAccountSas/action",
+					"Microsoft.Storage/storageAccounts/listServiceSas/action",
 				},
 			}), false},
 		{"custom role that writes storage accounts", definition(customRole, "Account Editor",

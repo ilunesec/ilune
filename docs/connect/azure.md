@@ -82,6 +82,9 @@ Administrator` is never falsely flagged):
   `Microsoft.Storage/storageAccounts/regenerateKey/action` (returns storage account keys, which give
   full access to the account's data). Built-in roles such as `Storage Account Contributor`,
   `Storage Account Key Operator Service Role` and `Virtual Machine Contributor` allow this.
+- `Microsoft.Storage/storageAccounts/listAccountSas/action` or
+  `Microsoft.Storage/storageAccounts/listServiceSas/action` (creates a shared access signature, which
+  gives access to the account's data)
 - Wildcard administrative actions across all providers (`*`, `*/write`, `*/delete`, or `*/action`)
 
 For Azure RBAC Key Vaults, Ilune determines **effective access** to stored entries from a role's

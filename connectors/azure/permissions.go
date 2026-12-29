@@ -24,8 +24,8 @@ const builtInRole = "BuiltInRole"
 // privilegedActions make a role privileged. They let it grant access, change
 // roles, make itself User Access Administrator at the root, or give itself
 // access to Key Vault data by writing an access policy or the vault. A storage
-// account key gives full access to the account's data, so listing or
-// regenerating the keys counts too.
+// account key gives full access to the account's data, and a shared access
+// signature (SAS) can give the same, so getting either counts too.
 //
 // No provider is called Microsoft.EveryProvider, so only a wildcard for all
 // providers, such as Owner's "*", matches those entries.
@@ -37,6 +37,8 @@ var privilegedActions = []string{
 	"Microsoft.KeyVault/vaults/write",
 	"Microsoft.Storage/storageAccounts/listKeys/action",
 	"Microsoft.Storage/storageAccounts/regenerateKey/action",
+	"Microsoft.Storage/storageAccounts/listAccountSas/action",
+	"Microsoft.Storage/storageAccounts/listServiceSas/action",
 	"Microsoft.EveryProvider/everyResource/write",
 	"Microsoft.EveryProvider/everyResource/delete",
 	"Microsoft.EveryProvider/everyResource/action",
