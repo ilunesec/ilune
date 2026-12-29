@@ -124,9 +124,10 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	return s, nil
 }
 
-// minimumServerVersion is PostgreSQL 18.0. CI and Compose run version 18, and
-// request limits need transaction_timeout, which was added in version 17.
-const minimumServerVersion = 180000
+// minimumServerVersion is PostgreSQL 17.0, because request limits need
+// transaction_timeout, which was added in that version. CI runs the tests on 17
+// and 18, and Compose runs 18.
+const minimumServerVersion = 170000
 
 // checkVersion refuses an old PostgreSQL at start-up with a clear message,
 // instead of failing on a later query.
@@ -145,7 +146,7 @@ func versionError(version int) error {
 	if version >= minimumServerVersion {
 		return nil
 	}
-	return fmt.Errorf("the database runs PostgreSQL %s, and Ilune needs PostgreSQL 18 or "+
+	return fmt.Errorf("the database runs PostgreSQL %s, and Ilune needs PostgreSQL 17 or "+
 		"later: upgrade it, or use the one deploy/compose.yaml starts", versionName(version))
 }
 

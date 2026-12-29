@@ -200,8 +200,8 @@ The workflow runs against the `main` commit current when the run started:
    reviewer approval, that no `v<version>` release already exists (and any existing `v<version>`
    tag points to this exact commit), that `deploy/compose.yaml` names the version, that no container
    image of this version exists for another commit, and that every required CI check (**Lint**,
-   **Test**, **Test on Windows**, **Test on macOS** for both processors, **Web UI**, **Secrets in
-   history**, and **Containers**) passed on `main` for that commit.
+   **Test**, **Test on PostgreSQL 17**, **Test on Windows**, **Test on macOS** for both processors,
+   **Web UI**, **Secrets in history**, and **Containers**) passed on `main` for that commit.
 2. Pauses for maintainer approval in the `release` environment.
 3. Builds the server and scanner images for `amd64` and `arm64` and scans all four. A fixable high
    or critical vulnerability stops the release here, before anything is uploaded.

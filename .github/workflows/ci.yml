@@ -1,10 +1,10 @@
 name: CI
 
-# A pull request that changes Markdown alone has nothing to build or test, so its Lint, Test and Web
-# UI jobs are skipped. docs/connect/ and connectors/*/SETUP.md are the exception, because the tests
-# in internal/docscheck read those pages. Every push to main runs all the jobs whatever it changes:
-# the release workflow releases a commit only when its checks passed on main, so a Markdown-only
-# commit there needs them too.
+# A pull request that changes Markdown alone has nothing to build or test, so its Lint, Test, Test
+# on PostgreSQL 17 and Web UI jobs are skipped. docs/connect/ and connectors/*/SETUP.md are the
+# exception, because the tests in internal/docscheck read those pages. Every push to main runs all
+# the jobs whatever it changes: the release workflow releases a commit only when its checks passed
+# on main, so a Markdown-only commit there needs them too.
 #
 # The rules for main require the CI passed job. It always runs, so a pull request never waits for a
 # check that was skipped.
@@ -282,6 +282,57 @@ jobs:
           path: ${{ steps.go.outputs.paths }}
           key: ${{ steps.go.outputs.key }}
 
+  # Ilune supports PostgreSQL 17 for external databases, so the tests run there too. Without -race
+  # and coverage, which the Test job already covers.
+  test-postgres-17:
+    name: Test on PostgreSQL 17
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read # check out the repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        # The oldest major version that internal/store accepts. Dependabot does not update it.
+        # PostgreSQL releases the minor versions of 17 and 18 on the same day, so move this image
+        # when you move the one in the Test job.
+        image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+        env:
+          POSTGRES_PASSWORD: ci-superuser
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+    env:
+      ILUNE_TEST_DATABASE_URL: postgres://ilune:ci@localhost:5432/ilune_test?sslmode=disable
+      ILUNE_TEST_SUPERUSER_URL: postgres://postgres:ci-superuser@localhost:5432/ilune_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: go
+        uses: ./.github/actions/setup-go
+      - name: Create the database role and databases
+        run: deploy/postgres/init.sh
+        env:
+          POSTGRES_USER: postgres
+          PGHOST: localhost
+          PGPASSWORD: ci-superuser
+          ILUNE_DB_PASSWORD: ci
+      # -count=1, because the restored cache would replay a pass from an earlier run, and Go does
+      # not see that the database server changed.
+      - name: Test
+        run: go test -count=1 ./...
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go.outputs.paths }}
+          key: ${{ steps.go.outputs.key }}
+
   # The web UI that `ilune-server` hosts. pnpm comes from Corepack at the version and hash
   # web/package.json pins. Dependencies install with scripts off (pnpm-workspace.yaml).
   web:
@@ -405,7 +456,7 @@ jobs:
   passed:
     name: CI passed
     permissions: {}
-    needs: [changes, lint, test, web, workflows]
+    needs: [changes, lint, test, test-postgres-17, web, workflows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -414,7 +465,9 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           CODE: ${{ needs.changes.outputs.code }}
-          RESULTS: ${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.web.result }}
+          RESULTS: >-
+            ${{ needs.lint.result }} ${{ needs.test.result }}
+            ${{ needs.test-postgres-17.result }} ${{ needs.web.result }}
           WORKFLOWS: ${{ needs.changes.outputs.workflows }}
           ZIZMOR: ${{ needs.workflows.result }}
         run: |
@@ -422,9 +475,12 @@ jobs:
           if [[ "$CODE" == false ]]; then expected=skipped; fi
           zizmor=success
           if [[ "$WORKFLOWS" == false ]]; then zizmor=skipped; fi
-          echo "Find what changed: $CHANGES. Lint, Test and Web UI: $RESULTS. Workflow security: $ZIZMOR."
-          [[ "$CHANGES" == success && "$RESULTS" == "$expected $expected $expected" &&
+          echo "Find what changed: $CHANGES. Lint, both Test jobs and Web UI: $RESULTS." \
+            "Workflow security: $ZIZMOR."
+          [[ "$CHANGES" == success &&
+            "$RESULTS" == "$expected $expected $expected $expected" &&
             "$ZIZMOR" == "$zizmor" ]] || {
-            echo "::error::Lint, Test and Web UI must end as $expected, Workflow security as $zizmor."
+            echo "::error::Lint, Test and Web UI jobs must end as $expected," \
+              "Workflow security as $zizmor."
             exit 1
           }
