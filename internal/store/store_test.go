@@ -710,16 +710,16 @@ func TestARequestLimitReplacesARunningTransactionTimer(t *testing.T) {
 	}
 }
 
-// A PostgreSQL older than 18 is refused.
-func TestOnlyPostgreSQL18OrLaterIsUsed(t *testing.T) {
+// A PostgreSQL older than 17 is refused.
+func TestOnlyPostgreSQL17OrLaterIsUsed(t *testing.T) {
 	for version, ok := range map[int]bool{
-		90624: false, 160004: false, 170009: false, 180000: true, 180006: true, 190001: true,
+		90624: false, 160004: false, 160099: false, 170000: true, 170012: true, 180006: true,
 	} {
 		err := versionError(version)
 		if ok != (err == nil) {
 			t.Errorf("server_version_num %d: error %v, want accepted %v", version, err, ok)
 		}
-		if err != nil && !strings.Contains(err.Error(), "PostgreSQL 18 or later") {
+		if err != nil && !strings.Contains(err.Error(), "PostgreSQL 17 or later") {
 			t.Errorf("server_version_num %d: %v does not say what is needed", version, err)
 		}
 	}

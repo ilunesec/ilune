@@ -86,7 +86,7 @@ as `admin@example.test`, and pasting the token on the **Waiting for access** scr
 ### Server environment variables
 
 `ilune-server` reads configuration from environment variables and verifies that PostgreSQL is
-version 18 or later (connected as a non-superuser role that enforces row-level security):
+version 17 or later (connected as a non-superuser role that enforces row-level security):
 
 | Variable | Description |
 | --- | --- |

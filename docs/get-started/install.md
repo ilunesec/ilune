@@ -22,7 +22,7 @@ The control plane never connects to target sources or holds source credentials.
 - [Git](https://git-scm.com/)
 
 The Compose stack runs PostgreSQL 18. If you connect `ilune-server` to an external PostgreSQL
-instance, it must also run PostgreSQL 18 or later; the server verifies the database version at
+instance, it must run PostgreSQL 17 or later; the server verifies the database version at
 startup.
 
 ## 1. Start the control plane
