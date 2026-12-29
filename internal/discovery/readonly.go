@@ -210,18 +210,23 @@ func (t *readOnlyTransport) allowed(request *http.Request) bool {
 // says nothing about the path, so the path must end where it seems to. Opaque
 // replaces the path in the request that is sent.
 func unambiguous(location *url.URL) bool {
+	// Path has a slash where the request has %2F, which some servers do not read
+	// as a separator.
+	if location.Opaque != "" || strings.Contains(strings.ToUpper(location.RawPath), "%2F") {
+		return false
+	}
 	decoded, err := decodeFully(location.Path)
-	if location.Opaque != "" || err != nil || strings.ContainsFunc(decoded, endsPath) {
+	if err != nil || strings.ContainsFunc(decoded, endsPath) {
 		return false
 	}
 	literal, resolved := pathSegments(decoded)
 	return slices.Equal(literal, resolved)
 }
 
-// endsPath reports whether a server that decodes a path again could take r as
-// the end of it.
+// endsPath reports whether a server could take r as the end of the path, or of a
+// segment. Some do so for a semicolon, or after they decode the path again.
 func endsPath(r rune) bool {
-	return r == '?' || r == '#' || unicode.IsControl(r)
+	return r == '?' || r == '#' || r == ';' || unicode.IsControl(r)
 }
 
 // refusedSecretRead reports whether location is a path in secretReads. A path
