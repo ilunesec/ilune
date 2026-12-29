@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/ilunesec/ilune/record"
+	"github.com/ilunesec/ilune/sdk"
 )
 
 // A unit that had already read records stays partial, and the others fail. The
@@ -101,5 +102,39 @@ func TestRepeatedNextLinkWarningOmitsTheLink(t *testing.T) {
 	}
 	if !found {
 		t.Error("no warning says a secrets list loops")
+	}
+}
+
+// Check only needs to know whether a list is readable, so it reads no further
+// than the first page.
+func TestCheckReadsOnePageOfAList(t *testing.T) {
+	tests := []struct{ unit, path string }{
+		{UnitRoleAssignments, roleAssignmentsPath},
+		{
+			UnitResourceIdentities,
+			"/subscriptions/" + testSubscription + "/resources",
+		},
+		{
+			UnitStorageAccounts,
+			"/subscriptions/" + testSubscription + "/providers/Microsoft.Storage/storageAccounts",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.unit, func(t *testing.T) {
+			f := newFakeAzure(t)
+			got := checkUnit(t, f, instanceOf(tt.unit, testSubscription))
+			if got.Access != sdk.AccessSufficient {
+				t.Fatalf("%s = %+v, want sufficient", tt.unit, got)
+			}
+			var pages []string
+			for page := range f.served {
+				if strings.Contains(page, tt.path+"?") {
+					pages = append(pages, page)
+				}
+			}
+			if len(pages) != 1 {
+				t.Errorf("Check read %d pages of %s, want 1: %v", len(pages), tt.path, pages)
+			}
+		})
 	}
 }

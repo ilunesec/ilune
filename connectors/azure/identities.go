@@ -109,9 +109,6 @@ func (s *scan) warnUnkeyed(resources []string) error {
 }
 
 func (s *scan) probeResources() error {
-	var page struct{}
-	_, err := s.client.Get(s.Ctx,
-		s.armBase+s.subscriptionPath()+"/resources?api-version="+resourcesAPIVersion+"&$top=1",
-		&page)
-	return err
+	return s.readFirstPage(s.subscriptionPath() +
+		"/resources?api-version=" + resourcesAPIVersion + "&$top=1")
 }
