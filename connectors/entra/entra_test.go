@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -621,7 +622,7 @@ func TestCheckTellsARefusedTokenFromAMissingPermission(t *testing.T) {
 
 func TestPrivilegedMatchesTheResource(t *testing.T) {
 	tests := []struct {
-		resource   string
+		resource   guid
 		permission string
 		want       bool
 	}{
@@ -735,25 +736,27 @@ func TestUpperCaseTenantMatchesAzureKeys(t *testing.T) {
 	}
 }
 
-// Graph returns lower case IDs today, but the keys must not depend on that.
-func TestKeysLowerCaseTheIDs(t *testing.T) {
+// Graph returns lower case IDs today, but the keys and comparisons must not
+// depend on that.
+func TestDecodedIDsAreLowerCased(t *testing.T) {
+	upper := strings.ToUpper(testTenant)
+	sp, err := decode[servicePrincipal](json.RawMessage(
+		`{"id": "` + upper + `", "appId": "` + upper + `", "appOwnerOrganizationId": "` +
+			upper + `"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
 	s := &scan{tenant: testTenant}
-	const upperID = "0F4A2B3C-AAAA-BBBB-CCCC-0123456789AB"
-	const lowerID = "0f4a2b3c-aaaa-bbbb-cccc-0123456789ab"
-	if got, want := s.objectKey(upperID), "entra-object:"+testTenant+"/"+lowerID; got != want {
+	if got, want := s.objectKey(sp.ID), "entra-object:"+testTenant+"/"+testTenant; got != want {
 		t.Errorf("objectKey = %q, want %q", got, want)
 	}
-	if got, want := appKey(upperID), "entra-app:"+lowerID; got != want {
+	if got, want := appKey(sp.AppID), "entra-app:"+testTenant; got != want {
 		t.Errorf("appKey = %q, want %q", got, want)
 	}
-}
-
-func TestOwnerTenantMatchesWhateverItsCase(t *testing.T) {
-	s := &scan{tenant: testTenant}
-	if got := s.origin(strings.ToUpper(testTenant)); got != record.OriginInternal {
+	if got := s.origin(sp.AppOwnerOrganizationID); got != record.OriginInternal {
 		t.Errorf("origin = %q, want %q", got, record.OriginInternal)
 	}
-	if got := s.definedIn(strings.ToUpper(testTenant)); got != "this_tenant" {
+	if got := s.definedIn(sp.AppOwnerOrganizationID); got != "this_tenant" {
 		t.Errorf("definedIn = %q, want this_tenant", got)
 	}
 }

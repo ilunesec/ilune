@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/ilunesec/ilune/record"
@@ -32,7 +31,7 @@ type scan struct {
 	principalsErr    error
 	principalsLoaded bool
 	principalsWarned bool
-	principalsByApp  map[string]servicePrincipal
+	principalsByApp  map[guid]servicePrincipal
 
 	// The sign-in report is read once, because both usage units need it to tell
 	// whether the tenant has usage data.
@@ -40,9 +39,9 @@ type scan struct {
 	activityErr    error
 	activityLoaded bool
 
-	resources map[string]resource
+	resources map[guid]resource
 	// missing holds what is still known about the resources Graph did not find.
-	missing map[string]resource
+	missing map[guid]resource
 }
 
 // cause handles two errors in Entra's own way: something that does not exist,
@@ -137,7 +136,7 @@ func (s *scan) servicePrincipals() ([]servicePrincipal, error) {
 
 // principalOf returns an application's service principal in this tenant. known
 // is false if the list could not be read.
-func (s *scan) principalOf(appID string) (sp servicePrincipal, found, known bool) {
+func (s *scan) principalOf(appID guid) (sp servicePrincipal, found, known bool) {
 	if s.principalsByApp == nil {
 		if s.Ctx.Err() != nil {
 			return servicePrincipal{}, false, false
@@ -146,7 +145,7 @@ func (s *scan) principalOf(appID string) (sp servicePrincipal, found, known bool
 		if err != nil {
 			return servicePrincipal{}, false, false
 		}
-		s.principalsByApp = make(map[string]servicePrincipal, len(principals))
+		s.principalsByApp = make(map[guid]servicePrincipal, len(principals))
 		for _, sp := range principals {
 			if sp.AppID != "" {
 				s.principalsByApp[sp.AppID] = sp
@@ -175,19 +174,19 @@ func (s *scan) warnUnknownPrincipals(known bool) error {
 // resource returns the service principal that a grant is made on. It reads each
 // one only once. If Graph does not find it, found is false and the result holds
 // only what the service principal list says about it.
-func (s *scan) resource(id string) (res resource, found bool, err error) {
+func (s *scan) resource(id guid) (res resource, found bool, err error) {
 	if cached, ok := s.resources[id]; ok {
 		return cached, true, nil
 	}
 	if cached, ok := s.missing[id]; ok {
 		return cached, false, nil
 	}
-	path := "/v1.0/servicePrincipals/" + id + "?$select=appId,displayName,appRoles"
+	path := "/v1.0/servicePrincipals/" + string(id) + "?$select=appId,displayName,appRoles"
 	err = s.graph.object(s.Ctx, path, &res)
 	switch {
 	case fetch.HasStatus(err, http.StatusNotFound):
 		if s.missing == nil {
-			s.missing = map[string]resource{}
+			s.missing = map[guid]resource{}
 		}
 		s.missing[id] = s.listedResource(id)
 		return s.missing[id], false, nil
@@ -198,7 +197,7 @@ func (s *scan) resource(id string) (res resource, found bool, err error) {
 	return res, true, nil
 }
 
-func (s *scan) listedResource(id string) resource {
+func (s *scan) listedResource(id guid) resource {
 	// A list that cannot be read leaves the resource unknown, and the grant's
 	// warning says so.
 	principals, _ := s.servicePrincipals()
@@ -269,15 +268,14 @@ func (s *scan) deleted(ctx context.Context, objectPath string, err error) (bool,
 }
 
 // Keys. An application is keyed by its appId, which is the same in every
-// tenant. Other objects include the tenant in their key. Application and object
-// IDs are lower-cased, because the Azure connector lower-cases them too.
+// tenant. Other objects include the tenant in their key.
 
-func appKey(appID string) string {
-	return "entra-app:" + strings.ToLower(appID)
+func appKey(appID guid) string {
+	return "entra-app:" + string(appID)
 }
 
-func (s *scan) objectKey(id string) string {
-	return "entra-object:" + s.tenant + "/" + strings.ToLower(id)
+func (s *scan) objectKey(id guid) string {
+	return s.scoped("entra-object", string(id))
 }
 
 func (s *scan) scoped(namespace, id string) string {

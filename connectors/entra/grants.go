@@ -12,7 +12,7 @@ import (
 
 // missingResources counts the grants recorded on each service principal that
 // Graph did not find.
-type missingResources map[string]int
+type missingResources map[guid]int
 
 // warnMissingResources warns once for each of them, because one resource can
 // have thousands of grants and an upload keeps only so many warnings.
@@ -85,12 +85,12 @@ func (s *scan) appRoleGrant(
 
 // appRoleAttributes describes an app role grant. What the resource does not say
 // is left out, because a value would be a guess.
-func appRoleAttributes(res resource, appRoleID string) map[string]any {
+func appRoleAttributes(res resource, appRoleID guid) map[string]any {
 	name := roleName(res, appRoleID)
 	attributes := map[string]any{"grant_kind": "application_permission"}
 	if res.AppID != "" {
 		attributes["grant"] = record.Ref{
-			Key:     "entra-approle:" + res.AppID + "/" + appRoleID,
+			Key:     "entra-approle:" + string(res.AppID) + "/" + string(appRoleID),
 			RefKind: record.RefDefinition, DisplayName: name,
 		}
 	}
@@ -102,7 +102,7 @@ func appRoleAttributes(res resource, appRoleID string) map[string]any {
 	return attributes
 }
 
-func roleName(res resource, appRoleID string) string {
+func roleName(res resource, appRoleID guid) string {
 	if appRoleID == defaultAccessRoleID {
 		return "default access"
 	}
