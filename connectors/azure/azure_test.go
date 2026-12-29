@@ -155,6 +155,8 @@ func (r scanResult) relationships(unitID string) []record.Relationship {
 }
 
 func TestConformance(t *testing.T) {
+	// One fake serves every run. Vault entry keys hold the vault's host, and a new
+	// fake would listen on new ports, so two runs would produce different keys.
 	f := newFakeAzure(t)
 	conformance.Run(t, conformance.Fixture{
 		Setup: func(*testing.T) (sdk.Connector, *http.Client) {
