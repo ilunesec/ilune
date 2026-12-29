@@ -87,7 +87,7 @@ func (s *scan) application(app application, details applicationDetails) error {
 		return err
 	}
 	holder := record.Ref{Key: key, RefKind: record.RefIdentity}
-	err = s.credentials(unit, holder, "entra-credential:"+app.AppID+"/",
+	err = s.credentials(unit, holder, appCredentialPrefix(app.AppID),
 		app.PasswordCredentials, app.KeyCredentials)
 	if err != nil {
 		return err
@@ -132,6 +132,20 @@ func (s *scan) trusts(unit record.Unit, app application, trusts []federatedCrede
 	return nil
 }
 
+func appCredentialPrefix(appID string) string {
+	return "entra-credential:" + appID + "/"
+}
+
+func (s *scan) principalCredentialPrefix(objectID string) string {
+	return s.scoped("entra-credential", objectID+"/")
+}
+
+// credentialRecordKey lower-cases the IDs, because a credential and its usage
+// come from different endpoints, and their keys must match.
+func credentialRecordKey(prefix, keyID string) string {
+	return strings.ToLower(prefix + keyID)
+}
+
 // credentials emits the credential metadata of an application or service
 // principal. Secret values are never part of the Graph response types.
 func (s *scan) credentials(
@@ -140,7 +154,7 @@ func (s *scan) credentials(
 ) error {
 	for _, password := range passwords {
 		err := s.credential(record.Credential{
-			Key:         keyPrefix + password.KeyID,
+			Key:         credentialRecordKey(keyPrefix, password.KeyID),
 			Unit:        unit,
 			Kind:        record.CredentialSecret,
 			Holder:      holder,
@@ -162,7 +176,7 @@ func (s *scan) credentials(
 			attrs["key_usage"] = key.Usage
 		}
 		err := s.credential(record.Credential{
-			Key:    keyPrefix + key.KeyID,
+			Key:    credentialRecordKey(keyPrefix, key.KeyID),
 			Unit:   unit,
 			Kind:   credentialKind(key),
 			Holder: holder,
@@ -309,7 +323,7 @@ func (s *scan) servicePrincipal(sp servicePrincipal, owners []owner) error {
 		return err
 	}
 	holder := record.Ref{Key: key, RefKind: record.RefIdentity}
-	err = s.credentials(unit, holder, s.scoped("entra-credential", sp.ID+"/"),
+	err = s.credentials(unit, holder, s.principalCredentialPrefix(sp.ID),
 		sp.PasswordCredentials, sp.KeyCredentials)
 	if err != nil {
 		return err
@@ -542,10 +556,11 @@ func (s *scan) credentialActivity() error {
 // credentialKey returns the same key as the applications or service_principals
 // unit gives the credential.
 func (s *scan) credentialKey(activity credentialActivity) string {
+	prefix := appCredentialPrefix(activity.AppID)
 	if activity.CredentialOrigin == originServicePrincipal {
-		return s.scoped("entra-credential", activity.ServicePrincipalObjectID+"/"+activity.KeyID)
+		prefix = s.principalCredentialPrefix(activity.ServicePrincipalObjectID)
 	}
-	return "entra-credential:" + activity.AppID + "/" + activity.KeyID
+	return credentialRecordKey(prefix, activity.KeyID)
 }
 
 func lastSignIn(activity *signInActivity) *time.Time {

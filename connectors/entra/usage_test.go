@@ -1,6 +1,7 @@
 package entra
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -154,5 +155,57 @@ func TestCheckStopsWhenCancelledDuringTheUsageReportRead(t *testing.T) {
 		sdk.Request{Config: map[string]string{configTenantID: testTenant}, HTTP: &client})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Check = %+v, %v; want context.Canceled", predictions, err)
+	}
+}
+
+// recase writes a quoted value of one collection in another case.
+func (f *fakeGraph) recase(collection, from, to string) {
+	for _, page := range f.fixture.Collections[collection] {
+		for i, item := range page {
+			page[i] = bytes.ReplaceAll(item, []byte(`"`+from+`"`), []byte(`"`+to+`"`))
+		}
+	}
+}
+
+// Usage links to a credential only by its key, and the two come from different
+// endpoints. The case of an ID must not separate them.
+func TestCredentialUsageMatchesWhateverTheCaseOfTheIDs(t *testing.T) {
+	const (
+		report     = "/beta/reports/appCredentialSignInActivities"
+		apps       = "/v1.0/applications"
+		blueprints = "/v1.0/applications/microsoft.graph.agentIdentityBlueprint"
+		principals = "/v1.0/servicePrincipals"
+	)
+	tests := map[string][][3]string{
+		"mixed case in the report": {
+			{report, "app-billing", "App-Billing"},
+			{report, "pw-1", "PW-1"},
+			{report, "sp-vendor", "Sp-Vendor"},
+			{report, "sp-key-1", "SP-Key-1"},
+		},
+		"mixed case in the directory": {
+			{apps, "app-billing", "App-Billing"},
+			{apps, "pw-1", "PW-1"},
+			{blueprints, "app-blueprint", "App-Blueprint"},
+			{blueprints, "bp-cert-1", "BP-Cert-1"},
+			{principals, "sp-vendor", "Sp-Vendor"},
+			{principals, "sp-key-1", "SP-Key-1"},
+		},
+	}
+	application := "entra-credential:app-billing/pw-1"
+	principal := "entra-credential:" + testTenant + "/sp-vendor/sp-key-1"
+	for name, changes := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := newFakeGraph(t)
+			for _, change := range changes {
+				f.recase(change[0], change[1], change[2])
+			}
+			res := scanTenant(t, f)
+			for _, key := range []string{application, principal} {
+				find[record.Credential](t, res, key)
+				find[record.Usage](t, res, key)
+			}
+			find[record.Credential](t, res, "entra-credential:app-blueprint/bp-cert-1")
+		})
 	}
 }
