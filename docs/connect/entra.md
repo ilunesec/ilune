@@ -39,12 +39,12 @@ optional permission causes Ilune to report that area `skipped` without marking e
 | `applications` | required | `Application.Read.All` | App registrations, client secret and certificate metadata, federated credentials, and owners |
 | `service_principals` | required | `Application.Read.All` | Service principals and managed identities |
 | `app_permissions` | required | `Application.Read.All` | Application permissions (app roles) granted to service principals |
-| `directory_roles` | optional | `RoleManagement.Read.Directory` | Active Entra directory role assignments, such as Global Administrator |
-| `delegated_grants` | optional | `DelegatedPermissionGrant.Read.All` (`Directory.Read.All` also covers it) | OAuth2 delegated permission grants (`oauth2PermissionGrants`) |
+| `directory_roles` | optional | `RoleManagement.Read.Directory`, and the required `Application.Read.All` | Active Entra directory role assignments, such as Global Administrator |
+| `delegated_grants` | optional | `DelegatedPermissionGrant.Read.All` (`Directory.Read.All` also covers it), and the required `Application.Read.All` | OAuth2 delegated permission grants (`oauth2PermissionGrants`) |
 | `agent_blueprints` | optional | `AgentIdentityBlueprint.Read.All` and `AgentIdentityBlueprintPrincipal.Read.All` | AI agent identity blueprints and blueprint principals |
 | `agent_identities` | optional | `AgentIdentity.Read.All` | AI agent identities and their human sponsors |
 | `agent_users` | optional | `User.Read.All` | AI agent users, parent agent identity links, and sponsors |
-| `sign_in_activity` | optional | `AuditLog.Read.All` (requires Entra ID P1 or P2 license) | Last sign-in timestamp per service principal |
+| `sign_in_activity` | optional | `AuditLog.Read.All` (requires Entra ID P1 or P2 license), and the required `Application.Read.All` | Last sign-in timestamp per service principal |
 | `credential_activity` | optional | `AuditLog.Read.All` (requires Entra ID P1 or P2 license) | Last authentication timestamp per application credential |
 
 Two extra permissions add detail to the owners that the areas above read. They are not areas of

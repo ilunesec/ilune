@@ -187,9 +187,9 @@ func units() []sdk.UnitKind {
 			[]record.Rel{record.RelInstanceOf, record.RelOwnedBy}, permissionApplications),
 		unit(UnitAppPermissions, true, relationshipTypes, permissions, permissionApplications),
 		unit(UnitDirectoryRoles, false, relationshipTypes, permissions,
-			permissionRoles),
+			permissionRoles, permissionApplications),
 		unit(UnitDelegatedGrants, false, relationshipTypes, permissions,
-			permissionDelegatedGrants),
+			permissionDelegatedGrants, permissionApplications),
 		unit(UnitAgentBlueprints, false, directoryTypes,
 			[]record.Rel{record.RelOwnedBy, record.RelFederatedWith, record.RelInstanceOf},
 			permissionBlueprints, permissionBlueprintPrincipal),
@@ -197,7 +197,8 @@ func units() []sdk.UnitKind {
 			[]record.Rel{record.RelInstanceOf, record.RelOwnedBy}, permissionAgentIdentities),
 		unit(UnitAgentUsers, false, agentTypes,
 			[]record.Rel{record.RelAuthenticatesVia, record.RelOwnedBy}, permissionUsers),
-		unit(UnitSignInActivity, false, usageTypes, nil, permissionAuditLog),
+		unit(UnitSignInActivity, false, usageTypes, nil,
+			permissionAuditLog, permissionApplications),
 		unit(UnitCredentialActivity, false, usageTypes, nil, permissionAuditLog),
 	}
 }

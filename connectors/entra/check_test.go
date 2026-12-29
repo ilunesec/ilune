@@ -101,3 +101,21 @@ func TestCheckSendsEachRequestOnce(t *testing.T) {
 			len(sent), len(unique), strings.Join(sent, "\n"))
 	}
 }
+
+// The API shows an area's permissions, so they must be the ones Check asks for.
+func TestUnitsListThePermissionsTheirProbesNeed(t *testing.T) {
+	listed := map[string][]string{}
+	for _, unit := range units() {
+		listed[unit.ID] = slices.Sorted(slices.Values(unit.Permissions))
+	}
+	for _, step := range unitPlan {
+		var needed []string
+		for _, p := range step.probes {
+			needed = append(needed, p.permission)
+		}
+		slices.Sort(needed)
+		if needed = slices.Compact(needed); !slices.Equal(listed[step.id], needed) {
+			t.Errorf("%s lists %v, but its probes need %v", step.id, listed[step.id], needed)
+		}
+	}
+}
