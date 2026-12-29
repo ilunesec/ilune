@@ -182,6 +182,8 @@ func TestCredentialUsageMatchesWhateverTheCaseOfTheIDs(t *testing.T) {
 			{report, "pw-1", "PW-1"},
 			{report, "sp-vendor", "Sp-Vendor"},
 			{report, "sp-key-1", "SP-Key-1"},
+			{report, "app-blueprint", "App-Blueprint"},
+			{report, "bp-cert-1", "BP-Cert-1"},
 		},
 		"mixed case in the directory": {
 			{apps, "app-billing", "App-Billing"},
@@ -194,18 +196,22 @@ func TestCredentialUsageMatchesWhateverTheCaseOfTheIDs(t *testing.T) {
 	}
 	application := "entra-credential:app-billing/pw-1"
 	principal := "entra-credential:" + testTenant + "/sp-vendor/sp-key-1"
+	blueprint := "entra-credential:app-blueprint/bp-cert-1"
+	// The fixture's report has no row for a blueprint's credential.
+	blueprintRow := json.RawMessage(`{"appId": "app-blueprint", "keyId": "bp-cert-1",
+		"credentialOrigin": "application"}`)
 	for name, changes := range tests {
 		t.Run(name, func(t *testing.T) {
 			f := newFakeGraph(t)
+			f.fixture.Collections[report][0] = append(f.fixture.Collections[report][0], blueprintRow)
 			for _, change := range changes {
 				f.recase(change[0], change[1], change[2])
 			}
 			res := scanTenant(t, f)
-			for _, key := range []string{application, principal} {
+			for _, key := range []string{application, principal, blueprint} {
 				find[record.Credential](t, res, key)
 				find[record.Usage](t, res, key)
 			}
-			find[record.Credential](t, res, "entra-credential:app-blueprint/bp-cert-1")
 		})
 	}
 }

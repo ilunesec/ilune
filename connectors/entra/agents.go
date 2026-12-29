@@ -124,7 +124,7 @@ func (s *scan) blueprint(blueprint application, details blueprintDetails) error 
 		return err
 	}
 	holder := record.Ref{Key: key, RefKind: record.RefIdentity}
-	err = s.credentials(unit, holder, "entra-credential:"+blueprint.AppID+"/",
+	err = s.credentials(unit, holder, appCredentialPrefix(blueprint.AppID),
 		blueprint.PasswordCredentials, blueprint.KeyCredentials)
 	if err != nil {
 		return err
