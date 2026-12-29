@@ -3,8 +3,8 @@ name: Release packaging
 # Packages a release without publishing or signing it, so that a mistake in .goreleaser.yaml or in
 # what the archives need shows before the day of a release. A pull request runs it when it changes
 # what the packages are made from, or release.yml, whose GoReleaser and Syft pins this workflow
-# reads. Every push to main runs it. It is not a required check, so a pull request that skips it
-# never waits for it.
+# reads. Every push to main runs it, and release.yml releases a commit only when it passed there.
+# The rules for main do not require it, so a pull request that skips it never waits for it.
 #
 # A snapshot needs no tag: without one, GoReleaser names the version 0.0.0-SNAPSHOT-<commit>. It
 # does not use the release section of .goreleaser.yaml, so a mistake there still shows only in a
