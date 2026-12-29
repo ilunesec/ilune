@@ -1,0 +1,97 @@
+name: Release packaging
+
+# Packages a release without publishing or signing it, so that a mistake in .goreleaser.yaml or in
+# what the archives need shows before the day of a release. A pull request runs it when it changes
+# what the packages are made from, or release.yml, whose GoReleaser and Syft pins this workflow
+# reads. Every push to main runs it, and release.yml releases a commit only when it passed there.
+# The rules for main do not require it, so a pull request that skips it never waits for it.
+#
+# A snapshot needs no tag: without one, GoReleaser names the version 0.0.0-SNAPSHOT-<commit>. It
+# does not use the release section of .goreleaser.yaml, so a mistake there still shows only in a
+# release.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .goreleaser.yaml
+      - LICENSE
+      - NOTICE
+      - cmd/**
+      - go.mod
+      - go.sum
+      - tools/licenses/**
+      - web/package.json
+      - web/pnpm-lock.yaml
+      - web/pnpm-workspace.yaml
+      - tools/check-release.sh
+      - .github/actions/setup-go/**
+      - .github/workflows/package.yml
+      - .github/workflows/release.yml
+
+permissions: {}
+
+# Keep the Go toolchain from collecting telemetry on CI runners.
+env:
+  GOTELEMETRY: "off"
+
+# A new commit replaces a pull request's run. On main each commit has a separate group, so no run is
+# cancelled or replaced by a later push.
+concurrency:
+  group: package-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    name: Package a release
+    permissions:
+      contents: read # check out the repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pins
+        name: Read the release's GoReleaser and Syft pins
+        run: |
+          pins=$(tools/check-release.sh --pins)
+          echo "$pins" >>"$GITHUB_OUTPUT"
+      - id: go
+        uses: ./.github/actions/setup-go
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.22.2
+          package-manager-cache: false
+      - name: Install the web app's packages
+        working-directory: web
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile --prod
+      # As in release.yml, which also says where the digest comes from.
+      - name: Install Syft
+        env:
+          SYFT_VERSION: ${{ steps.pins.outputs.syft }}
+          SYFT_SHA256: ${{ steps.pins.outputs.syft-sha256 }}
+        run: |
+          archive="$RUNNER_TEMP/syft.tar.gz"
+          base="https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}"
+          curl -fsSL --proto '=https' -o "$archive" "$base/syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          echo "$SYFT_SHA256  $archive" | sha256sum --check --strict -
+          mkdir -p "$RUNNER_TEMP/syft"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/syft" syft
+          echo "$RUNNER_TEMP/syft" >> "$GITHUB_PATH"
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: ${{ steps.pins.outputs.goreleaser }}
+          args: release --snapshot --clean --skip=sign,publish
+      - name: Check the packages
+        run: tools/check-release.sh dist
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go.outputs.paths }}
+          key: ${{ steps.go.outputs.key }}

@@ -105,9 +105,10 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           tools/release-images.sh check ghcr.io/ilunesec "$VERSION" "$GITHUB_SHA"
       # The checks that run on every push to main: lint, test on both PostgreSQL versions, Windows
-      # and web UI in ci.yml, secrets in history in pr.yml, containers in docker.yml. The macOS
-      # tests run once a day, so the maintainer starts them for the commit first. Each must have
-      # passed on this commit, and the release reuses those results rather than running them again.
+      # and web UI in ci.yml, secrets in history in pr.yml, containers in docker.yml, release
+      # packaging in package.yml. The macOS tests run once a day, so the maintainer starts them for
+      # the commit first. Each must have passed on this commit, and the release reuses those results
+      # rather than running them again.
       # Only GitHub Actions' runs for main count. No other app can post a passing check under the
       # same name, and a pull request's run tested a merge result, not this commit. A check suite
       # names its branch but not the repository the branch is in or the event, so a pull request
@@ -125,7 +126,7 @@ jobs:
           export MAIN_SUITES
           required=("Lint" "Test" "Test on PostgreSQL 17" "Test on Windows"
             "Test on macOS (macos-26)" "Test on macOS (macos-26-intel)" "Web UI"
-            "Secrets in history" "Containers")
+            "Secrets in history" "Containers" "Package a release")
           failed=0
           for name in "${required[@]}"; do
             # filter=latest would pick the newest run of the name in any suite, a fork's too,
