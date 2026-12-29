@@ -55,7 +55,8 @@ func (s *scan) agentBlueprints() error {
 		if err != nil {
 			return err
 		}
-		return inChunks(s, blueprints, s.blueprintDetails, s.blueprint)
+		return inListed(s, listing[application]{UnitAgentBlueprints, blueprints, blueprintPath},
+			s.blueprintDetails, s.blueprint)
 	})
 	if err != nil {
 		return err
@@ -68,11 +69,19 @@ func (s *scan) agentBlueprints() error {
 			return err
 		}
 		people := func(ctx context.Context, sp servicePrincipal) (accountable, error) {
-			return s.readAccountable(ctx,
-				"servicePrincipals/"+sp.ID+"/microsoft.graph.agentIdentityBlueprintPrincipal")
+			return s.readAccountable(ctx, blueprintPrincipalPath(sp))
 		}
-		return inChunks(s, principals, people, s.blueprintPrincipal)
+		objects := listing[servicePrincipal]{UnitAgentBlueprints, principals, blueprintPrincipalPath}
+		return inListed(s, objects, people, s.blueprintPrincipal)
 	})
+}
+
+func blueprintPath(blueprint application) string {
+	return "applications/" + blueprint.ID + "/microsoft.graph.agentIdentityBlueprint"
+}
+
+func blueprintPrincipalPath(sp servicePrincipal) string {
+	return "servicePrincipals/" + sp.ID + "/microsoft.graph.agentIdentityBlueprintPrincipal"
 }
 
 type blueprintDetails struct {
@@ -83,8 +92,7 @@ type blueprintDetails struct {
 func (s *scan) blueprintDetails(
 	ctx context.Context, blueprint application,
 ) (blueprintDetails, error) {
-	people, err := s.readAccountable(ctx,
-		"applications/"+blueprint.ID+"/microsoft.graph.agentIdentityBlueprint")
+	people, err := s.readAccountable(ctx, blueprintPath(blueprint))
 	if err != nil {
 		return blueprintDetails{}, err
 	}
@@ -168,11 +176,15 @@ func (s *scan) agentIdentities() error {
 			return err
 		}
 		people := func(ctx context.Context, agent agentIdentity) (accountable, error) {
-			return s.readAccountable(ctx,
-				"servicePrincipals/"+agent.ID+"/microsoft.graph.agentIdentity")
+			return s.readAccountable(ctx, agentIdentityPath(agent))
 		}
-		return inChunks(s, agents, people, s.agentIdentity)
+		return inListed(s, listing[agentIdentity]{UnitAgentIdentities, agents, agentIdentityPath},
+			people, s.agentIdentity)
 	})
+}
+
+func agentIdentityPath(agent agentIdentity) string {
+	return "servicePrincipals/" + agent.ID + "/microsoft.graph.agentIdentity"
 }
 
 // agentIdentity records an agent identity. It has no credentials of its own and
@@ -230,10 +242,15 @@ func (s *scan) agentUsers() error {
 			return err
 		}
 		sponsors := func(ctx context.Context, user agentUser) ([]owner, error) {
-			return collect[owner](ctx, s.graph, relatedPath("users/"+user.ID, "sponsors"))
+			return collect[owner](ctx, s.graph, relatedPath(agentUserPath(user), "sponsors"))
 		}
-		return inChunks(s, users, sponsors, s.agentUser)
+		return inListed(s, listing[agentUser]{UnitAgentUsers, users, agentUserPath},
+			sponsors, s.agentUser)
 	})
+}
+
+func agentUserPath(user agentUser) string {
+	return "users/" + user.ID
 }
 
 // agentUser records an agent user. It has no credentials and signs in through

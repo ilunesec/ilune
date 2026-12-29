@@ -32,8 +32,13 @@ func (s *scan) applications() error {
 		}
 		// Derived types, such as agent identity blueprints, belong to other units.
 		apps = slices.DeleteFunc(apps, func(app application) bool { return app.ODataType != "" })
-		return inChunks(s, apps, s.applicationDetails, s.application)
+		return inListed(s, listing[application]{UnitApplications, apps, applicationPath},
+			s.applicationDetails, s.application)
 	})
+}
+
+func applicationPath(app application) string {
+	return "applications/" + app.ID
 }
 
 type applicationDetails struct {
@@ -44,11 +49,11 @@ type applicationDetails struct {
 func (s *scan) applicationDetails(
 	ctx context.Context, app application,
 ) (applicationDetails, error) {
-	owners, err := collect[owner](ctx, s.graph, relatedPath("applications/"+app.ID, "owners"))
+	owners, err := collect[owner](ctx, s.graph, relatedPath(applicationPath(app), "owners"))
 	if err != nil {
 		return applicationDetails{}, err
 	}
-	path := "/v1.0/applications/" + app.ID + "/federatedIdentityCredentials"
+	path := "/v1.0/" + applicationPath(app) + "/federatedIdentityCredentials"
 	trusts, err := collect[federatedCredential](ctx, s.graph, path)
 	return applicationDetails{owners: owners, trusts: trusts}, err
 }
@@ -271,9 +276,14 @@ func (s *scan) servicePrincipalUnit() error {
 		return sp.ODataType != ""
 	})
 	owners := func(ctx context.Context, sp servicePrincipal) ([]owner, error) {
-		return collect[owner](ctx, s.graph, relatedPath("servicePrincipals/"+sp.ID, "owners"))
+		return collect[owner](ctx, s.graph, relatedPath(principalPath(sp), "owners"))
 	}
-	return inChunks(s, principals, owners, s.servicePrincipal)
+	return inListed(s, listing[servicePrincipal]{UnitServicePrincipals, principals, principalPath},
+		owners, s.servicePrincipal)
+}
+
+func principalPath(sp servicePrincipal) string {
+	return "servicePrincipals/" + sp.ID
 }
 
 func (s *scan) servicePrincipal(sp servicePrincipal, owners []owner) error {
@@ -368,68 +378,6 @@ func (s *scan) origin(ownerTenant string) record.Origin {
 }
 
 // ---------------------------------------------------------------------------
-// app_permissions
-// ---------------------------------------------------------------------------
-
-func (s *scan) appPermissions() error {
-	principals, err := s.servicePrincipals()
-	if err != nil {
-		return err
-	}
-	assignments := func(ctx context.Context, sp servicePrincipal) ([]appRoleAssignment, error) {
-		path := "/v1.0/servicePrincipals/" + sp.ID + "/appRoleAssignments"
-		return collect[appRoleAssignment](ctx, s.graph, path)
-	}
-	return inChunks(s, principals, assignments,
-		func(sp servicePrincipal, granted []appRoleAssignment) error {
-			for _, assignment := range granted {
-				if err := s.appRoleGrant(sp, assignment); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
-}
-
-func (s *scan) appRoleGrant(sp servicePrincipal, assignment appRoleAssignment) error {
-	res, err := s.resource(assignment.ResourceID)
-	if err != nil {
-		return err
-	}
-	name := roleName(res, assignment.AppRoleID)
-	return s.relationship(record.Relationship{
-		Key:  s.scoped("entra-approle-assignment", assignment.ID),
-		Unit: instance(UnitAppPermissions),
-		Rel:  record.RelHasPermission,
-		From: record.Ref{Key: s.objectKey(sp.ID)},
-		To: record.Ref{
-			Key: s.objectKey(assignment.ResourceID), RefKind: record.RefIdentity,
-			DisplayName: assignment.ResourceDisplayName,
-		},
-		Attributes: map[string]any{
-			"grant": record.Ref{
-				Key:     "entra-approle:" + res.AppID + "/" + assignment.AppRoleID,
-				RefKind: record.RefDefinition, DisplayName: name,
-			},
-			"grant_kind": "application_permission",
-			"privileged": privileged(res.AppID, name),
-		},
-	})
-}
-
-func roleName(res resource, appRoleID string) string {
-	if appRoleID == defaultAccessRoleID {
-		return "default access"
-	}
-	for _, role := range res.AppRoles {
-		if role.ID == appRoleID {
-			return role.Value
-		}
-	}
-	return ""
-}
-
-// ---------------------------------------------------------------------------
 // directory_roles
 // ---------------------------------------------------------------------------
 
@@ -486,41 +434,6 @@ func (s *scan) roleGrant(assignment roleAssignment, definition roleDefinition) e
 			"grant_kind": "role",
 			"privileged": definition.IsPrivileged,
 		},
-	})
-}
-
-// ---------------------------------------------------------------------------
-// delegated_grants
-// ---------------------------------------------------------------------------
-
-func (s *scan) delegatedGrants() error {
-	return list(s, "/v1.0/oauth2PermissionGrants", func(grant permissionGrant) error {
-		res, err := s.resource(grant.ResourceID)
-		if err != nil {
-			return err
-		}
-		scopes := strings.Fields(grant.Scope)
-		attrs := map[string]any{
-			"grant_kind": "delegated_permission",
-			"scopes":     scopes,
-			"privileged": privileged(res.AppID, scopes...),
-		}
-		if grant.ConsentType == consentPrincipal && grant.PrincipalID != "" {
-			attrs["on_behalf_of"] = record.Ref{
-				Key: s.objectKey(grant.PrincipalID), RefKind: record.RefHuman,
-			}
-		}
-		return s.relationship(record.Relationship{
-			Key:  s.scoped("entra-oauth2-grant", grant.ID),
-			Unit: instance(UnitDelegatedGrants),
-			Rel:  record.RelHasPermission,
-			From: record.Ref{Key: s.objectKey(grant.ClientID)},
-			To: record.Ref{
-				Key: s.objectKey(grant.ResourceID), RefKind: record.RefIdentity,
-				DisplayName: res.DisplayName,
-			},
-			Attributes: attrs,
-		})
 	})
 }
 
