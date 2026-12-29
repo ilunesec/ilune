@@ -167,6 +167,8 @@ jobs:
           path: ${{ steps.go.outputs.paths }}
           key: ${{ steps.go.outputs.key }}
 
+  # The tests run with -count=1. Without it, Go replays a pass from the restored cache, although a
+  # test can also depend on today's date or on the database server, which Go does not see.
   test:
     name: Test
     needs: changes
@@ -219,18 +221,18 @@ jobs:
         working-directory: tools/loadtest
         run: |
           go mod tidy -diff
-          go test ./...
+          go test -count=1 ./...
       # gotestsum runs go test and also writes each test's result to junit-go.xml. Its
       # standard-quiet output is go test's own, which the coverage summary reads.
       - name: Test with race detector
         run: |
           set -o pipefail
           go tool -modfile=tools/go.mod gotestsum --format standard-quiet --junitfile junit-go.xml \
-            -- -race -covermode=atomic -coverprofile=coverage.out ./... | tee test.log
+            -- -race -count=1 -covermode=atomic -coverprofile=coverage.out ./... | tee test.log
       # The run above is the release build. The experimental tag changes only which connectors are
       # registered, so only the packages that use that registry run again.
       - name: Test with the experimental connectors
-        run: go test -race -tags experimental ./internal/integrations ./cmd/ilune ./cmd/ilune-server
+        run: go test -race -count=1 -tags experimental ./internal/integrations ./cmd/ilune ./cmd/ilune-server
       # Test results go to Codecov after a failed run too, which is what shows a flaky test.
       - name: Upload Go test results to Codecov
         if: ${{ !cancelled() && github.event.pull_request.user.login != 'dependabot[bot]' }}
@@ -365,7 +367,7 @@ jobs:
       - id: go
         uses: ./.github/actions/setup-go
       - name: Test
-        run: go test ./...
+        run: go test -count=1 ./...
       - if: github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
