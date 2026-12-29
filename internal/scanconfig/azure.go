@@ -17,6 +17,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/cloud"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 
 	"github.com/ilunesec/ilune/sdk"
@@ -336,12 +337,16 @@ func (t tenantBound) GetToken(
 		return azcore.AccessToken{}, err
 	}
 	if !strings.EqualFold(issued, t.tenant) {
-		return azcore.AccessToken{}, fmt.Errorf("the managed identity signs in to tenant %s, "+
-			"but the source's tenant_id is %q; set tenant_id to %s, or use a credential "+
-			"that signs in to the tenant to scan", issued, t.tenant, issued)
+		return azcore.AccessToken{}, otherTenantError{fmt.Errorf("the managed identity signs "+
+			"in to tenant %s, but the source's tenant_id is %q; set tenant_id to %s, or use a "+
+			"credential that signs in to the tenant to scan", issued, t.tenant, issued)}
 	}
 	return token, nil
 }
+
+// otherTenantError means that a managed identity's token is for a tenant other
+// than the source's.
+type otherTenantError struct{ error }
 
 // errUnknownTenant means that Ilune cannot tell which tenant a managed
 // identity's token is for. Ilune refuses such a token.
@@ -386,10 +391,39 @@ func (b *bearerSigner) Sign(request *http.Request) error {
 	host := request.URL.Hostname()
 	token, err := b.tokens.Token(request.Context(), audience(host, b.audiences)+"/.default")
 	if err != nil {
-		return &fetch.SignInError{Err: fmt.Errorf("obtain a token for %q: %w", host, err)}
+		failure := fmt.Errorf("obtain a token for %q: %w", host, err)
+		return &fetch.SignInError{Err: markRefused(azureRefused(err), failure)}
 	}
 	request.Header.Set("Authorization", "Bearer "+token)
 	return nil
+}
+
+// azureRefused reports whether another sign-in cannot help. Entra ID or the
+// managed identity endpoint refused the credential, or the managed identity
+// belongs to another tenant. azidentity keeps only the text of a failure that
+// got no answer, so only an answer can be a refusal.
+func azureRefused(err error) bool {
+	if errors.As(err, new(otherTenantError)) {
+		return true
+	}
+	var failed *azidentity.AuthenticationFailedError
+	if !errors.As(err, &failed) || failed.RawResponse == nil {
+		return false
+	}
+	return refusedAnswer(failed.RawResponse.StatusCode, errorCode(failed.RawResponse))
+}
+
+// errorCode returns the OAuth 2.0 error code of a token endpoint's answer, or ""
+// if it has none. It reads nothing else from the body.
+func errorCode(response *http.Response) string {
+	var answer struct {
+		Code string `json:"error"`
+	}
+	body, err := runtime.Payload(response)
+	if err != nil || json.Unmarshal(body, &answer) != nil {
+		return ""
+	}
+	return answer.Code
 }
 
 // audience returns the token audience for a host. It uses the one that the

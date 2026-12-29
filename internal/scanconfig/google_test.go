@@ -58,6 +58,24 @@ func writeCredentials(t *testing.T, content map[string]any) string {
 	return path
 }
 
+// serviceAccountFile writes a service account key that signs in at tokenURI.
+func serviceAccountFile(t *testing.T, tokenURI string) string {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkcs8, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return writeCredentials(t, map[string]any{
+		"type": "service_account", "client_email": "ilune@project.iam.gserviceaccount.com",
+		"private_key":    string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8})),
+		"private_key_id": "key-1", "token_uri": tokenURI, "project_id": "project",
+	})
+}
+
 func googleSourceFor(t *testing.T, file string) string {
 	t.Helper()
 	return "sources:\n  g:\n    integration: gcp\n" +
@@ -67,19 +85,7 @@ func googleSourceFor(t *testing.T, file string) string {
 
 func TestGoogleServiceAccountKeySignsWithACachedToken(t *testing.T) {
 	f := newFakeGoogleToken(t)
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pkcs8, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	file := writeCredentials(t, map[string]any{
-		"type": "service_account", "client_email": "ilune@project.iam.gserviceaccount.com",
-		"private_key":    string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8})),
-		"private_key_id": "key-1", "token_uri": f.server.URL + "/token", "project_id": "project",
-	})
+	file := serviceAccountFile(t, f.server.URL+"/token")
 	p := load(t, googleSourceFor(t, file)).Sources["g"]
 	signer, err := p.Signer(googleSignIn, f.server.Client().Transport)
 	if err != nil {

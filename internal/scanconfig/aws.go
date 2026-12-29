@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials/endpointcreds"
@@ -91,13 +93,30 @@ func (a *awsSigner) Sign(request *http.Request) error {
 	}
 	credentials, err := a.credentials.Retrieve(request.Context())
 	if err != nil {
-		return &fetch.SignInError{Err: fmt.Errorf("get AWS credentials: %w", err)}
+		failure := fmt.Errorf("get AWS credentials: %w", err)
+		return &fetch.SignInError{Err: markRefused(awsRefused(err), failure)}
 	}
 	err = a.signer.SignHTTP(request.Context(), credentials, request, payload, service, region, a.now())
 	if err != nil {
 		return fmt.Errorf("sign AWS request: %w", err)
 	}
 	return nil
+}
+
+// awsRefused reports whether AWS answered a sign-in request and refused it. AWS
+// refuses with 401 or 403. It also uses these for some failures that pass, which
+// its library knows. It uses 400 for more of them, so 400 is tried again.
+func awsRefused(err error) bool {
+	var answer interface {
+		error
+		HTTPStatusCode() int
+	}
+	if !errors.As(err, &answer) {
+		return false
+	}
+	status := answer.HTTPStatusCode()
+	return (status == http.StatusUnauthorized || status == http.StatusForbidden) &&
+		retry.IsErrorRetryables(retry.DefaultRetryables).IsErrorRetryable(err) != aws.TrueTernary
 }
 
 func awsEndpoint(host string) (service, region string, err error) {
