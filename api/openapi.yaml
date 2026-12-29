@@ -3536,7 +3536,7 @@ components:
             object_id:
               type: string
               format: uuid
-              description: The grantee's object. Absent when Ilune has no record of it.
+              description: The grantee's object. Absent when Ilune has no identity record of it.
             kind:
               type: string
               description: The kind of its latest identity record. Absent when there is none.

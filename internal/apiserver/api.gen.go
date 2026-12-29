@@ -1420,7 +1420,7 @@ type EntryAccess struct {
 		// Kind The kind of its latest identity record. Absent when there is none.
 		Kind *string `json:"kind,omitempty"`
 
-		// ObjectId The grantee's object. Absent when Ilune has no record of it.
+		// ObjectId The grantee's object. Absent when Ilune has no identity record of it.
 		ObjectId *openapi_types.UUID `json:"object_id,omitempty"`
 	} `json:"grantee"`
 }

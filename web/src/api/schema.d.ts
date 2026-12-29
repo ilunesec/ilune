@@ -2381,7 +2381,7 @@ export interface components {
                 key: string;
                 /**
                  * Format: uuid
-                 * @description The grantee's object. Absent when Ilune has no record of it.
+                 * @description The grantee's object. Absent when Ilune has no identity record of it.
                  */
                 object_id?: string;
                 /** @description The kind of its latest identity record. Absent when there is none. */
