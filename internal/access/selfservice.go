@@ -25,11 +25,12 @@ const (
 	maxPasswordBytes = 72
 	// maxNameBytes is the same limit as for the name of a new local account.
 	maxNameBytes = 100
-	// After maxDenials wrong current passwords within DenialWindow, further
-	// attempts are refused. This stops someone with a stolen session from
-	// guessing the password.
+	// After maxDenials wrong current passwords or bootstrap tokens within
+	// DenialWindow, a person's further attempts are refused. This stops someone
+	// with a stolen session from guessing the password, and keeps repeated
+	// attempts from filling the audit log.
 	maxDenials = 5
-	// DenialWindow is how long a wrong password counts towards maxDenials.
+	// DenialWindow is how long a wrong one counts towards maxDenials.
 	DenialWindow = 15 * time.Minute
 	// dexSlotCount is how many password checks can wait on Dex at once. Each
 	// holds a database connection.
@@ -53,7 +54,11 @@ var (
 		"so try again later", DenialWindow)
 	ErrCheckInProgress = errors.New("another check of this password is running; " +
 		"try again in a moment")
-	ErrAccountsBusy = errors.New("other account changes are running; try again in a moment")
+	ErrAccountsBusy  = errors.New("other account changes are running; try again in a moment")
+	ErrTooManyClaims = fmt.Errorf("too many wrong bootstrap tokens; each one counts for "+
+		"%d minutes, so try again later", int(DenialWindow.Minutes()))
+	ErrClaimInProgress = errors.New("another claim of yours is being checked; " +
+		"try again in a moment")
 )
 
 // RenameSelf changes the display name of a person with a local account, and
@@ -245,29 +250,51 @@ func (s *Service) confirmPassword(
 	return err
 }
 
+// guessLimit limits how often a person can be wrong at these actions.
+type guessLimit struct {
+	actions []string
+	// The errors for a refused attempt: another one by this person is running,
+	// or too many recent ones were wrong.
+	busy, spent error
+}
+
+var passwordGuesses = guessLimit{
+	actions: []string{actionPasswordChanged, actionOwnMFAReset},
+	busy:    ErrCheckInProgress, spent: ErrTooManyAttempts,
+}
+
+// allow locks p's guesses until the transaction ends, so that the next one
+// counts a refusal that this transaction records.
+func (l guessLimit) allow(ctx context.Context, q *db.Queries, p Principal) error {
+	locked, err := q.TryLockGuesses(ctx, p.Actor())
+	if err != nil {
+		return fmt.Errorf("lock the person's attempts: %w", err)
+	}
+	if !locked {
+		return l.busy
+	}
+	denials, err := q.CountRecentDenials(ctx, db.CountRecentDenialsParams{
+		Actor:         p.Actor(),
+		Actions:       l.actions,
+		WindowMinutes: int32(DenialWindow / time.Minute),
+	})
+	if err != nil {
+		return fmt.Errorf("count recent refused attempts: %w", err)
+	}
+	if denials >= maxDenials {
+		return l.spent
+	}
+	return nil
+}
+
 // checkPassword reports whether the password is wrong. It refuses if another
 // check for the same person is running, or after maxDenials recent wrong
 // passwords.
 func (s *Service) checkPassword(
 	ctx context.Context, q *db.Queries, p Principal, userID, password string,
 ) (bool, error) {
-	locked, err := q.TryLockPasswordCheck(ctx, p.Actor())
-	if err != nil {
-		return false, fmt.Errorf("lock the person's password check: %w", err)
-	}
-	if !locked {
-		return false, ErrCheckInProgress
-	}
-	denials, err := q.CountRecentDenials(ctx, db.CountRecentDenialsParams{
-		Actor:         p.Actor(),
-		Actions:       []string{actionPasswordChanged, actionOwnMFAReset},
-		WindowMinutes: int32(DenialWindow / time.Minute),
-	})
-	if err != nil {
-		return false, fmt.Errorf("count recent wrong passwords: %w", err)
-	}
-	if denials >= maxDenials {
-		return false, ErrTooManyAttempts
+	if err := passwordGuesses.allow(ctx, q, p); err != nil {
+		return false, err
 	}
 	if password == "" || len(password) > maxPasswordBytes {
 		return true, nil

@@ -811,18 +811,19 @@ func (q *Queries) TouchAPIToken(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const tryLockPasswordCheck = `-- name: TryLockPasswordCheck :one
+const tryLockGuesses = `-- name: TryLockGuesses :one
 SELECT pg_try_advisory_xact_lock(hashtextextended(
-    'ilune.password-check:' || current_setting('ilune.workspace_id') || ':' ||
+    'ilune.guesses:' || current_setting('ilune.workspace_id') || ':' ||
     $1::text,
     0))
 `
 
-// Takes the password-check lock of a person until the transaction ends. Returns
-// false at once if another check holds it. Parallel guesses are then counted one
-// by one, and none waits while holding a connection.
-func (q *Queries) TryLockPasswordCheck(ctx context.Context, actor string) (bool, error) {
-	row := q.db.QueryRow(ctx, tryLockPasswordCheck, actor)
+// Takes the lock on a person's password and bootstrap-token attempts until the
+// transaction ends. Returns false at once if another attempt holds it. Parallel
+// guesses are then counted one by one, and none waits while holding a
+// connection.
+func (q *Queries) TryLockGuesses(ctx context.Context, actor string) (bool, error) {
+	row := q.db.QueryRow(ctx, tryLockGuesses, actor)
 	var pg_try_advisory_xact_lock bool
 	err := row.Scan(&pg_try_advisory_xact_lock)
 	return pg_try_advisory_xact_lock, err

@@ -96,7 +96,10 @@ export interface paths {
         /**
          * Become the first administrator by presenting the bootstrap token
          * @description Only a user signed in through OIDC can claim. The token works once, and
-         *     only while the workspace has no administrator.
+         *     only while the workspace has no administrator. A wrong token is refused
+         *     with 403 and audited. After five wrong ones in 15 minutes, the same
+         *     person's claims are refused with 429 and Retry-After until the window
+         *     moves on, as is a claim while another of theirs is being checked.
          */
         post: operations["claimBootstrap"];
         delete?: never;
@@ -2657,6 +2660,7 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
         };
     };
     listTokens: {

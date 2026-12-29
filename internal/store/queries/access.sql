@@ -221,12 +221,13 @@ SELECT subject FROM users WHERE issuer = sqlc.arg(issuer) AND first_seen_at IS N
 UPDATE users SET name = sqlc.arg(name)
 WHERE issuer = sqlc.arg(issuer) AND subject = sqlc.arg(subject);
 
--- name: TryLockPasswordCheck :one
--- Takes the password-check lock of a person until the transaction ends. Returns
--- false at once if another check holds it. Parallel guesses are then counted one
--- by one, and none waits while holding a connection.
+-- name: TryLockGuesses :one
+-- Takes the lock on a person's password and bootstrap-token attempts until the
+-- transaction ends. Returns false at once if another attempt holds it. Parallel
+-- guesses are then counted one by one, and none waits while holding a
+-- connection.
 SELECT pg_try_advisory_xact_lock(hashtextextended(
-    'ilune.password-check:' || current_setting('ilune.workspace_id') || ':' ||
+    'ilune.guesses:' || current_setting('ilune.workspace_id') || ':' ||
     sqlc.arg(actor)::text,
     0));
 

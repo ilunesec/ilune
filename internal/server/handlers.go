@@ -286,6 +286,11 @@ var accessRefusals = []refusal{
 		access.ErrTooManyAttempts, http.StatusTooManyRequests, "Too many attempts", true,
 		strconv.Itoa(int(access.DenialWindow.Seconds())),
 	},
+	{
+		access.ErrTooManyClaims, http.StatusTooManyRequests, "Too many attempts", true,
+		strconv.Itoa(int(access.DenialWindow.Seconds())),
+	},
+	{access.ErrClaimInProgress, http.StatusTooManyRequests, "Claim in progress", true, "1"},
 	// The other check ends within seconds.
 	{access.ErrCheckInProgress, http.StatusTooManyRequests, "Check in progress", true, "1"},
 	// Another call to Dex finishes within seconds.

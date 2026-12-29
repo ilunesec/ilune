@@ -61,27 +61,45 @@ func (s *Service) BootstrapOpen(ctx context.Context, workspace uuid.UUID) (bool,
 	return count == 0, nil
 }
 
-// ClaimBootstrap makes a signed-in user the first administrator. The claim and
-// its audit record are saved together.
+const actionBootstrapClaimed = "bootstrap.claimed"
+
+var claimGuesses = guessLimit{
+	actions: []string{actionBootstrapClaimed},
+	busy:    ErrClaimInProgress, spent: ErrTooManyClaims,
+}
+
+// ClaimBootstrap makes a signed-in user the first administrator. The claim, or
+// its refusal, and the audit record are saved together. It finishes even if the
+// caller disconnects, so that every wrong token is counted. The limit counts
+// per person, so that one person's wrong tokens do not stop another's claim.
 func (s *Service) ClaimBootstrap(ctx context.Context, p Principal, token string) error {
 	if p.Kind != KindUser {
 		return ErrForbidden
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditTimeout)
+	defer cancel()
 	claimed := false
 	err := s.Store.InWorkspace(ctx, p.Workspace, func(q *db.Queries) error {
+		if err := claimGuesses.allow(ctx, q, p); err != nil {
+			return err
+		}
 		var err error
 		claimed, err = claim(ctx, q, p, token)
-		return err
+		if err != nil {
+			return fmt.Errorf("claim the bootstrap token: %w", err)
+		}
+		if claimed {
+			return nil
+		}
+		return Record(ctx, q, p, Event{Action: actionBootstrapClaimed, Outcome: OutcomeDenied})
 	})
-	if err != nil {
-		return fmt.Errorf("claim the bootstrap token: %w", err)
+	if err == nil && !claimed {
+		err = ErrInvalidClaim
 	}
-	if !claimed {
-		return errors.Join(ErrInvalidClaim, s.Audit(ctx, p, Event{
-			Action: "bootstrap.claimed", Outcome: OutcomeDenied,
-		}))
-	}
-	return nil
+	return err
 }
 
 // claim uses up the bootstrap token and grants the Administrator role. It does
@@ -104,7 +122,7 @@ func claim(ctx context.Context, q *db.Queries, p Principal, token string) (bool,
 	if err != nil {
 		return false, err
 	}
-	return true, Record(ctx, q, p, Event{Action: "bootstrap.claimed", Outcome: OutcomeSucceeded})
+	return true, Record(ctx, q, p, Event{Action: actionBootstrapClaimed, Outcome: OutcomeSucceeded})
 }
 
 // CreatedToken is a new API token. Value is shown once and is not stored.
