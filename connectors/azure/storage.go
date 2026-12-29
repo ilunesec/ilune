@@ -107,7 +107,10 @@ func (s *scan) storageKey(
 	}
 }
 
+// probeStorageAccounts reads only the first page. The list takes no $top.
 func (s *scan) probeStorageAccounts() error {
-	return armList(s, s.subscriptionPath()+"/providers/Microsoft.Storage/storageAccounts"+
-		"?api-version="+storageAPIVersion, func(storageAccount) error { return nil })
+	var page struct{}
+	_, err := s.client.Get(s.Ctx, s.armBase+s.subscriptionPath()+
+		"/providers/Microsoft.Storage/storageAccounts?api-version="+storageAPIVersion, &page)
+	return err
 }

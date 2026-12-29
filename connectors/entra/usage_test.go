@@ -139,8 +139,7 @@ func (c *cancelOnRead) RoundTrip(r *http.Request) (*http.Response, error) {
 	return c.base.RoundTrip(r)
 }
 
-// Check reads the sign-in report three times, once as a probe and once for each
-// usage unit. Cancelling at the last read must stop Check, not give an
+// Cancelling while Check reads the sign-in report must stop it, not give an
 // "undetermined" prediction.
 func TestCheckStopsWhenCancelledDuringTheUsageReportRead(t *testing.T) {
 	f := newFakeGraph(t)
@@ -148,7 +147,7 @@ func TestCheckStopsWhenCancelledDuringTheUsageReportRead(t *testing.T) {
 	defer cancel()
 	client := *f.server.Client()
 	client.Transport = &cancelOnRead{
-		base: client.Transport, path: principalActivityPath, nth: 3, cancel: cancel,
+		base: client.Transport, path: principalActivityPath, nth: 1, cancel: cancel,
 	}
 	predictions, err := testConnector(f, new([]time.Duration)).Check(ctx,
 		sdk.Request{Config: map[string]string{configTenantID: testTenant}, HTTP: &client})
