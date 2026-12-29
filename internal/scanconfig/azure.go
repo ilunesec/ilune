@@ -440,28 +440,54 @@ func audience(host string, audiences map[string]string) string {
 
 // cachedTokens reuses a token until shortly before it expires. Some credential
 // types, such as the Azure CLI, are slow and have no cache of their own.
+// Callers of one scope take turns, so that they share the token that the first
+// of them gets.
 type cachedTokens struct {
 	credential azcore.TokenCredential
 	now        func() time.Time
 
 	mu     sync.Mutex
-	tokens map[string]azcore.AccessToken
+	scopes map[string]*scopeToken
+}
+
+// scopeToken is the cached token of one scope. Only the caller whose turn it is
+// can use token. A channel holds the turn, so that a caller can stop waiting
+// for it.
+type scopeToken struct {
+	turn  chan struct{}
+	token azcore.AccessToken
 }
 
 func newCachedTokens(credential azcore.TokenCredential, now func() time.Time) *cachedTokens {
-	return &cachedTokens{credential: credential, now: now, tokens: map[string]azcore.AccessToken{}}
+	return &cachedTokens{credential: credential, now: now, scopes: map[string]*scopeToken{}}
 }
 
 func (c *cachedTokens) Token(ctx context.Context, scope string) (string, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if cached, ok := c.tokens[scope]; ok && c.now().Add(tokenRefreshMargin).Before(cached.ExpiresOn) {
-		return cached.Token, nil
+	cached := c.scope(scope)
+	select {
+	case cached.turn <- struct{}{}:
+		defer func() { <-cached.turn }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	if c.now().Add(tokenRefreshMargin).Before(cached.token.ExpiresOn) {
+		return cached.token.Token, nil
 	}
 	token, err := c.credential.GetToken(ctx, policy.TokenRequestOptions{Scopes: []string{scope}})
 	if err != nil {
 		return "", err
 	}
-	c.tokens[scope] = token
+	cached.token = token
 	return token.Token, nil
+}
+
+func (c *cachedTokens) scope(name string) *scopeToken {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cached, ok := c.scopes[name]
+	if !ok {
+		cached = &scopeToken{turn: make(chan struct{}, 1)}
+		c.scopes[name] = cached
+	}
+	return cached
 }
