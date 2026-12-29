@@ -150,7 +150,7 @@ FROM matched m
 ON CONFLICT (workspace_id, finding_id, source_id) DO UPDATE
 SET evaluation = EXCLUDED.evaluation, unit = EXCLUDED.unit, last_seen = EXCLUDED.last_seen;
 
--- name: ResolveFindings :execrows
+-- name: ResolveFindings :one
 -- Deletes this source's evidence that this evaluation did not renew, if:
 --   - the object is now absent, or
 --   - the unit was complete in the latest run
@@ -160,6 +160,9 @@ SET evaluation = EXCLUDED.evaluation, unit = EXCLUDED.unit, last_seen = EXCLUDED
 -- A finding that loses evidence is resolved if no other source has evidence for
 -- it. The statement cannot see its own deletes, so it looks only at other
 -- sources.
+--
+-- left_unresolved is true if a finding lost evidence and was not resolved here.
+-- Only then can RepointFindings have something to move.
 WITH dropped AS (
     DELETE FROM finding_sources s
     USING findings f
@@ -169,16 +172,22 @@ WITH dropped AS (
       AND (f.object_id = ANY(sqlc.arg(absent)::uuid[])
            OR s.unit = ANY(sqlc.arg(complete_units)::text[]))
     RETURNING s.workspace_id, s.finding_id, f.object_id = ANY(sqlc.arg(absent)::uuid[]) AS gone
+),
+resolved AS (
+    UPDATE findings f
+    SET resolved_at = now(),
+        resolved_reason = CASE WHEN d.gone THEN 'object_absent' ELSE 'no_longer_matches' END
+    FROM dropped d
+    WHERE f.workspace_id = d.workspace_id AND f.id = d.finding_id AND f.resolved_at IS NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM finding_sources o
+          WHERE o.workspace_id = f.workspace_id AND o.finding_id = f.id
+            AND o.source_id <> sqlc.arg(source_id))
+    RETURNING f.id
 )
-UPDATE findings f
-SET resolved_at = now(),
-    resolved_reason = CASE WHEN d.gone THEN 'object_absent' ELSE 'no_longer_matches' END
-FROM dropped d
-WHERE f.workspace_id = d.workspace_id AND f.id = d.finding_id AND f.resolved_at IS NULL
-  AND NOT EXISTS (
-      SELECT 1 FROM finding_sources o
-      WHERE o.workspace_id = f.workspace_id AND o.finding_id = f.id
-        AND o.source_id <> sqlc.arg(source_id));
+SELECT (SELECT count(*) FROM resolved) AS resolved,
+       ((SELECT count(*) FROM dropped) > (SELECT count(*) FROM resolved))::boolean
+           AS left_unresolved;
 
 -- name: LockFindings :exec
 -- Locks the findings of the workspace until the transaction ends. Without the
@@ -188,7 +197,8 @@ SELECT pg_advisory_xact_lock(hashtextextended(
 
 -- name: RepointFindings :exec
 -- Moves open findings that this source no longer reports, but another still does,
--- to the source that reported them last.
+-- to the source that reported them last. It is slow with many findings, so it
+-- runs only after ResolveFindings left one unresolved.
 UPDATE findings f
 SET (source_id, unit) = (
     SELECT s.source_id, s.unit FROM finding_sources s

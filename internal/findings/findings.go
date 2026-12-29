@@ -134,17 +134,21 @@ func Evaluate(ctx context.Context, q *db.Queries, run Run) (Result, error) {
 func resolve(
 	ctx context.Context, q *db.Queries, run Run, s *state, evaluation uuid.UUID,
 ) (int64, error) {
-	resolved, err := q.ResolveFindings(ctx, db.ResolveFindingsParams{
+	outcome, err := q.ResolveFindings(ctx, db.ResolveFindingsParams{
 		SourceID: run.Source, Evaluation: evaluation, Objects: s.evaluatedObjects(run.Keys),
 		Absent: s.absentObjects(), CompleteUnits: s.completeUnits(),
 	})
 	if err != nil {
 		return 0, fmt.Errorf("resolve findings: %w", err)
 	}
+	// A finding moves only if this source just stopped reporting it.
+	if !outcome.LeftUnresolved {
+		return outcome.Resolved, nil
+	}
 	if err := q.RepointFindings(ctx, run.Source); err != nil {
 		return 0, fmt.Errorf("point findings at the sources that still report them: %w", err)
 	}
-	return resolved, nil
+	return outcome.Resolved, nil
 }
 
 // deriveViews updates the data behind the identity list, the people view and

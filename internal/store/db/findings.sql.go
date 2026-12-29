@@ -871,7 +871,8 @@ WHERE f.source_id = $1 AND f.resolved_at IS NULL
 `
 
 // Moves open findings that this source no longer reports, but another still does,
-// to the source that reported them last.
+// to the source that reported them last. It is slow with many findings, so it
+// runs only after ResolveFindings left one unresolved.
 func (q *Queries) RepointFindings(ctx context.Context, sourceID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, repointFindings, sourceID)
 	return err
@@ -903,7 +904,7 @@ func (q *Queries) RepointFindingsAwayFrom(ctx context.Context, sourceID uuid.UUI
 	return err
 }
 
-const resolveFindings = `-- name: ResolveFindings :execrows
+const resolveFindings = `-- name: ResolveFindings :one
 WITH dropped AS (
     DELETE FROM finding_sources s
     USING findings f
@@ -913,16 +914,22 @@ WITH dropped AS (
       AND (f.object_id = ANY($4::uuid[])
            OR s.unit = ANY($5::text[]))
     RETURNING s.workspace_id, s.finding_id, f.object_id = ANY($4::uuid[]) AS gone
+),
+resolved AS (
+    UPDATE findings f
+    SET resolved_at = now(),
+        resolved_reason = CASE WHEN d.gone THEN 'object_absent' ELSE 'no_longer_matches' END
+    FROM dropped d
+    WHERE f.workspace_id = d.workspace_id AND f.id = d.finding_id AND f.resolved_at IS NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM finding_sources o
+          WHERE o.workspace_id = f.workspace_id AND o.finding_id = f.id
+            AND o.source_id <> $1)
+    RETURNING f.id
 )
-UPDATE findings f
-SET resolved_at = now(),
-    resolved_reason = CASE WHEN d.gone THEN 'object_absent' ELSE 'no_longer_matches' END
-FROM dropped d
-WHERE f.workspace_id = d.workspace_id AND f.id = d.finding_id AND f.resolved_at IS NULL
-  AND NOT EXISTS (
-      SELECT 1 FROM finding_sources o
-      WHERE o.workspace_id = f.workspace_id AND o.finding_id = f.id
-        AND o.source_id <> $1)
+SELECT (SELECT count(*) FROM resolved) AS resolved,
+       ((SELECT count(*) FROM dropped) > (SELECT count(*) FROM resolved))::boolean
+           AS left_unresolved
 `
 
 type ResolveFindingsParams struct {
@@ -931,6 +938,11 @@ type ResolveFindingsParams struct {
 	Objects       []uuid.UUID
 	Absent        []uuid.UUID
 	CompleteUnits []string
+}
+
+type ResolveFindingsRow struct {
+	Resolved       int64
+	LeftUnresolved bool
 }
 
 // Deletes this source's evidence that this evaluation did not renew, if:
@@ -943,18 +955,20 @@ type ResolveFindingsParams struct {
 // A finding that loses evidence is resolved if no other source has evidence for
 // it. The statement cannot see its own deletes, so it looks only at other
 // sources.
-func (q *Queries) ResolveFindings(ctx context.Context, arg ResolveFindingsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, resolveFindings,
+//
+// left_unresolved is true if a finding lost evidence and was not resolved here.
+// Only then can RepointFindings have something to move.
+func (q *Queries) ResolveFindings(ctx context.Context, arg ResolveFindingsParams) (ResolveFindingsRow, error) {
+	row := q.db.QueryRow(ctx, resolveFindings,
 		arg.SourceID,
 		arg.Evaluation,
 		arg.Objects,
 		arg.Absent,
 		arg.CompleteUnits,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var i ResolveFindingsRow
+	err := row.Scan(&i.Resolved, &i.LeftUnresolved)
+	return i, err
 }
 
 const sourceOwners = `-- name: SourceOwners :many
