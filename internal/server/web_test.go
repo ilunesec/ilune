@@ -107,7 +107,12 @@ func TestWebAppConfigComesFromTheControlPlane(t *testing.T) {
 }
 
 func TestWebAppPolicyAllowsOnlySelfAndTheIssuer(t *testing.T) {
-	policy := getPath(t, webServer(t), "/").Header().Get("Content-Security-Policy")
+	header := getPath(t, webServer(t), "/").Header()
+	// Browsers that ignore frame-ancestors read this header instead.
+	if got := header.Get("X-Frame-Options"); got != "DENY" {
+		t.Errorf("X-Frame-Options = %q, want DENY", got)
+	}
+	policy := header.Get("Content-Security-Policy")
 	for _, want := range []string{
 		"default-src 'self'", "connect-src 'self' https://login.example.test;",
 		"frame-ancestors 'none'",
