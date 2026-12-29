@@ -29,12 +29,13 @@ func TestSelfServiceErrors(t *testing.T) {
 	}
 }
 
-// Too many wrong passwords get 429 with the reason.
+// Too many wrong passwords or bootstrap tokens get 429 with the reason.
 func TestTooManyAttemptsIs429(t *testing.T) {
 	h := &handlers{logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/me/password", nil)
 	for err, want := range map[error]string{
 		access.ErrTooManyAttempts: "900", access.ErrCheckInProgress: "1",
+		access.ErrTooManyClaims: "900", access.ErrClaimInProgress: "1",
 	} {
 		recorder := httptest.NewRecorder()
 		h.writeError(recorder, request, selfServiceError(err))

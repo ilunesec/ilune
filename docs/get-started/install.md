@@ -98,7 +98,7 @@ container:
 
 3. Open `http://localhost:8080` in your browser, sign in with your email and generated password,
    and paste the bootstrap token on the **Waiting for access** screen to claim the `administrator`
-   role.
+   role. After five wrong tokens, Ilune refuses your claims for up to 15 minutes.
 
 ??? note "Claim the role without a browser"
 
