@@ -5,7 +5,6 @@ package entra
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -230,7 +229,9 @@ var (
 	probeAgentIdentities = probe{
 		agentIdentitiesPath + "?$select=id&$top=1", permissionAgentIdentities,
 	}
-	probeAgentUsers        = probe{agentUsersPath + "?$select=id&$top=1", permissionUsers}
+	probeAgentUsers = probe{
+		agentUsersPath + "?$select=id,identityParentId&$top=1", permissionUsers,
+	}
 	probePrincipalActivity = probe{principalActivityPath + "?$top=1", permissionAuditLog}
 	probeCredentialReport  = probe{
 		"/beta/reports/appCredentialSignInActivities?$top=1", permissionAuditLog,
@@ -321,6 +322,8 @@ func (c *Connector) Check(ctx context.Context, req sdk.Request) ([]sdk.Predictio
 type answer struct {
 	err   error
 	empty bool
+	// withheld says that Graph served the list but left out what a scan needs.
+	withheld bool
 }
 
 func (c *Connector) check(ctx context.Context, req sdk.Request) ([]sdk.Prediction, error) {
@@ -334,13 +337,20 @@ func (c *Connector) check(ctx context.Context, req sdk.Request) ([]sdk.Predictio
 				continue
 			}
 			var page struct {
-				Value []json.RawMessage `json:"value"`
+				Value []struct {
+					IdentityParentID guid `json:"identityParentId"`
+				} `json:"value"`
 			}
 			err := g.object(ctx, p.path, &page)
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			answers[p] = answer{err: err, empty: len(page.Value) == 0}
+			answers[p] = answer{
+				err: err, empty: len(page.Value) == 0,
+				// Without User.Read.All, Graph lists agent users without their parent.
+				withheld: err == nil && p == probeAgentUsers && len(page.Value) > 0 &&
+					page.Value[0].IdentityParentID == "",
+			}
 		}
 		predictions = append(predictions, predict(instance(step.id), step.probes, answers))
 	}
@@ -380,7 +390,7 @@ func refusals(probes []probe, answers map[probe]answer) (missing []string, faile
 	for _, p := range probes {
 		err := answers[p].err
 		switch {
-		case fetch.HasStatus(err, http.StatusForbidden):
+		case fetch.HasStatus(err, http.StatusForbidden), answers[p].withheld:
 			if !slices.Contains(missing, p.permission) {
 				missing = append(missing, p.permission)
 			}
