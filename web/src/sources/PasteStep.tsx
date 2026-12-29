@@ -19,16 +19,22 @@ interface Grant {
 
 function grantsOf(integration: Integration): Grant[] {
   const grants = new Map<string, Grant>();
+  const entra = integration.id === "entra";
   for (const unit of integration.units) {
     if (unit.permissions.length === 0) continue;
-    const permissions = unit.permissions.join(", ");
+    // Entra's required areas already need it, so it is not one more thing to grant.
+    const own =
+      entra && !unit.required
+        ? unit.permissions.filter((permission) => permission !== "Application.Read.All")
+        : unit.permissions;
+    const permissions = own.join(", ");
     const grant = grants.get(permissions) ?? { permissions, required: false, areas: [] };
     grant.required ||= unit.required;
     grant.areas.push(unit.id);
     grants.set(permissions, grant);
   }
   // It adds detail to owners and reads no area of its own, so /integrations never names it.
-  if (integration.id === "entra") {
+  if (entra) {
     const permissions = "User.ReadBasic.All";
     grants.set(permissions, { permissions, required: false, areas: [] });
   }

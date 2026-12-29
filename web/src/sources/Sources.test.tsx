@@ -645,7 +645,7 @@ describe("Add a source when something is missing", () => {
   });
 });
 
-describe("Add a source: permissions for owners", () => {
+describe("Add a source: Entra permissions", () => {
   it("says what each one adds", async () => {
     const agentUsers = { ...entra.units[1], id: "agent_users", permissions: ["User.Read.All"] };
     renderApp("/sources/new", {
@@ -665,6 +665,29 @@ describe("Add a source: permissions for owners", () => {
     expect(screen.getByText("User.Read.All").parentElement).toHaveTextContent(
       "Agent users. Also covers User.ReadBasic.All, and adds whether each human owner's " +
         "account is enabled or disabled.",
+    );
+  });
+
+  it("does not name a required area's permission again for an optional area", async () => {
+    const [applications, signIn] = entra.units;
+    const units = [
+      applications,
+      { ...signIn, permissions: ["AuditLog.Read.All", "Application.Read.All"] },
+      { ...signIn, id: "credential_activity" },
+    ];
+    renderApp("/sources/new", {
+      controlPlane: addPlane({
+        "GET /integrations": { status: 200, body: [{ ...entra, units }] },
+      }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Microsoft Entra ID" }));
+    expect(screen.getByText("AuditLog.Read.All").parentElement).toHaveTextContent(
+      "Optional" +
+        "Sign-in activity, credential activity. " +
+        "The tenant also needs Microsoft Entra ID P1 or P2.",
+    );
+    expect(screen.getByText(/Application\.Read\.All/).parentElement).toHaveTextContent(
+      "RequiredApplications",
     );
   });
 });
