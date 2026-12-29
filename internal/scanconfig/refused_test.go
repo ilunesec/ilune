@@ -25,8 +25,7 @@ type signInCase struct {
 	// refusal is the answer the provider gives for a wrong or revoked secret.
 	refusal int
 	body    string
-	// again is a 400 answer that asks for another try. It is empty for Google,
-	// whose library reads no error code from a service account sign-in.
+	// again is a 400 answer that asks for another try.
 	again  string
 	signer func(t *testing.T, base http.RoundTripper) (scanconfig.Signer, error)
 }
@@ -75,7 +74,7 @@ func signInCases() []signInCase {
 		},
 		{
 			"google service account", "https://secretmanager.googleapis.com/",
-			http.StatusBadRequest, `{"error":"invalid_grant"}`, "", googleSignerFor,
+			http.StatusBadRequest, `{"error":"invalid_grant"}`, again, googleSignerFor,
 		},
 		{
 			"aws web identity", awsHost, http.StatusForbidden,
@@ -142,13 +141,9 @@ func TestOnlyARefusedCredentialIsMarkedRefused(t *testing.T) {
 			{"refused", provider(t, c.refusal, c.body), true},
 			{"busy", provider(t, http.StatusTooManyRequests, `{}`), false},
 			{"down", provider(t, http.StatusServiceUnavailable, `{}`), false},
+			{"asked to try again", provider(t, http.StatusBadRequest, c.again), false},
 			{"not found", failing(&net.DNSError{Err: "no such host", IsNotFound: true}), false},
 			{"timed out", failing(os.ErrDeadlineExceeded), false},
-		}
-		if c.again != "" {
-			transports = append(transports, signInAnswer{
-				"asked to try again", provider(t, http.StatusBadRequest, c.again), false,
-			})
 		}
 		for _, transport := range transports {
 			t.Run(c.name+" "+transport.name, func(t *testing.T) {

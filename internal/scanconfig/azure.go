@@ -410,20 +410,12 @@ func azureRefused(err error) bool {
 	if !errors.As(err, &failed) || failed.RawResponse == nil {
 		return false
 	}
-	return refusedAnswer(failed.RawResponse.StatusCode, errorCode(failed.RawResponse))
-}
-
-// errorCode returns the OAuth 2.0 error code of a token endpoint's answer, or ""
-// if it has none. It reads nothing else from the body.
-func errorCode(response *http.Response) string {
-	var answer struct {
-		Code string `json:"error"`
+	// A body that cannot be read holds no code, so the status decides.
+	body, err := runtime.Payload(failed.RawResponse)
+	if err != nil {
+		body = nil
 	}
-	body, err := runtime.Payload(response)
-	if err != nil || json.Unmarshal(body, &answer) != nil {
-		return ""
-	}
-	return answer.Code
+	return refusedAnswer(failed.RawResponse.StatusCode, errorCode(body))
 }
 
 // audience returns the token audience for a host. It uses the one that the

@@ -1,6 +1,7 @@
 package scanconfig
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -30,11 +31,30 @@ func refusedAnswer(status int, code string) bool {
 		status == http.StatusForbidden
 }
 
+// errorCode returns the OAuth 2.0 error code in the body of a token endpoint's
+// answer, or "" if it has none. It reads nothing else from the body.
+func errorCode(body []byte) string {
+	var answer struct {
+		Code string `json:"error"`
+	}
+	if json.Unmarshal(body, &answer) != nil {
+		return ""
+	}
+	return answer.Code
+}
+
 // endpointRefused applies refusedAnswer to a failure from the oauth2 library,
 // which Google's sign-in also uses. A failure with no answer, such as a
 // timeout, is never a refusal.
 func endpointRefused(err error) bool {
 	var failed *oauth2.RetrieveError
-	return errors.As(err, &failed) && failed.Response != nil &&
-		refusedAnswer(failed.Response.StatusCode, failed.ErrorCode)
+	if !errors.As(err, &failed) || failed.Response == nil {
+		return false
+	}
+	code := failed.ErrorCode
+	if code == "" {
+		// A Google service account's sign-in leaves the code in the body.
+		code = errorCode(failed.Body)
+	}
+	return refusedAnswer(failed.Response.StatusCode, code)
 }
