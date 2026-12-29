@@ -64,6 +64,13 @@ setup() {
   [[ "$output" == *"does not match checksums.txt"* ]]
 }
 
+@test "fails when checksums.txt leaves out an archive but lists its SBOM" {
+  sed -i "/$linux\$/d" "$dist/checksums.txt"
+  run "$script" "$dist"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"checksums.txt does not list $linux"* ]]
+}
+
 # A repository of its own, so that --pins reads the release.yml written here.
 release_yml() {
   cd "$BATS_TEST_TMPDIR" || return 1

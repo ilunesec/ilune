@@ -57,7 +57,8 @@ while read -r command goos goarch; do
   done
   [[ -s "$dist/$archive.sbom.json" ]] || fail "$archive has no SBOM"
   for file in "$archive" "$archive.sbom.json"; do
-    grep -qF "  $file" "$dist/checksums.txt" || fail "checksums.txt does not list $file"
+    awk '{print $2}' "$dist/checksums.txt" | grep -qxF "$file" ||
+      fail "checksums.txt does not list $file"
   done
 done <<<"$targets"
 
