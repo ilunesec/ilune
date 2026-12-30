@@ -80,6 +80,9 @@ All paths below are relative to `/api/v1`:
   API contract does not list. The `detail` names the field, never its value.
 - **Problem details (RFC 9457):** error responses return `application/problem+json` bodies with
   `status`, `title`, and a human-readable `detail` field explaining why the request failed.
+  When `POST /api/v1/sources` refuses a source for its name or settings, `errors` also lists each
+  problem with its `field`: `name` or a setting. A conflict adds the other `source`, unless that
+  source was added at the same moment.
 - **Timeouts and upload limits:** interactive API queries enforce a 1-minute SQL statement limit
   and a 90-second transaction limit (returning HTTP `503` if exceeded). Stream uploads to
   `POST /api/v1/sources/{id}/uploads` accept up to 1 GiB of NDJSON per run, allow up to 4 concurrent

@@ -1,6 +1,7 @@
 import { type FormEvent, Fragment, useState } from "react";
 import { Link } from "react-router";
 
+import { ApiError } from "@/api/client";
 import type { components } from "@/api/schema";
 import { useCan } from "@/access/access";
 import { useIntegrations } from "@/identities/queries";
@@ -263,18 +264,20 @@ interface Refusal {
   rest: string[];
 }
 
-/**
- * Splits the control plane's refusal by setting, so each problem shows on its field. The control
- * plane joins problems with "; ", and one about a setting starts with the setting's name.
- */
+/** The problem of each field. A refusal about no field is one problem with an empty field. */
+function fieldErrors(error: Error): { field: string; detail: string }[] {
+  const errors = error instanceof ApiError ? error.problem?.errors : undefined;
+  return errors ?? [{ field: "", detail: error.message }];
+}
+
+/** Splits the control plane's refusal by setting, so each problem shows on its field. */
 function refusal(create: Create, integration: Integration | undefined): Refusal {
   const found: Refusal = { settings: {}, rest: [] };
   if (!create.isError) return found;
   const names = integration?.settings.map((setting) => setting.name) ?? [];
-  for (const problem of create.error.message.split("; ")) {
-    const name = names.find((setting) => problem.startsWith(`${setting} `));
-    if (name === undefined) found.rest.push(problem);
-    else found.settings[name] = problem;
+  for (const { field, detail } of fieldErrors(create.error)) {
+    if (names.includes(field)) found.settings[field] = detail;
+    else found.rest.push(detail);
   }
   return found;
 }

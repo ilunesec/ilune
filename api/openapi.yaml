@@ -1810,6 +1810,30 @@ components:
           type: string
           format: uuid
           description: For a refused scan, the source's run that has not finished.
+        errors:
+          type: array
+          description: >-
+            For a refused new source, the problem of each field, so that a form can show
+            each one where it was typed. The detail holds the same as one text.
+          items: { $ref: "#/components/schemas/FieldError" }
+
+    FieldError:
+      type: object
+      required: [field, detail]
+      properties:
+        field: { type: string, description: "name, or the name of a setting in config." }
+        detail: { type: string }
+        source: { $ref: "#/components/schemas/ConflictingSource" }
+
+    ConflictingSource:
+      type: object
+      description: >-
+        The source that has this name or reads this system. Absent when the problem is
+        not a conflict, or the other source was added at the same moment.
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
 
     Me:
       type: object

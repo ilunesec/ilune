@@ -1156,6 +1156,20 @@ export interface components {
              * @description For a refused scan, the source's run that has not finished.
              */
             run_id?: string;
+            /** @description For a refused new source, the problem of each field, so that a form can show each one where it was typed. The detail holds the same as one text. */
+            errors?: components["schemas"]["FieldError"][];
+        };
+        FieldError: {
+            /** @description name, or the name of a setting in config. */
+            field: string;
+            detail: string;
+            source?: components["schemas"]["ConflictingSource"];
+        };
+        /** @description The source that has this name or reads this system. Absent when the problem is not a conflict, or the other source was added at the same moment. */
+        ConflictingSource: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         Me: {
             /** @enum {string} */
