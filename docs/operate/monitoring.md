@@ -78,6 +78,7 @@ curl -sSf http://127.0.0.1:8080/api/v1/health -H "Authorization: Bearer $token" 
           | "\($name): \(.area) not read \(.reasons | join(", "))"),
         (select(.held_units != [])
           | "\($name): removals held in \(.held_units | join(", "))")),
+      (.database | select(.reachable | not) | "database: not reachable"),
       (.scheduler | select(.state != "running") | "scheduler: \(.state)"),
       (.api_tokens | select(.expiring > 0) | "tokens expiring within 30 days: \(.expiring)"),
       (.api_tokens | select(.expired_in_use > 0)
