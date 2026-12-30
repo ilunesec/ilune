@@ -24,8 +24,6 @@ repository directory, because two synthetic runs consume roughly 4.5 GB of Postg
         echo "$v=$(openssl rand -hex 24)"; done > load.env)
     cat > compose.load.yaml <<'EOF'
     services:
-      postgres:
-        ports: !override ["127.0.0.1:15432:5432"]
       dex:
         ports: !override ["127.0.0.1:25556:15556"]
       ilune-server:
@@ -33,7 +31,7 @@ repository directory, because two synthetic runs consume roughly 4.5 GB of Postg
     EOF
     ```
 
-2. Confirm ports `15432`, `25556`, and `18080` are free (`ss -ltn`), then start the isolated stack
+2. Confirm ports `25556` and `18080` are free (`ss -ltn`), then start the isolated stack
    from the Ilune repository root:
 
     ```sh
