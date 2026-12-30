@@ -20,10 +20,10 @@ repository directory, because two synthetic runs consume roughly 4.5 GB of Postg
     ```sh
     mkdir -p ~/ilune-load && cd ~/ilune-load
     (umask 077; set -C
-      for v in POSTGRES_PASSWORD ILUNE_DB_PASSWORD DEX_DB_PASSWORD; do
-        echo "$v=$(openssl rand -hex 24)"; done > load.env
-      # Step 3 signs in with the password grant, which is off by default.
-      echo ILUNE_ALLOW_PASSWORD_GRANT=true >> load.env)
+      { for v in POSTGRES_PASSWORD ILUNE_DB_PASSWORD DEX_DB_PASSWORD; do
+          echo "$v=$(openssl rand -hex 24)"; done
+        # Step 3 signs in with the password grant, which is off by default.
+        echo ILUNE_ALLOW_PASSWORD_GRANT=true; } > load.env)
     cat > compose.load.yaml <<'EOF'
     services:
       postgres:
