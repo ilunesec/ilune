@@ -104,6 +104,9 @@ function controlPlane(routes: Record<string, object>, me: object = operator) {
   });
 }
 
+const requested = (plane: ReturnType<typeof controlPlane>) =>
+  plane.requests.map((request) => new URL(request.url).pathname);
+
 const appRoutes = {
   [`GET /identities/${APP}`]: {
     object_id: APP,
@@ -226,14 +229,12 @@ describe("an identity's page", () => {
     expect(screen.getByRole("tab", { name: "Credentials (1)" })).toBeVisible();
   });
 
-  it("reads the source list but not health or integrations, which it does not show", async () => {
+  it("reads health and integrations, which say whether its numbers are complete", async () => {
     const plane = controlPlane(appRoutes);
     renderApp(`/identities/${APP}`, { controlPlane: plane });
     expect(await screen.findByText(/in contoso tenant/)).toBeVisible();
-    const paths = plane.requests.map((request) => new URL(request.url).pathname);
-    expect(paths).toContain("/api/v1/sources");
-    expect(paths).not.toContain("/api/v1/health");
-    expect(paths).not.toContain("/api/v1/integrations");
+    await waitFor(() => expect(requested(plane)).toContain("/api/v1/health"));
+    expect(requested(plane)).toContain("/api/v1/sources");
   });
 
   it("explains each finding and what to do, and lists credentials, access and history", async () => {
@@ -248,7 +249,8 @@ describe("an identity's page", () => {
     expect(credential).toHaveTextContent("Last use unknown");
     expect(credential).toHaveTextContent("1 Jan 2019");
 
-    await userEvent.click(screen.getByRole("tab", { name: "Access (1)" }));
+    // The fake control plane says nothing of what was read, so the count may be short.
+    await userEvent.click(screen.getByRole("tab", { name: "Access (at least 1)" }));
     expect(await screen.findByRole("row", { name: /Directory.ReadWrite.All/ })).toHaveTextContent(
       "Privileged",
     );
@@ -1199,5 +1201,88 @@ describe("why an identity's last use is unknown", () => {
     const card = await lastUsed();
     expect(card).toHaveTextContent("No use in window");
     expect(card).not.toHaveTextContent("Unknown");
+  });
+});
+
+const card = async (label: string) =>
+  (await screen.findByText(label)).closest(".ocard") as HTMLElement;
+
+const holding = (count: number, permissionsRead: boolean) => {
+  const outgoing = count === 0 ? [] : appRoutes[`GET /objects/${APP}`].outgoing;
+  const summary = { ...appSummary, grants: { count, privileged: count } };
+  renderApp(`/identities/${APP}`, {
+    controlPlane: controlPlane({
+      ...appRoutes,
+      "GET /integrations": [entraWithGrants],
+      "GET /health": tenantHealth(permissionsRead),
+      [`GET /identities/${APP}`]: {
+        ...appRoutes[`GET /identities/${APP}`],
+        summaries: [summary],
+      },
+      [`GET /objects/${APP}`]: { ...appRoutes[`GET /objects/${APP}`], outgoing },
+    }),
+  });
+};
+
+describe("numbers of an identity whose areas were not all read", () => {
+  it("says at least how many grants it holds, and which areas were not read", async () => {
+    holding(1, false);
+    const grants = await card("Permissions and roles");
+    await waitFor(() => expect(grants).toHaveTextContent("At least 1At least 1 privileged"));
+    expect(grants).toHaveTextContent("Not read completely: App permissions in contoso tenant.");
+    expect(screen.getByRole("tab", { name: "Access (at least 1)" })).toBeVisible();
+  });
+
+  it("never shows zero for grants it did not read", async () => {
+    holding(0, false);
+    const grants = await card("Permissions and roles");
+    await waitFor(() => expect(within(grants).getByText("Unknown")).toBeVisible());
+    expect(within(grants).queryByText("0")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Access" })).toBeVisible();
+  });
+
+  it("shows the number alone once every area was read", async () => {
+    holding(1, true);
+    const grants = await card("Permissions and roles");
+    await waitFor(() => expect(grants).toHaveTextContent("11 privileged"));
+    expect(grants).not.toHaveTextContent("At least");
+    expect(screen.getByRole("tab", { name: "Access (1)" })).toBeVisible();
+  });
+
+  it.each([
+    [1, "At least 1 credential"],
+    [0, "Unknown"],
+  ])("says so for %i credentials of an unverified record", async (count, text) => {
+    const summary = { ...appSummary, unverified: true, credentials: { count } };
+    principalPage({
+      [`GET /identities/${APP}`]: { ...appRoutes[`GET /identities/${APP}`], summaries: [summary] },
+    });
+    expect(await card("Credentials")).toHaveTextContent(text);
+  });
+});
+
+const entry = async (effective_access: unknown[]) => {
+  const detail = entryRoutes[`GET /identities/${SECRET}`];
+  renderApp(`/identities/${SECRET}`, {
+    controlPlane: controlPlane({
+      ...entryRoutes,
+      [`GET /identities/${SECRET}`]: {
+        ...detail,
+        inherited_access_unread: true,
+        effective_access,
+      },
+    }),
+  });
+  return card("Has access");
+};
+
+describe("the access to an entry whose inherited access was not read", () => {
+  it("says at least how many have access", async () => {
+    const access = entryRoutes[`GET /identities/${SECRET}`].effective_access;
+    expect(await entry(access)).toHaveTextContent(`At least ${access.length}`);
+  });
+
+  it("never shows zero", async () => {
+    expect(within(await entry([])).getByText("Unknown")).toBeVisible();
   });
 });

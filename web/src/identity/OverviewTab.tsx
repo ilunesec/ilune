@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-import { daysUntil, formatDate, inDays, plural } from "@/identities/format";
+import { counted, daysUntil, formatDate, inDays, plural } from "@/identities/format";
 import type { IdentitySummary } from "@/identities/queries";
 import {
   CHECKS,
@@ -11,11 +11,13 @@ import {
   integrationOfKind,
 } from "@/identities/vocabulary";
 import { lastUseNote, lastUsedText, notReadFrom } from "@/identity/lastUse";
+import type { GrantsCoverage } from "@/identity/AccessTabs";
+import { CredentialsCard, GrantsCard } from "@/identity/countCards";
 import { OwnerPicker, RemoveOwner } from "@/identity/OwnerPicker";
 import { Card, CopyButton, Row, Section, SeverityLabel } from "@/identity/parts";
 import { personPath } from "@/people/PeoplePage";
 import type { ApiRecord, HeldCredential, Owner } from "@/identity/queries";
-import { ClockIcon, GrantIcon, KeyIcon, PersonIcon, StoreIcon } from "@/shell/icons";
+import { ClockIcon, KeyIcon, PersonIcon, StoreIcon } from "@/shell/icons";
 import { SourceMark } from "@/shell/SourceMark";
 
 interface Content {
@@ -51,23 +53,16 @@ export interface OverviewProps {
   grants: ApiRecord[];
   /** How many have access. Undefined if Ilune did not compute an entry's effective access. */
   effectiveAccess: number | undefined;
+  /** Whether the areas that hold its grants were read. Undefined while that loads. */
+  coverage: GrantsCoverage | undefined;
+  /** False if the access may be larger than what Ilune holds. */
+  accessComplete: boolean;
   sourceName: string;
   onGoto: (tab: string) => void;
 }
 
 const dateOr = (value: string | undefined) =>
   value === undefined ? "Not recorded" : formatDate(value);
-
-function credentialsCard(summary: IdentitySummary): { value: string; label: string; tone: Tone } {
-  const { count, nearest_expiry: nearest } = summary.credentials;
-  const value = count === 0 ? "None stored" : plural(count, "credential");
-  if (nearest === undefined) return { value, label: "Credentials", tone: undefined };
-  return {
-    value,
-    label: `Nearest expiry ${formatDate(nearest)}`,
-    tone: daysUntil(nearest) < 0 ? "hi" : undefined,
-  };
-}
 
 /** Only a secret's "Never" warns, because only that is a finding. */
 function expiryCard(expiry: string, secret: boolean): { value: string; label: string; tone: Tone } {
@@ -224,8 +219,6 @@ function Footer(props: { summary: IdentitySummary; source: string; note: string 
 
 export function IdentityOverview(props: OverviewProps) {
   const { summary, content } = props;
-  const privileged = summary.grants.privileged;
-  const credentials = credentialsCard(summary);
   return (
     <>
       <div className="ocards">
@@ -240,22 +233,8 @@ export function IdentityOverview(props: OverviewProps) {
           value={dateOr(content.created_at)}
           label="Created in the source"
         />
-        <Card
-          icon={<GrantIcon />}
-          value={
-            <>
-              {summary.grants.count}
-              {privileged > 0 ? <small className="owner-bad">{privileged} privileged</small> : null}
-            </>
-          }
-          label="Permissions and roles"
-        />
-        <Card
-          icon={<KeyIcon />}
-          value={credentials.value}
-          label={credentials.label}
-          tone={credentials.tone}
-        />
+        <GrantsCard grants={summary.grants} coverage={props.coverage} />
+        <CredentialsCard summary={summary} />
       </div>
       <NeedsAttention summary={summary} onGoto={props.onGoto} />
       <General
@@ -393,8 +372,15 @@ export function EntryOverview(props: OverviewProps) {
         <Card icon={<ClockIcon />} value={card.value} label={card.label} tone={card.tone} />
         <Card
           icon={<PersonIcon width="16" height="16" />}
-          value={props.effectiveAccess ?? "Not computed"}
+          value={
+            props.effectiveAccess === undefined
+              ? "Not computed"
+              : counted(props.effectiveAccess, props.accessComplete)
+          }
           label="Has access"
+          note={
+            props.accessComplete ? undefined : "The role assignments above the store were not read."
+          }
         />
         <Card
           icon={<ClockIcon />}
@@ -457,7 +443,7 @@ function WaysIn(props: {
   sharedKeys: boolean;
   sas: string | undefined;
   sasFlagged: boolean;
-  roles: number;
+  roles: string;
   onGoto: (tab: string) => void;
 }) {
   return (
@@ -488,7 +474,7 @@ function WaysIn(props: {
       </Row>
       <Row label="Roles">
         <button type="button" className="linkbtn" onClick={() => props.onGoto("access")}>
-          {plural(props.roles, "role assignment")} on this resource
+          {props.roles} on this resource
         </button>
       </Row>
     </Section>
@@ -505,9 +491,9 @@ function SasState(props: { sas: string | undefined; flagged: boolean }) {
 }
 
 function ResourceCards(props: {
-  keys: number;
+  keys: string;
   sharedKeys: boolean;
-  roles: number;
+  roles: string;
   oldest: number | undefined;
   sas: string | undefined;
   sasFlagged: boolean;
@@ -554,9 +540,9 @@ export function ResourceOverview(props: OverviewProps & { effectiveAccess: numbe
   return (
     <>
       <ResourceCards
-        keys={keys.length}
+        keys={counted(keys.length, !summary.unverified)}
         sharedKeys={sharedKeys}
-        roles={props.effectiveAccess}
+        roles={counted(props.effectiveAccess, props.accessComplete)}
         oldest={oldest}
         sas={sas}
         sasFlagged={sasFlagged}
@@ -574,7 +560,11 @@ export function ResourceOverview(props: OverviewProps & { effectiveAccess: numbe
         sharedKeys={sharedKeys}
         sas={sas}
         sasFlagged={sasFlagged}
-        roles={props.effectiveAccess}
+        roles={counted(
+          props.effectiveAccess,
+          props.accessComplete,
+          plural(props.effectiveAccess, "role assignment"),
+        )}
         onGoto={props.onGoto}
       />
       <Identifiers objectKey={summary.key} />

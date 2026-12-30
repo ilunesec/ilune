@@ -79,6 +79,9 @@ Ilune never displays unread or unsupported telemetry as healthy, zero, or delete
   or P2 license. Pages of stored entries and storage accounts have no **Last used** card. Their last
   line says that Ilune does not read their last use from Azure. **Last use unknown** is not the same
   as **No use in window**, where Ilune read the use and found none.
+- **Numbers that may be short (`At least`):** when an area that holds roles or permissions was not
+  read, the identity's page shows **At least** before the number, and **Unknown** instead of zero.
+  Its number of credentials reads the same way while the identity is unverified.
 - **Unrecorded ownership (`Owner not recorded by the source`):** resources from systems without a
   native owner field (such as Azure Key Vault entries) show **Not recorded** rather than triggering
   false `no_owner` findings, while still allowing Operators to assign an owner in Ilune (see

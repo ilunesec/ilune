@@ -12,7 +12,7 @@ import { integrationLabel, integrationOfKind, kindInSentence } from "@/identitie
 import { type Area, areasOf } from "@/sources/coverage";
 import { PERMISSION_NOTES, areaLabel, reasonText } from "@/sources/vocabulary";
 
-const COVERAGE_NOT_LOADED = "Ilune could not load which areas were read.";
+export const COVERAGE_NOT_LOADED = "Ilune could not load which areas were read.";
 
 /**
  * Entra ID records a sign-in for each service principal. No scan records one for these kinds,

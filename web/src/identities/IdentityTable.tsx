@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 
-import { daysAgo, daysUntil, formatDate, inDays, plural } from "@/identities/format";
+import { counted, daysAgo, daysUntil, formatDate, inDays, plural } from "@/identities/format";
 import type { Order, Ordering, Sort } from "@/identities/filters";
 import type { IdentitySummary } from "@/identities/queries";
 import { CHECKS, LAST_USE_UNKNOWN, kindLabel, integrationLabel } from "@/identities/vocabulary";
@@ -80,6 +80,18 @@ function expiryNote(expiry: string, lead: "expires" | "Expires" = "expires") {
   );
 }
 
+/** For an identity that holds no credential Ilune knows of. */
+function NoCredentials({ identity }: { identity: IdentitySummary }) {
+  if (identity.unverified) return <span className="nm">Unknown</span>;
+  return (
+    <span className="dim">
+      {identity.kind === "entra.managed_identity"
+        ? "Signs in through Azure, no stored credential"
+        : "None"}
+    </span>
+  );
+}
+
 function CredentialsCell({ identity }: { identity: IdentitySummary }) {
   if (identity.entry !== undefined) {
     const { expiry } = identity.entry;
@@ -92,18 +104,10 @@ function CredentialsCell({ identity }: { identity: IdentitySummary }) {
     return expiryNote(expiry, "Expires");
   }
   const { count, nearest_expiry: nearest } = identity.credentials;
-  if (count === 0) {
-    return (
-      <span className="dim">
-        {identity.kind === "entra.managed_identity"
-          ? "Signs in through Azure, no stored credential"
-          : "None"}
-      </span>
-    );
-  }
+  if (count === 0) return <NoCredentials identity={identity} />;
   return (
     <>
-      {plural(count, "credential")}
+      {counted(count, !identity.unverified, plural(count, "credential"))}
       {nearest === undefined ? null : expiryNote(nearest)}
     </>
   );
