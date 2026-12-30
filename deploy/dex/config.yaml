@@ -87,9 +87,15 @@ frontend:
 
 oauth2:
   skipApprovalScreen: true
-{{- if ne (getenv "ILUNE_REQUIRE_TOTP" "false") "true" }}
-  # Lets scripts, and the curl examples in the guides, sign in to a local account without a
-  # browser. The password grant never asks for a one-time code, so requiring one turns it off.
+  # The password grant lets a script get a token with a local account's email and password, without
+  # a browser. It is off unless ILUNE_ALLOW_PASSWORD_GRANT=true. It never asks for a one-time code,
+  # so it stays off while ILUNE_REQUIRE_TOTP=true. Off does not stop password guessing, because the
+  # sign-in page takes passwords too. Dex does not start with a value other than true or false.
+{{- $grant := getenv "ILUNE_ALLOW_PASSWORD_GRANT" "false" }}
+{{- if and (ne $grant "true") (ne $grant "false") }}
+{{- fail (printf "ILUNE_ALLOW_PASSWORD_GRANT is %q; set it to true or false" $grant) }}
+{{- end }}
+{{- if and (eq $grant "true") (ne (getenv "ILUNE_REQUIRE_TOTP" "false") "true") }}
   passwordConnector: local
   grantTypes: [authorization_code, refresh_token, password]
 {{- else }}
