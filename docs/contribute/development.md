@@ -105,8 +105,8 @@ version 17 or later (connected as a non-superuser role that enforces row-level s
 Tests that need PostgreSQL, in `internal/store` and several other packages, run whenever
 `ILUNE_TEST_DATABASE_URL` is set. Without it, they are skipped. To use the database of the
 [local control plane stack](#local-control-plane-stack), start it with `deploy/compose.dev.yaml`,
-because only that file publishes PostgreSQL's port, on `127.0.0.1:5432` (`POSTGRES_PORT` in
-`deploy/.env` changes it):
+because only that file publishes PostgreSQL's port, on `127.0.0.1:5432`. If you set `POSTGRES_PORT`
+in `deploy/.env`, use that port in the URL too:
 
 ```sh
 password=$(grep ^ILUNE_DB_PASSWORD= deploy/.env | cut -d= -f2)
