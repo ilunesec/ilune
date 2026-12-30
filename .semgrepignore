@@ -3,10 +3,10 @@
 # Build and generated outputs
 node_modules/
 web/dist/
-site/
+/site/
 
 # Offline UI design mockups (never built or served)
-.impeccable/
+/.impeccable/
 
 # Unit tests and test fixtures
 **/*_test.go
