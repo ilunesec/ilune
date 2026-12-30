@@ -387,7 +387,9 @@ describe("replacing a leaked scanner token", () => {
     });
     expect(leaked).not.toBeChecked();
     expect(screen.getByText(/keeps working for 24 hours/)).toBeInTheDocument();
+    expect(screen.queryByText(/A running upload stops/)).not.toBeInTheDocument();
     await userEvent.click(leaked);
+    expect(screen.getByText(/A running upload stops/)).toBeInTheDocument();
     expect(screen.queryByText(/keeps working for 24 hours/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Create new token" }));
     expect(

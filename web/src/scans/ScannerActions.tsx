@@ -160,9 +160,11 @@ function TokenPanel({ scanner, onClose }: { scanner: Scanner; onClose: () => voi
         />{" "}
         The old token has leaked. Stop it now.
       </label>
-      <p className="muted fineprint">
-        A running upload stops, and the scanner fails until it has the new token.
-      </p>
+      {leaked ? (
+        <p className="muted fineprint">
+          A running upload stops, and the scanner fails until it has the new token.
+        </p>
+      ) : null}
       <div className="inline actions">
         <button
           type="button"

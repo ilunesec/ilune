@@ -755,7 +755,7 @@ func (q *Queries) RetireScannersWithoutTokens(ctx context.Context, tokenIds []uu
 const revokeScannerTokens = `-- name: RevokeScannerTokens :many
 UPDATE api_tokens SET revoked_at = now()
 WHERE scanner_id = $1 AND revoked_at IS NULL
-RETURNING id, (expires_at > now())::boolean AS usable
+RETURNING id, (expires_at > clock_timestamp())::boolean AS usable
 `
 
 type RevokeScannerTokensRow struct {
@@ -763,7 +763,8 @@ type RevokeScannerTokensRow struct {
 	Usable bool
 }
 
-// usable is false for a token that had already expired.
+// usable is false for a token that had already expired. It uses clock_timestamp,
+// because the transaction may have waited for the scanner's lock.
 func (q *Queries) RevokeScannerTokens(ctx context.Context, scannerID pgtype.UUID) ([]RevokeScannerTokensRow, error) {
 	rows, err := q.db.Query(ctx, revokeScannerTokens, scannerID)
 	if err != nil {
