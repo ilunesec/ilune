@@ -1,0 +1,18 @@
+# Semgrep exclusions for non-production assets, tests, and documented dev fixtures.
+
+# Build and generated outputs
+node_modules/
+web/dist/
+/site/
+
+# Offline UI design mockups (never built or served)
+/.impeccable/
+
+# Unit tests and test fixtures
+**/*_test.go
+testdata/
+web/src/**/*.test.ts
+web/src/**/*.test.tsx
+
+# Documented public dev-only password (mounted only by deploy/compose.dev.yaml)
+deploy/dex/dev-user.yaml
