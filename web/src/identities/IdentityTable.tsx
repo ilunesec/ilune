@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { daysAgo, daysUntil, formatDate, inDays, plural } from "@/identities/format";
 import type { Order, Ordering, Sort } from "@/identities/filters";
 import type { IdentitySummary } from "@/identities/queries";
-import { CHECKS, kindLabel, integrationLabel } from "@/identities/vocabulary";
+import { CHECKS, LAST_USE_UNKNOWN, kindLabel, integrationLabel } from "@/identities/vocabulary";
 import { personPath } from "@/people/PeoplePage";
 import { SeverityMark } from "@/shell/icons";
 import { SourceMark } from "@/shell/SourceMark";
@@ -110,9 +110,7 @@ function CredentialsCell({ identity }: { identity: IdentitySummary }) {
 }
 
 function UsedCell({ identity }: { identity: IdentitySummary }) {
-  if (identity.use === "not_measured" || !identity.usage.known) {
-    return <span className="nm">Not measured</span>;
-  }
+  if (!identity.usage.known) return <span className="nm">{LAST_USE_UNKNOWN}</span>;
   const last = identity.usage.last_used_at;
   if (last === undefined) return <span className="owner-warn">No use in the source's window</span>;
   return identity.use === "stale" ? (

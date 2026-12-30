@@ -39,7 +39,7 @@ const DESCRIPTIONS: Partial<Record<ReportName, string>> = {
     "or never expire; and resource keys not rotated in 90 days.",
   stale_and_orphaned:
     "Identities not used in 90 days, with no owner, whose owner was removed, or whose owner's " +
-    "account is disabled; and, apart, those whose use is not measured.",
+    "account is disabled; and, apart, those whose last use is unknown.",
   privileged: "Every identity holding a privileged permission or role, one row per grant.",
   changes_and_coverage:
     "What appeared, changed, became absent or reappeared in a period you choose, and the areas " +

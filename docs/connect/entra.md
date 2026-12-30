@@ -364,8 +364,8 @@ incomplete, and `3` on invalid configuration before scanning.
     which require **Microsoft Entra ID P1 or P2** (P2 adds nothing beyond P1 for Ilune).
 
     On Free tenants, Microsoft Graph returns empty usage reports; Ilune marks `sign_in_activity` and
-    `credential_activity` as `skipped` (`licence_required`), labels identities **Use not
-    measured**, and never flags them `stale`. Ilune does not ingest raw sign-in audit logs.
+    `credential_activity` as `skipped` (`licence_required`), labels identities **Last use
+    unknown**, and never flags them `stale`. Ilune does not ingest raw sign-in audit logs.
 
 ## Replace the credential
 
@@ -493,7 +493,7 @@ docker compose -f deploy/compose.yaml --profile scanner run --rm --no-deps ilune
 | --- | --- | --- |
 | `insufficient: grant the application permission ...` | Permission is missing or added without admin consent | Grant and run `admin-consent` as shown in [Grant Microsoft Graph permissions](#2-grant-microsoft-graph-permissions) (allow a few minutes for propagation) |
 | `insufficient: Microsoft Graph did not accept the access token ...` | Graph returned HTTP 401 for the presented token | Verify that `settings.tenant_id` matches the credential's target tenant |
-| `undetermined: the permission is granted but the sign-in activity report holds no data` | Tenant has no Entra ID P1 or P2 license (`sign_in_activity` and `credential_activity` skip with `licence_required`) | No fix required; Ilune marks usage **Use not measured** and skips staleness checks |
+| `undetermined: the permission is granted but the sign-in activity report holds no data` | Tenant has no Entra ID P1 or P2 license (`sign_in_activity` and `credential_activity` skip with `licence_required`) | No fix required; Ilune shows **Last use unknown** and skips staleness checks |
 | `the managed identity signs in to tenant ..., but the source's tenant_id is ...` | Managed identities authenticate only to their home tenant | Set `settings.tenant_id` to the managed identity's tenant UUID or switch to `workload_identity` or `client_certificate` |
 | `cannot tell which tenant the managed identity's token is for` | Token returned by the IMDS endpoint is not a JWT carrying a `tid` claim | Switch to `workload_identity` or `client_certificate` |
 | `settings must set tenant_id` / `tenant_id must be the tenant ID, a GUID ...` | `tenant_id` is missing or set to a domain name rather than a UUID (UUIDs are required so Entra and Azure sources correlate reliably) | Copy the UUID **Tenant ID** from **Overview** in the Microsoft Entra admin center |

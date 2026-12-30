@@ -68,7 +68,7 @@ opaque composite risk scores.
 
 Ilune suppresses checks whenever upstream metadata cannot prove a violation:
 
-- **Unmeasured usage is never flagged stale:** if a source cannot measure sign-in activity (such as
+- **Unknown last use is never flagged stale:** if Ilune cannot read sign-in activity (such as
   an Entra Free tenant where `sign_in_activity` is `skipped`), if any connected source observed
   activity within 90 days, or if an empty `last_used_at` comes from a rolling window shorter than
   the identity's lifetime (or an identity created fewer than 90 days ago), Ilune does not trigger

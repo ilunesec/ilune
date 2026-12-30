@@ -245,7 +245,7 @@ describe("an identity's page", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Credentials (1)" }));
     const credential = screen.getByRole("row", { name: /Client secret/ });
     expect(credential).toHaveTextContent("1 Jan 2020, expired");
-    expect(credential).toHaveTextContent("Not measured");
+    expect(credential).toHaveTextContent("Last use unknown");
     expect(credential).toHaveTextContent("1 Jan 2019");
 
     await userEvent.click(screen.getByRole("tab", { name: "Access (1)" }));
@@ -1089,5 +1089,115 @@ describe("an identity whose source the source list no longer holds", () => {
     });
     expect(await screen.findByText(/cannot say whether this list is complete/)).toBeVisible();
     expect(screen.getByText("No access recorded among the grants Ilune holds.")).toBeVisible();
+  });
+});
+
+const usageUnit = (id: string, permissions: string[]) => ({
+  ...areaUnit(id, ["usage"]),
+  permissions,
+});
+const entraWithUse = {
+  ...entraWithGrants,
+  units: [
+    { ...areaUnit("applications", ["identity"]), permissions: ["Application.Read.All"] },
+    usageUnit("sign_in_activity", ["AuditLog.Read.All", "Application.Read.All"]),
+    usageUnit("credential_activity", ["AuditLog.Read.All"]),
+  ],
+};
+const signInHealth = (areas: object[]) => ({
+  database: {},
+  scheduler: {},
+  api_tokens: {},
+  sources: [{ ...healthOf(TENANT, "entra", "applications", true), areas }],
+});
+const appsRead = { area: "applications", read: true, reasons: [] };
+const signIns = (read: boolean, ...reasons: string[]) => ({
+  area: "sign_in_activity",
+  read,
+  reasons,
+});
+
+/** The page of a service principal whose last use Ilune does not know. */
+function principalPage(routes: Record<string, object>, kind = "entra.service_principal") {
+  const summary = { ...appSummary, kind };
+  renderApp(`/identities/${APP}`, {
+    controlPlane: controlPlane({
+      ...appRoutes,
+      "GET /integrations": [entraWithUse],
+      [`GET /identities/${APP}`]: { ...appRoutes[`GET /identities/${APP}`], summaries: [summary] },
+      ...routes,
+    }),
+  });
+}
+
+async function lastUsed() {
+  const label = await screen.findByText("Last used");
+  return label.closest(".ocard") as HTMLElement;
+}
+
+describe("why an identity's last use is unknown", () => {
+  it.each([
+    [
+      "names the missing permission",
+      [appsRead, signIns(false, "permission_missing")],
+      "To see this, grant AuditLog.Read.All. The tenant also needs Microsoft Entra ID P1 or P2.",
+    ],
+    [
+      "names the missing licence",
+      [appsRead, signIns(false, "licence_required")],
+      "To see this, the tenant needs Microsoft Entra ID P1 or P2.",
+    ],
+    [
+      "says why else the area was not read",
+      [appsRead, signIns(false, "throttled")],
+      "Sign-in activity was not read. The source kept limiting requests",
+    ],
+    ["says no scan read it yet", [appsRead], "No scan has read sign-in activity yet."],
+    [
+      "says the report has no entry when everything was read",
+      [appsRead, signIns(true)],
+      "The sign-in report has no entry for it.",
+    ],
+  ])("%s", async (_, areas, reason) => {
+    principalPage({ "GET /health": signInHealth(areas) });
+    const card = await lastUsed();
+    expect(within(card).getByText("Unknown")).toBeVisible();
+    await waitFor(() => expect(card).toHaveTextContent(reason));
+  });
+
+  it("says it cannot tell when the coverage cannot be loaded", async () => {
+    principalPage({ "GET /health": healthDown });
+    const card = await lastUsed();
+    await waitFor(() =>
+      expect(card).toHaveTextContent("Ilune could not load which areas were read."),
+    );
+  });
+
+  it("says Ilune reads no use from an integration without a usage area", async () => {
+    principalPage({
+      "GET /integrations": [entraWithGrants],
+      "GET /health": signInHealth([appsRead]),
+    });
+    const card = await lastUsed();
+    await waitFor(() =>
+      expect(card).toHaveTextContent("Ilune does not read last use from Microsoft Entra ID."),
+    );
+  });
+
+  it("says Ilune reads no use for a kind that does not sign in", async () => {
+    principalPage({}, "entra.application");
+    expect(await lastUsed()).toHaveTextContent(
+      "Ilune does not read last use for app registrations.",
+    );
+  });
+
+  it("gives no reason for a use that was measured and not found", async () => {
+    const summary = { ...appSummary, usage: { known: true } };
+    principalPage({
+      [`GET /identities/${APP}`]: { ...appRoutes[`GET /identities/${APP}`], summaries: [summary] },
+    });
+    const card = await lastUsed();
+    expect(card).toHaveTextContent("No use in window");
+    expect(card).not.toHaveTextContent("Unknown");
   });
 });

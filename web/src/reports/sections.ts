@@ -1,5 +1,6 @@
 import type { components } from "@/api/schema";
 import { DAY_MS } from "@/identities/format";
+import { LAST_USE_UNKNOWN } from "@/identities/vocabulary";
 
 export type ReportName = components["schemas"]["ReportName"];
 export type Report = components["schemas"]["Report"];
@@ -91,7 +92,7 @@ function staleAndOrphaned(report: Report): Section[] {
     },
     {
       id: "not-measured",
-      title: "Use not measured",
+      title: LAST_USE_UNKNOWN,
       text: "Ilune cannot tell whether these are stale, so they are never counted as stale.",
       unread: true,
       columns: allColumns(report, ["issue", "last_used_at"]),

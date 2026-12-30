@@ -269,7 +269,7 @@ describe("the identities list", () => {
     expect(cells.queryByRole("link", { name: /Ops team/ })).toBeNull();
     expect(cells.getByText("2 credentials")).toBeVisible();
     expect(cells.getByText(/expired 1 Jan 2020/)).toBeVisible();
-    expect(cells.getByText("Not measured")).toBeVisible();
+    expect(cells.getByText("Last use unknown")).toBeVisible();
     expect(cells.getByText("Credential expired")).toBeVisible();
     expect(cells.getByText("and 1 more")).toBeVisible();
 
@@ -348,6 +348,22 @@ describe("the identities list's rows and types", () => {
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent("Showing 2 records: Key Vault secret."),
     );
+  });
+});
+
+describe("the identities list's last use", () => {
+  it.each([
+    ["no record", { known: false }, "Last use unknown"],
+    ["a record with no use", { known: true }, "No use in the source's window"],
+    ["a use too old to count", { known: true, last_used_at: "2020-01-01T00:00:00Z" }, /days ago/],
+  ])("shows %s as the identity's page does", async (_, usage, text) => {
+    renderApp("/identities", {
+      controlPlane: controlPlane({
+        identities: () => ({ identities: [{ ...billing, usage }], total: 1 }),
+      }),
+    });
+    const row = (await screen.findByRole("link", { name: "billing-api" })).closest("tr");
+    expect(within(row as HTMLElement).getByText(text)).toBeVisible();
   });
 });
 

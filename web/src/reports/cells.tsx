@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { formatDate } from "@/identities/format";
-import { CHECKS, type CheckId, kindLabel } from "@/identities/vocabulary";
+import { CHECKS, type CheckId, LAST_USE_UNKNOWN, kindLabel } from "@/identities/vocabulary";
 import type { RowRef } from "@/reports/sections";
 import { SourceMark } from "@/shell/SourceMark";
 import { StateLabel } from "@/sources/parts";
@@ -108,7 +108,7 @@ function status(value: string): ReactNode {
 }
 
 function issue(value: string): ReactNode {
-  if (value === "usage_not_measured") return <span className="nm">Use not measured</span>;
+  if (value === "usage_not_measured") return <span className="nm">{LAST_USE_UNKNOWN}</span>;
   return CHECKS[value as CheckId]?.text ?? value;
 }
 

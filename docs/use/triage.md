@@ -62,7 +62,7 @@ agent blueprints, agent identities, and agent users alongside traditional servic
   identities, surfacing static secrets without expiration dates, unfederated credentials, and
   privileged directory or cloud roles.
 
-## Honest coverage and unmeasured states
+## Honest coverage and unknown states
 
 Ilune never displays unread or unsupported telemetry as healthy, zero, or deleted:
 
@@ -72,10 +72,12 @@ Ilune never displays unread or unsupported telemetry as healthy, zero, or delete
   reads the area completely. Use the **From an area not read completely** filter in the legend to
   audit unverified records directly. The coverage notice also names areas whose removals the
   deletion threshold held back, but their records are not marked `unverified`.
-- **Unmeasured usage (`Use not measured`):** when a source does not provide sign-in timestamps (for
-  example, a Microsoft Entra ID Free tenant without P1 or P2 usage reports, or an Azure storage
-  account), Ilune labels the identity **Use not measured** and excludes it from the `stale` and
-  `privileged_stale` checks.
+- **Unknown last use (`Last use unknown`):** when Ilune cannot tell when an identity was last used,
+  it labels the identity **Last use unknown** in the list and in filters, and never flags it
+  `stale` or `privileged_stale`. The identity's page shows **Unknown** under **Last used** with the
+  reason, such as the permission to grant (`AuditLog.Read.All`), a missing Microsoft Entra ID P1 or
+  P2 license, or a source whose use Ilune does not read, such as Azure. It is not the same as **No
+  use in window**, where Ilune read the use and found none.
 - **Unrecorded ownership (`Owner not recorded by the source`):** resources from systems without a
   native owner field (such as Azure Key Vault entries) show **Not recorded** rather than triggering
   false `no_owner` findings, while still allowing Operators to assign an owner in Ilune (see

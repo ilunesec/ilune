@@ -27,12 +27,15 @@ export function Card(props: {
   value: ReactNode;
   label: string;
   tone?: "hi" | "me" | "ok" | undefined;
+  /** Says why the value is unknown. */
+  note?: ReactNode;
 }) {
   return (
     <div className="ocard">
       <span className="oic">{props.icon}</span>
       <span className={props.tone === undefined ? "ov" : `ov ${props.tone}`}>{props.value}</span>
       <span className="ol">{props.label}</span>
+      {props.note === undefined ? null : <span className="onote">{props.note}</span>}
     </div>
   );
 }
