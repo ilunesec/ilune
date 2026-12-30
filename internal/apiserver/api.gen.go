@@ -2018,7 +2018,7 @@ type PingReply struct {
 type Problem struct {
 	Detail *string `json:"detail,omitempty"`
 
-	// Errors For a refused new source, the problem of each field, so that a form can show each one where it was typed. The detail holds the same as one text.
+	// Errors For a refused new source, the problem of each field, so that a form can show each one where it was typed. The detail is one text for people: it joins refused settings, but names only the first conflict.
 	Errors *[]FieldError `json:"errors,omitempty"`
 
 	// RunId For a refused scan, the source's run that has not finished.

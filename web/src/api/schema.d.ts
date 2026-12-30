@@ -1156,7 +1156,7 @@ export interface components {
              * @description For a refused scan, the source's run that has not finished.
              */
             run_id?: string;
-            /** @description For a refused new source, the problem of each field, so that a form can show each one where it was typed. The detail holds the same as one text. */
+            /** @description For a refused new source, the problem of each field, so that a form can show each one where it was typed. The detail is one text for people: it joins refused settings, but names only the first conflict. */
             errors?: components["schemas"]["FieldError"][];
         };
         FieldError: {
