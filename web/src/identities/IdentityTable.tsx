@@ -112,12 +112,8 @@ function CredentialsCell({ identity }: { identity: IdentitySummary }) {
 function UsedCell({ identity }: { identity: IdentitySummary }) {
   if (!identity.usage.known) return <span className="nm">{LAST_USE_UNKNOWN}</span>;
   const last = identity.usage.last_used_at;
-  if (last === undefined) return <span className="owner-warn">No use in the source's window</span>;
-  return identity.use === "stale" ? (
-    <span className="owner-warn">{daysAgo(last)}</span>
-  ) : (
-    <>{daysAgo(last)}</>
-  );
+  const text = last === undefined ? "No use in the source's window" : daysAgo(last);
+  return identity.use === "stale" ? <span className="owner-warn">{text}</span> : <>{text}</>;
 }
 
 function AttentionCell({ identity }: { identity: IdentitySummary }) {

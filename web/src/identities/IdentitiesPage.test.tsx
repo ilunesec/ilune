@@ -367,6 +367,24 @@ describe("the identities list's last use", () => {
   });
 });
 
+describe("the identities list's warning on a use", () => {
+  it.each([
+    ["warns about", "stale", true],
+    ["does not warn about", "not_measured", false],
+  ])("%s no recorded use of a %s identity", async (_, use, warns) => {
+    renderApp("/identities", {
+      controlPlane: controlPlane({
+        identities: () => ({
+          identities: [{ ...billing, use, usage: { known: true } }],
+          total: 1,
+        }),
+      }),
+    });
+    const cell = await screen.findByText("No use in the source's window");
+    expect(cell.classList.contains("owner-warn")).toBe(warns);
+  });
+});
+
 describe("the identities list's type from the address", () => {
   it("shows a kind it has no name for as it is, even one an object holds", async () => {
     renderApp("/identities?kind=constructor", { controlPlane: controlPlane() });
