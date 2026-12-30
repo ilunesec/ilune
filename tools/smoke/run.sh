@@ -229,7 +229,8 @@ check_password_grant() {
 }
 
 # sign_in creates a local account, makes it the administrator with a bootstrap token, and
-# signs it in with Dex's password grant, as the install guide does.
+# signs it in with Dex's password grant, as the install guide does. The ID token must last the 8
+# hours of expiry.idTokens: without that setting, Dex issues it for 24.
 sign_in() {
   local email=smoke@example.test password bootstrap
   step "create the administrator"
@@ -239,6 +240,10 @@ sign_in() {
   token=$(printf '%s' "$password" | curl -sSf "$dex_url/dex/token" \
     -d grant_type=password -d client_id=ilune-web -d 'scope=openid email profile' \
     --data-urlencode "username=$email" --data-urlencode password@- | jq -er .id_token)
+  local lifetime
+  lifetime=$(jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson
+    | .exp - .iat' <<<"$token")
+  [[ "$lifetime" == 28800 ]] || fail "the ID token lasts $lifetime seconds, not 8 hours"
   jq -n --arg token "$bootstrap" '{token: $token}' |
     call POST /bootstrap/claim --data @- >/dev/null
 }
