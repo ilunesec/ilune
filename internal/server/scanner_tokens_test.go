@@ -248,6 +248,23 @@ func TestListingReplacingAndRetiringScanners(t *testing.T) {
 	f.expect(http.StatusNotFound, http.MethodDelete, "/api/v1/scanners/"+scannerID, aliceToken, nil)
 }
 
+// The request can ask to stop the earlier tokens at once, for a leaked one.
+func TestReplacingAScannerTokenCanStopTheEarlierOne(t *testing.T) {
+	f := newInventoryFixture(t)
+	scannerID, token := f.newScanner()
+	path := "/api/v1/scanners/" + scannerID + "/token"
+	kept := f.expect(http.StatusCreated, http.MethodPost, path, aliceToken,
+		map[string]any{"revoke_earlier_tokens": false})
+	f.expect(http.StatusOK, http.MethodGet, "/api/v1/me", token, nil)
+	second, _ := kept.body["token"].(string)
+	stopped := f.expect(http.StatusCreated, http.MethodPost, path, aliceToken,
+		map[string]any{"revoke_earlier_tokens": true})
+	f.expect(http.StatusUnauthorized, http.MethodGet, "/api/v1/me", token, nil)
+	f.expect(http.StatusUnauthorized, http.MethodGet, "/api/v1/me", second, nil)
+	third, _ := stopped.body["token"].(string)
+	f.expect(http.StatusOK, http.MethodGet, "/api/v1/me", third, nil)
+}
+
 func TestScannerSettingsAreChecked(t *testing.T) {
 	f := newInventoryFixture(t)
 	f.newScanner()

@@ -167,7 +167,8 @@ func (s *Service) RetireScanner(ctx context.Context, p Principal, id uuid.UUID) 
 		if rows == 0 {
 			return ErrNotFound
 		}
-		if err := q.RevokeScannerTokens(ctx, pgtype.UUID{Bytes: id, Valid: true}); err != nil {
+		_, err = q.RevokeScannerTokens(ctx, pgtype.UUID{Bytes: id, Valid: true})
+		if err != nil {
 			return err
 		}
 		if err := cancelScanRequests(ctx, q, id); err != nil {
@@ -180,9 +181,10 @@ func (s *Service) RetireScanner(ctx context.Context, p Principal, id uuid.UUID) 
 }
 
 // ReplaceScannerToken creates a new token for a scanner. Old tokens work for at
-// most one more day, so that the pipeline's secret can be updated.
+// most one more day, so that the pipeline's secret can be updated. With
+// revokeEarlier they stop at once, for a token that has leaked.
 func (s *Service) ReplaceScannerToken(
-	ctx context.Context, p Principal, id uuid.UUID, lifetime time.Duration,
+	ctx context.Context, p Principal, id uuid.UUID, lifetime time.Duration, revokeEarlier bool,
 ) (CreatedToken, error) {
 	if err := checkScannerCaller(p, lifetime); err != nil {
 		return CreatedToken{}, err
@@ -193,9 +195,7 @@ func (s *Service) ReplaceScannerToken(
 		if err != nil {
 			return err
 		}
-		if err := tq.ShortenScannerTokens(ctx, db.ShortenScannerTokensParams{
-			ScannerID: pgtype.UUID{Bytes: id, Valid: true}, Until: time.Now().Add(tokenOverlap),
-		}); err != nil {
+		if err := endEarlierTokens(ctx, tq.Queries, p, id, revokeEarlier); err != nil {
 			return err
 		}
 		created, err = insertScannerToken(ctx, tq, p, id, scannerTokenRequest(name, lifetime))
@@ -205,6 +205,35 @@ func (s *Service) ReplaceScannerToken(
 		return CreatedToken{}, fmt.Errorf("replace the scanner's token: %w", err)
 	}
 	return created, nil
+}
+
+// endEarlierTokens gives the scanner's tokens at most tokenOverlap more, or
+// revokes them and records each one that could still be used.
+func endEarlierTokens(
+	ctx context.Context, q *db.Queries, p Principal, id uuid.UUID, revoke bool,
+) error {
+	scanner := pgtype.UUID{Bytes: id, Valid: true}
+	if !revoke {
+		return q.ShortenScannerTokens(ctx, db.ShortenScannerTokensParams{
+			ScannerID: scanner, Until: time.Now().Add(tokenOverlap),
+		})
+	}
+	revoked, err := q.RevokeScannerTokens(ctx, scanner)
+	if err != nil {
+		return err
+	}
+	for _, token := range revoked {
+		if !token.Usable {
+			continue
+		}
+		if err := Record(ctx, q, p, Event{
+			Action: "api_token.revoked", Target: token.ID.String(), Outcome: OutcomeSucceeded,
+			Detail: map[string]any{"reason": "stopped at once when the scanner's token was replaced"},
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RequestScans asks a scanner to scan sources on its list. If none are named,

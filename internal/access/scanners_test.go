@@ -3,7 +3,9 @@ package access_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -158,7 +160,7 @@ func TestReplacingAScannerToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := service.ReplaceScannerToken(ctx, alice, first.ScannerID, 48*time.Hour)
+	second, err := service.ReplaceScannerToken(ctx, alice, first.ScannerID, 48*time.Hour, false)
 	if err != nil {
 		t.Fatalf("replace: %v", err)
 	}
@@ -186,10 +188,114 @@ func TestReplacingAScannerToken(t *testing.T) {
 	if !retired(t, service, first.ScannerID) {
 		t.Error("revoking the last token left the scanner active")
 	}
-	if _, err := service.ReplaceScannerToken(ctx, alice, first.ScannerID, time.Hour); !errors.Is(
-		err, access.ErrNotFound) {
+	_, err = service.ReplaceScannerToken(ctx, alice, first.ScannerID, time.Hour, false)
+	if !errors.Is(err, access.ErrNotFound) {
 		t.Errorf("replacing a retired scanner's token: error = %v, want not found", err)
 	}
+}
+
+// A leaked token cannot wait out the overlap. Any Operator can stop it, also one
+// who did not create it, and the scanner stays.
+func TestReplacingALeakedScannerTokenStopsTheEarlierOnes(t *testing.T) {
+	service, alice := newService(t)
+	ctx := context.Background()
+	prod := source(t, service, "entra-prod")
+	bob := grant(t, service, alice, "bob", access.RoleOperator)
+	first, scanner := addScanner(t, service, alice, "entra-prod")
+	second, err := service.ReplaceScannerToken(ctx, alice, first.ScannerID, time.Hour, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.RequestScans(ctx, alice, first.ScannerID, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	third, err := service.ReplaceScannerToken(ctx, bob, first.ScannerID, time.Hour, true)
+	if err != nil {
+		t.Fatalf("replace: %v", err)
+	}
+	for name, value := range map[string]string{"first": first.Value, "second": second.Value} {
+		if _, err := authenticate(service, value); !errors.Is(err, access.ErrUnauthenticated) {
+			t.Errorf("%s token: error = %v, want refused", name, err)
+		}
+	}
+	if _, err := authenticate(service, third.Value); err != nil {
+		t.Errorf("the new token: %v", err)
+	}
+	if mayUpload(t, service, scanner.TokenID, prod) {
+		t.Error("an upload running with an earlier token may still write")
+	}
+	if retired(t, service, first.ScannerID) {
+		t.Error("the scanner was retired")
+	}
+	if got := requestOutcomes(t, service, first.ScannerID); !slices.Equal(got, []string{"pending"}) {
+		t.Errorf("request outcomes = %q, want one still open", got)
+	}
+	assertStoppedBy(t, service, bob, first.ID, second.ID)
+	if n := auditActions(t, service, "api_token.revoked_presented"); n != 2 {
+		t.Errorf("use of the revoked tokens audited %d times, want 2", n)
+	}
+}
+
+// A token that expired long ago was not stopped now, so the audit log does not
+// say it was.
+func TestStoppingEarlierTokensDoesNotReportExpiredOnes(t *testing.T) {
+	service, alice := newService(t)
+	source(t, service, "entra-prod")
+	old, _ := addScanner(t, service, alice, "entra-prod")
+	inWorkspaceSQL(t, service.Workspace,
+		`UPDATE api_tokens SET expires_at = now() - interval '1 day' WHERE id = $1`, old.ID)
+	_, err := service.ReplaceScannerToken(
+		context.Background(), alice, old.ScannerID, time.Hour, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := auditActions(t, service, "api_token.revoked"); n != 0 {
+		t.Errorf("%d tokens reported as stopped, want 0", n)
+	}
+}
+
+// assertStoppedBy checks that the audit log says who stopped each of the tokens
+// at once.
+func assertStoppedBy(t *testing.T, service *access.Service, p access.Principal, ids ...uuid.UUID) {
+	t.Helper()
+	stopped := map[string]string{}
+	err := service.Store.InWorkspace(context.Background(), p.Workspace,
+		func(q *db.Queries) error {
+			events, err := q.ListAudit(context.Background(), db.ListAuditParams{PageSize: 100})
+			for _, e := range events {
+				if e.Action == "api_token.revoked" &&
+					strings.Contains(string(e.Detail), "stopped at once") {
+					stopped[e.Target] = e.Actor
+				}
+			}
+			return err
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{}
+	for _, id := range ids {
+		want[id.String()] = p.Actor()
+	}
+	if !maps.Equal(stopped, want) {
+		t.Errorf("tokens stopped at once = %v, want %v", stopped, want)
+	}
+}
+
+func mayUpload(t *testing.T, service *access.Service, token, source uuid.UUID) bool {
+	t.Helper()
+	var allowed bool
+	err := service.Store.InWorkspace(context.Background(), service.Workspace,
+		func(q *db.Queries) error {
+			var err error
+			allowed, err = q.ScannerTokenMayUpload(context.Background(),
+				db.ScannerTokenMayUploadParams{TokenID: token, SourceID: source})
+			return err
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return allowed
 }
 
 func tokenExpiry(
@@ -486,7 +592,7 @@ func TestATokenNeedsItsCreatorsCurrentRole(t *testing.T) {
 		t.Errorf("creating a token as a demoted operator: error = %v, want forbidden", err)
 	}
 	created, _ := addScanner(t, service, alice, "entra-prod")
-	_, err = service.ReplaceScannerToken(ctx, bob, created.ScannerID, time.Hour)
+	_, err = service.ReplaceScannerToken(ctx, bob, created.ScannerID, time.Hour, false)
 	if !errors.Is(err, access.ErrForbidden) {
 		t.Errorf("replacing a token as a demoted operator: error = %v, want forbidden", err)
 	}

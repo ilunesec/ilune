@@ -47,6 +47,23 @@ newer commit of this repository and rebuilding the control plane and scanners fr
 6. Rebuild the `ilune` CLI binary on any other hosts or pipelines that scan sources, following
    [Install](../get-started/install.md#3-build-the-ilune-scanner).
 
+## PostgreSQL's port
+
+`deploy/compose.yaml` no longer publishes PostgreSQL on the host, so `POSTGRES_PORT` in
+`deploy/.env` has no effect on an install. The commands in these guides connect with
+`docker compose exec`, which needs no published port. If another tool on the host connects to the
+database, publish the port in a Compose file of your own:
+
+```yaml
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+```
+
+Add it with a second `-f` after `deploy/compose.yaml`, in every command that starts the stack.
+Do not use `deploy/compose.dev.yaml` for this, because it adds a user with a public password.
+
 ## Name the version
 
 Container builds do not copy `.git` into the build context, so `deploy/compose.yaml` stamps build

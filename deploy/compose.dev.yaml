@@ -1,8 +1,12 @@
 # For development only. Never add this file to an install. It adds Dex's development user,
 # admin@example.test, with the password ilune-dev-password, which is public. It also lets the web
-# UI's development server (pnpm dev) sign in through Dex and call the API. Add it with a second -f
-# after compose.yaml, or set COMPOSE_FILE in deploy/.env (docs/contribute/development.md).
+# UI's development server (pnpm dev) sign in through Dex and call the API, and publishes
+# PostgreSQL's port on this machine for the database tests. Add it with a second -f after
+# compose.yaml, or set COMPOSE_FILE in deploy/.env (docs/contribute/development.md).
 services:
+  postgres:
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
   dex:
     volumes:
       - ./dex/dev-user.yaml:/etc/dex/dev-user.yaml:ro
