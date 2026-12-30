@@ -136,4 +136,18 @@ describe("a crash outside the pages", () => {
     expect(document.title).toBe("Something went wrong · Ilune");
     expectNoDetail();
   });
+
+  it("shows the full screen when the browser blocks site data", async () => {
+    broken.add("session");
+    const storage = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    try {
+      renderFromStart("/reports");
+      expect(await screen.findByRole("heading", { name: "Something went wrong" })).toBeVisible();
+    } finally {
+      // The shared setup clears storage after each test.
+      storage.mockRestore();
+    }
+  });
 });
