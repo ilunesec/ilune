@@ -100,6 +100,8 @@ write_env() {
     echo "ILUNE_DEX_PORT=$SMOKE_DEX_PORT"
     echo "ILUNE_WEB_URL=$web_url"
     echo "ILUNE_DEX_URL=$dex_url"
+    # sign_in uses the password grant, which is off by default.
+    echo "ILUNE_ALLOW_PASSWORD_GRANT=true"
   ) >"$work/env"
 }
 
@@ -159,7 +161,7 @@ check_bad_addresses() {
   check_bad_address ILUNE_WEB_URL "http://127.1:$SMOKE_SERVER_PORT"
 }
 
-# check_bad_address checks that Dex refuses to start with name set to value.
+# check_bad_address checks that Dex refuses to start with name set to value, and names it.
 check_bad_address() {
   local name=$1 value=$2 output status=0
   output=$(compose_deadline=60 compose run --rm --no-deps -T -e "$name=$value" dex 2>&1) ||
@@ -195,6 +197,29 @@ check_addresses() {
   fi
   curl -sSf "$web_url/config.json" | jq -e --arg issuer "$issuer" '.oidc.issuer == $issuer' \
     >/dev/null || fail "the control plane does not give the web UI the issuer $issuer"
+}
+
+# check_password_grant renders Dex's configuration for each pair of settings. Only
+# ILUNE_ALLOW_PASSWORD_GRANT=true without a required one-time code may offer the password grant, so
+# an empty value may not. A value other than true or false stops Dex, so that a typo is not taken as
+# either.
+check_password_grant() {
+  step "check when Dex offers the password grant"
+  local allow totp rendered offered
+  for allow in '' false true; do
+    for totp in false true; do
+      rendered=$(compose run --rm --no-deps -T -e "ILUNE_ALLOW_PASSWORD_GRANT=$allow" \
+        -e "ILUNE_REQUIRE_TOTP=$totp" dex gomplate -f /etc/dex/config.yaml)
+      offered=$(grep -cE '^  (passwordConnector:|grantTypes:.*password)' <<<"$rendered") || true
+      if [[ $allow == true && $totp == false ]]; then
+        [[ $offered == 2 ]] || fail "no password grant with the setting on: $rendered"
+      else
+        [[ $offered == 0 ]] ||
+          fail "password grant with ALLOW=$allow, REQUIRE_TOTP=$totp: $rendered"
+      fi
+    done
+  done
+  check_bad_address ILUNE_ALLOW_PASSWORD_GRANT yes
 }
 
 # sign_in creates a local account, makes it the administrator with a bootstrap token, and
@@ -306,6 +331,7 @@ main() {
   seed_vault
   check_addresses
   check_bad_addresses
+  check_password_grant
   sign_in
   configure_scanner
   scan

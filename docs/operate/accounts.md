@@ -145,13 +145,27 @@ docker compose -f deploy/compose.yaml up -d dex ilune-server
 other value. Keep the setting identical on both `dex` and `ilune-server` if deploying outside
 Compose.
 
-On their next sign-in, each local user scans a QR code to enroll an authenticator app. Enabling
-`ILUNE_REQUIRE_TOTP` also disables Dex's OAuth2 `password` grant; sign in through the web interface
-and create an API token under **Your settings** when running `curl` commands:
+On their next sign-in, each local user scans a QR code to enroll an authenticator app. While
+`ILUNE_REQUIRE_TOTP=true`, Dex's OAuth2 [`password` grant](#allow-the-password-grant) stays off.
+For `curl` commands, sign in through the web interface and create an API token under
+**Your settings**:
 
 ```sh
 printf 'API token: '; stty -echo; read -r token; stty echo; echo
 ```
+
+## Allow the password grant
+
+Dex's OAuth2 `password` grant lets a script get a token with a local account's email and password,
+without a browser. It is off by default. For scripts that call the API, use an API token instead.
+
+To turn the grant on, set `ILUNE_ALLOW_PASSWORD_GRANT=true` in `deploy/.env` and create `dex` again
+with `docker compose -f deploy/compose.yaml up -d dex`. The grant never asks for a one-time code,
+so it stays off while `ILUNE_REQUIRE_TOTP=true`. Dex does not start if
+`ILUNE_ALLOW_PASSWORD_GRANT` is set to anything other than `true` or `false`.
+
+Leaving the grant off does not protect local accounts from password guessing, because the sign-in
+page accepts passwords too.
 
 ## Reset a password or lost authenticator
 
