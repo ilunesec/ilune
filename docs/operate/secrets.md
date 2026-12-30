@@ -84,6 +84,29 @@ Administrator (API tokens cannot rotate scanner tokens):
     docker compose -f deploy/compose.yaml --profile scanner up -d --force-recreate ilune-scanner
     ```
 
+### If a scanner token leaks
+
+Replace the token and stop the old one in the same step. Do not select **Revoke** on the scanner's
+only token first: that retires the scanner, and a retired scanner cannot be brought back.
+
+1. In the **Replace token** panel, select **The old token has leaked. Stop it now.** With the API,
+   send `{"revoke_earlier_tokens": true}` as the body of the request above. You can do this even if
+   someone else created the token.
+
+    All earlier tokens of the scanner stop working at once. A running upload stops, and the scanner
+    fails until it has the new token. The scanner and the scans requested of it stay.
+
+2. Put the new token in place, as in step 2 above.
+
+3. Check what the old token was used for:
+
+    - Under **Scanner & Sources** > **History**, open each run that the scanner uploaded since the
+      leak, and check where it came from. If a run is not yours, the inventory of that source may be
+      wrong: scan it again.
+    - Ask an Administrator to check **User management** > **Audit log** for **Uploaded a scan**,
+      **Made a request Ilune refused** and **Used a revoked token**. The audit log does not record
+      the scanner's check-ins.
+
 ## Replace a source's credential
 
 Source credentials live exclusively on scanner hosts (`ilune.yaml`, mounted key files, or scanner

@@ -315,12 +315,13 @@ paths:
       summary: Give a scanner a new token
       description: |
         The scanner's earlier tokens keep working for 24 hours at most, so
-        the pipeline's secret can be updated without a refused run. Only a
-        signed-in Operator or Administrator can.
+        the pipeline's secret can be updated without a refused run. With
+        revoke_earlier_tokens they are revoked at once. Only a signed-in
+        Operator or Administrator can.
       requestBody:
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/NewScannerToken" }
+            schema: { $ref: "#/components/schemas/ScannerTokenReplacement" }
       responses:
         "201":
           description: The new token. Its value is shown only in this response.
@@ -1989,6 +1990,18 @@ components:
       type: object
       properties:
         expires_in_days: { type: integer, minimum: 1, maximum: 90, default: 90 }
+
+    ScannerTokenReplacement:
+      allOf:
+        - $ref: "#/components/schemas/NewScannerToken"
+        - type: object
+          properties:
+            revoke_earlier_tokens:
+              type: boolean
+              default: false
+              description: |
+                For a token that has leaked. The scanner's earlier tokens stop
+                working at once, also for a run that is uploading.
 
     CreatedScanner:
       type: object

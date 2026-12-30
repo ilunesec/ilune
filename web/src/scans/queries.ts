@@ -79,17 +79,20 @@ export function useAddScanner() {
   });
 }
 
-/** The response contains the new token. The earlier tokens expire within a day. */
+/**
+ * The response contains the new token. The earlier tokens expire within a day, or at once if one
+ * has leaked.
+ */
 export function useReplaceScannerToken(id: string) {
   const { api } = useServices();
   const client = useQueryClient();
   return useMutation({
     ...SHOWN_ONCE,
-    mutationFn: async (days: number) =>
+    mutationFn: async ({ days, leaked }: { days: number; leaked: boolean }) =>
       unwrap(
         await api.POST("/scanners/{id}/token", {
           params: { path: { id } },
-          body: { expires_in_days: days },
+          body: { expires_in_days: days, revoke_earlier_tokens: leaked },
         }),
       ),
     onSuccess: () => {
