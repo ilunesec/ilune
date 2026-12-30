@@ -72,19 +72,132 @@ To recover access after an issuer URL change:
 ## Run behind a reverse proxy
 
 Because `deploy/compose.yaml` binds container ports to `127.0.0.1`, serving Ilune to other hosts or
-over IPv6 (`[::1]`) requires an HTTPS reverse proxy in front of `ilune-server` and Dex:
+over IPv6 (`[::1]`) requires an HTTPS reverse proxy in front of `ilune-server` and Dex. These steps
+use Nginx on the Docker host, with one host name for both.
 
-1. End TLS at your reverse proxy and forward traffic for `ILUNE_WEB_URL` to
-   `127.0.0.1:<ILUNE_WEB_PORT>` and traffic for `ILUNE_DEX_URL` (or the `/dex` path if sharing one
-   hostname, such as `https://ilune.example.com` and `ILUNE_DEX_URL=https://ilune.example.com`) to
-   `127.0.0.1:<ILUNE_DEX_PORT>`.
-2. Set `ILUNE_TRUSTED_PROXIES` on `ilune-server` (via a Compose override file) to a comma-separated
-   list of the addresses or CIDR ranges your reverse proxy connects from, as `ilune-server` sees
-   them. Ilune then records the client IP from `X-Forwarded-For` for each upload rather than the
-   proxy address. Docker can translate the source address of a connection to a published port, so
-   this address is not always `127.0.0.1`, even when the proxy runs on the Docker host. To find it,
-   upload a scan through the proxy before setting the variable. Then open the run from
-   **Scanner & Sources** > **History** and read **IP address** under **Seen by Ilune**.
+1. Set both addresses in `deploy/.env`, then re-create the services. On an install that people
+   already use, read [Recover after changing `ILUNE_DEX_URL`](#recover-after-changing-ilune_dex_url)
+   first.
+
+    ```sh
+    printf '\nILUNE_WEB_URL=https://ilune.example.com\nILUNE_DEX_URL=https://ilune.example.com\n' \
+      >> deploy/.env
+    docker compose -f deploy/compose.yaml up -d --wait
+    ```
+
+2. Save this file as `/etc/nginx/conf.d/ilune.conf`. Replace the host name and the certificate
+   paths, and the ports if you changed `ILUNE_WEB_PORT` or `ILUNE_DEX_PORT`. Then run
+   `nginx -t` and reload Nginx.
+
+    ```nginx
+    # Only POST requests are counted, because they carry the guesses. An empty key is not limited.
+    map $request_method $ilune_attempt {
+        POST    $binary_remote_addr;
+        default "";
+    }
+    limit_req_zone $binary_remote_addr zone=ilune_api:10m      rate=20r/s;
+    limit_req_zone $binary_remote_addr zone=ilune_sign_in:10m  rate=1r/s;
+    limit_req_zone $ilune_attempt      zone=ilune_attempts:10m rate=10r/m;
+
+    server {
+        listen 80;
+        listen [::]:80;
+        server_name ilune.example.com;
+        return 301 https://$host$request_uri;
+    }
+
+    server {
+        listen 443 ssl;
+        listen [::]:443 ssl;
+        server_name ilune.example.com;
+
+        ssl_certificate     /etc/nginx/tls/fullchain.pem;
+        ssl_certificate_key /etc/nginx/tls/privkey.pem;
+
+        add_header Strict-Transport-Security "max-age=31536000" always;
+
+        proxy_http_version 1.1;
+        proxy_set_header Host            $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        limit_req_status 429;
+
+        # The web interface.
+        location / {
+            proxy_pass http://127.0.0.1:8080;
+        }
+
+        location /api/v1/ {
+            limit_req zone=ilune_api burst=100 nodelay;
+            proxy_pass http://127.0.0.1:8080;
+        }
+
+        # Scan uploads can be large and slow. Nginx passes them on as they arrive,
+        # so Ilune refuses a bad token before the file is received.
+        location ~ ^/api/v1/sources/[^/]+/uploads$ {
+            limit_req zone=ilune_api burst=100 nodelay;
+            client_max_body_size    1g;
+            proxy_request_buffering off;
+            proxy_send_timeout      31m;
+            proxy_read_timeout      31m;
+            proxy_pass http://127.0.0.1:8080;
+        }
+
+        location /dex/ {
+            proxy_pass http://127.0.0.1:15556;
+        }
+
+        # Sign-in: /dex/auth, /dex/auth/local/login (password), /dex/mfa/totp
+        # (one-time code) and /dex/token.
+        location ~ ^/dex/(auth|mfa|token|device) {
+            limit_req zone=ilune_sign_in  burst=30 nodelay;
+            limit_req zone=ilune_attempts burst=10 nodelay;
+            proxy_pass http://127.0.0.1:15556;
+        }
+    }
+    ```
+
+    The `Strict-Transport-Security` header tells browsers to use only HTTPS for this host name for a
+    year.
+
+3. Set `ILUNE_TRUSTED_PROXIES` on `ilune-server` to the address Nginx connects from, so that Ilune
+   records each client's address and not the proxy's. Docker can translate the source address of a
+   connection to a published port, so this is not always `127.0.0.1`. To find it, upload a scan
+   through the proxy, open the run from **Scanner & Sources** > **History** and read **IP address**
+   under **Seen by Ilune**. Put the address in a file such as `deploy/compose.proxy.yaml`, and add
+   `-f deploy/compose.proxy.yaml` to your `docker compose` commands from now on:
+
+    ```yaml
+    services:
+      ilune-server:
+        environment:
+          ILUNE_TRUSTED_PROXIES: 172.18.0.1
+    ```
+
+With another proxy, do the same: end TLS, forward `/dex` to Dex and everything else to
+`ilune-server`, append the client's address to `X-Forwarded-For`, and set the same limits.
+
+### Before you open Ilune to the internet
+
+Use an [external sign-in provider](../sign-in/index.md) with multi-factor authentication, or set
+[`ILUNE_REQUIRE_TOTP=true`](accounts.md#require-a-one-time-code) for local accounts. The bundled Dex
+does not limit sign-in attempts or lock accounts. The limits in the example slow down the guessing
+of passwords and one-time codes, but do not stop it.
+
+Each client address can send 10 sign-in `POST` requests a minute, with 10 more at once. One sign-in
+sends up to three. If people who share an address get HTTP `429 Too Many Requests`, raise `rate` or
+`burst`.
+
+### Uploads fail with 413 or 504
+
+By default, Nginx refuses a request larger than 1 MB and waits 60 seconds for an answer. Scans are
+often larger and can take longer. `ilune` then reports one of these errors:
+
+- `413 Request Entity Too Large`: raise `client_max_body_size`. Ilune accepts up to 1 GiB.
+- `504 Gateway Timeout` (`504 Gateway Time-out` in a browser): raise `proxy_read_timeout`. Ilune
+  takes up to 30 minutes for an upload. Check the source's run history before you upload again.
+
+The example sets both for the upload path only. If you still see an error, check any load balancer
+or other proxy in front of Nginx.
 
 ## Size the database
 
@@ -146,3 +259,44 @@ services:
 returning HTTP `503` if exceeded. Stream ingestion, background scheduling, schema migrations, and
 `ilune-server import` run without statement timeouts because large uploads take several minutes. Do
 not set a role-wide `statement_timeout` on the `ilune` PostgreSQL role.
+
+## Use an external PostgreSQL
+
+`ilune-server` can keep the inventory in a PostgreSQL 17 or later server of your own. The bundled
+`postgres` service still runs, because Dex uses it.
+
+1. On your server, create the role and its database. The role must not be a superuser or have
+   `BYPASSRLS`, and `ilune-server` refuses to start if it is. Give it the password that
+   `ILUNE_DB_PASSWORD` has in `deploy/.env`.
+
+    ```sql
+    CREATE ROLE ilune LOGIN PASSWORD 'replace-with-the-password';
+    CREATE DATABASE ilune OWNER ilune;
+    ```
+
+2. Save the certificate of the CA that signed the database server's certificate as
+   `deploy/database-ca.pem`. The server's user in the container must be able to read it:
+   `chmod 644 deploy/database-ca.pem`.
+
+3. Save this file as `deploy/compose.database.yaml`, with your server's host name. It must be a name
+   that the server's certificate lists.
+
+    ```yaml
+    services:
+      ilune-server:
+        environment:
+          ILUNE_DATABASE_URL: "postgres://ilune:${ILUNE_DB_PASSWORD}@db.example.com:5432/ilune\
+            ?sslmode=verify-full&sslrootcert=/etc/ilune/database-ca.pem"
+        volumes:
+          - ./database-ca.pem:/etc/ilune/database-ca.pem:ro
+    ```
+
+4. Start the stack with both files, and use both in later `docker compose` commands:
+
+    ```sh
+    docker compose -f deploy/compose.yaml -f deploy/compose.database.yaml up -d --wait
+    ```
+
+`sslmode=verify-full` encrypts the connection and checks the server's certificate and host name.
+Ilune does not move data from the bundled database, so set this up on a new install, before anyone
+signs in. Back up the database on your server too.

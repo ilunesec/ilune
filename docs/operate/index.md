@@ -15,6 +15,7 @@ repository root. API examples authenticate with a bearer token in `$token`, crea
 | Customize ports, external URLs, reverse proxies, and PostgreSQL sizing | [Configure the deployment](configure.md) |
 | Grant user roles, manage local accounts, require TOTP, or recover admin access | [Manage users and access](accounts.md) |
 | Monitor readiness probes, scheduler state, and container logs | [Check health](health.md) |
+| Alert on findings, expiring secrets, and failed scans from your own tools | [Watch Ilune with your own monitoring](monitoring.md) |
 | Diagnose partial, skipped, failed, or threshold-held scans | [Investigate a scan](scans.md) |
 | Rotate database passwords, API tokens, scanner tokens, and source credentials | [Rotate secrets](secrets.md) |
 | Back up and restore the `ilune` and `dex` PostgreSQL databases | [Back up and restore](backup.md) |

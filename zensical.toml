@@ -35,6 +35,7 @@ nav = [
     "operate/configure.md",
     "operate/accounts.md",
     "operate/health.md",
+    "operate/monitoring.md",
     "operate/scans.md",
     "operate/secrets.md",
     "operate/backup.md",
