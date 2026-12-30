@@ -159,7 +159,7 @@ without a browser. It is off by default. For scripts that call the API, use an A
 To turn the grant on, set `ILUNE_ALLOW_PASSWORD_GRANT=true` in `deploy/.env` and create `dex` again
 with `docker compose -f deploy/compose.yaml up -d dex`. The grant never asks for a one-time code,
 so it stays off while `ILUNE_REQUIRE_TOTP=true`. Dex does not start if
-`ILUNE_ALLOW_PASSWORD_GRANT` is anything other than `true`, `false` or unset.
+`ILUNE_ALLOW_PASSWORD_GRANT` is set to anything other than `true` or `false`.
 
 Leaving the grant off does not protect local accounts from password guessing, because the sign-in
 page accepts passwords too.
