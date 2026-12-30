@@ -232,8 +232,9 @@ export interface paths {
         /**
          * Give a scanner a new token
          * @description The scanner's earlier tokens keep working for 24 hours at most, so
-         *     the pipeline's secret can be updated without a refused run. Only a
-         *     signed-in Operator or Administrator can.
+         *     the pipeline's secret can be updated without a refused run. With
+         *     revoke_earlier_tokens they are revoked at once. Only a signed-in
+         *     Operator or Administrator can.
          */
         post: operations["replaceScannerToken"];
         delete?: never;
@@ -1282,6 +1283,14 @@ export interface components {
         NewScannerToken: {
             /** @default 90 */
             expires_in_days: number;
+        };
+        ScannerTokenReplacement: components["schemas"]["NewScannerToken"] & {
+            /**
+             * @description For a token that has leaked. The scanner's earlier tokens stop
+             *     working at once, also for a run that is uploading.
+             * @default false
+             */
+            revoke_earlier_tokens: boolean;
         };
         CreatedScanner: {
             scanner: components["schemas"]["Scanner"];
@@ -2875,7 +2884,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["NewScannerToken"];
+                "application/json": components["schemas"]["ScannerTokenReplacement"];
             };
         };
         responses: {

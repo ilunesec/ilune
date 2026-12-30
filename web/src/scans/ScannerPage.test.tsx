@@ -338,7 +338,10 @@ describe("replacing a scanner's token", () => {
     expect(within(once).getByText(SECRET)).toBeInTheDocument();
     expect(within(once).getByText("scanner ci-runner")).toBeInTheDocument();
     expect(screen.getByText(/stop working by 17 Nov 2026, 10:00 UTC/)).toBeInTheDocument();
-    expect(await bodyOf(plane, `POST /scanners/${ID}/token`)).toEqual({ expires_in_days: 30 });
+    expect(await bodyOf(plane, `POST /scanners/${ID}/token`)).toEqual({
+      expires_in_days: 30,
+      revoke_earlier_tokens: false,
+    });
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByText(SECRET)).not.toBeInTheDocument();
     await waitFor(() => expect(cachesHold(client, SECRET)).toBe(false));
@@ -369,6 +372,32 @@ describe("replacing a scanner's token", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "No token created: Only a signed-in Operator can.",
     );
+  });
+});
+
+describe("replacing a leaked scanner token", () => {
+  it("stops a leaked token at once, and says it no longer works", async () => {
+    const plane = controlPlane(operator, scanner, {
+      [`POST /scanners/${ID}/token`]: { status: 201, body: created },
+    });
+    renderApp(page, { controlPlane: plane });
+    await userEvent.click(await screen.findByRole("button", { name: "Replace token" }));
+    const leaked = screen.getByRole("checkbox", {
+      name: "The old token has leaked. Stop it now.",
+    });
+    expect(leaked).not.toBeChecked();
+    expect(screen.getByText(/keeps working for 24 hours/)).toBeInTheDocument();
+    await userEvent.click(leaked);
+    expect(screen.queryByText(/keeps working for 24 hours/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Create new token" }));
+    expect(
+      await screen.findByText(`The earlier tokens of ${scanner.name} no longer work.`),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/stop working by/)).not.toBeInTheDocument();
+    expect(await bodyOf(plane, `POST /scanners/${ID}/token`)).toEqual({
+      expires_in_days: 90,
+      revoke_earlier_tokens: true,
+    });
   });
 });
 

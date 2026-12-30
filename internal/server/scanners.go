@@ -120,15 +120,17 @@ func (h *handlers) ReplaceScannerToken(
 	ctx context.Context, request apiserver.ReplaceScannerTokenRequestObject,
 ) (apiserver.ReplaceScannerTokenResponseObject, error) {
 	var days *int
+	revokeEarlier := false
 	if request.Body != nil {
 		days = request.Body.ExpiresInDays
+		revokeEarlier = isTrue(request.Body.RevokeEarlierTokens)
 	}
 	lifetime, err := tokenLifetime(days)
 	if err != nil {
 		return nil, err
 	}
 	p := principalFrom(ctx)
-	created, err := h.access.ReplaceScannerToken(ctx, p, request.Id, lifetime)
+	created, err := h.access.ReplaceScannerToken(ctx, p, request.Id, lifetime, revokeEarlier)
 	if err != nil {
 		return nil, scannerError(err)
 	}

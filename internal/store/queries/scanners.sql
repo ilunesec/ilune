@@ -91,9 +91,11 @@ WHERE s.retired_at IS NULL
 ORDER BY s.id
 FOR UPDATE OF s;
 
--- name: RevokeScannerTokens :exec
+-- name: RevokeScannerTokens :many
+-- usable is false for a token that had already expired.
 UPDATE api_tokens SET revoked_at = now()
-WHERE scanner_id = sqlc.arg(scanner_id) AND revoked_at IS NULL;
+WHERE scanner_id = sqlc.arg(scanner_id) AND revoked_at IS NULL
+RETURNING id, (expires_at > now())::boolean AS usable;
 
 -- name: ShortenScannerTokens :exec
 -- Makes the scanner's tokens expire at until, so that a replaced token keeps

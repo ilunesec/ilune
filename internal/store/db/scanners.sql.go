@@ -752,14 +752,36 @@ func (q *Queries) RetireScannersWithoutTokens(ctx context.Context, tokenIds []uu
 	return items, nil
 }
 
-const revokeScannerTokens = `-- name: RevokeScannerTokens :exec
+const revokeScannerTokens = `-- name: RevokeScannerTokens :many
 UPDATE api_tokens SET revoked_at = now()
 WHERE scanner_id = $1 AND revoked_at IS NULL
+RETURNING id, (expires_at > now())::boolean AS usable
 `
 
-func (q *Queries) RevokeScannerTokens(ctx context.Context, scannerID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, revokeScannerTokens, scannerID)
-	return err
+type RevokeScannerTokensRow struct {
+	ID     uuid.UUID
+	Usable bool
+}
+
+// usable is false for a token that had already expired.
+func (q *Queries) RevokeScannerTokens(ctx context.Context, scannerID pgtype.UUID) ([]RevokeScannerTokensRow, error) {
+	rows, err := q.db.Query(ctx, revokeScannerTokens, scannerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RevokeScannerTokensRow{}
+	for rows.Next() {
+		var i RevokeScannerTokensRow
+		if err := rows.Scan(&i.ID, &i.Usable); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const scanRequestAsksOverride = `-- name: ScanRequestAsksOverride :one

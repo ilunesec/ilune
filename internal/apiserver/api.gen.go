@@ -2375,6 +2375,15 @@ type ScannerSource struct {
 // uploaded it since that ping.
 type ScannerSourceState string
 
+// ScannerTokenReplacement defines model for ScannerTokenReplacement.
+type ScannerTokenReplacement struct {
+	ExpiresInDays *int `json:"expires_in_days,omitempty"`
+
+	// RevokeEarlierTokens For a token that has leaked. The scanner's earlier tokens stop
+	// working at once, also for a run that is uploading.
+	RevokeEarlierTokens *bool `json:"revoke_earlier_tokens,omitempty"`
+}
+
 // Schedule defines model for Schedule.
 type Schedule struct {
 	Enabled       bool `json:"enabled"`
@@ -3111,7 +3120,7 @@ type UpdateScannerJSONRequestBody = ScannerSettings
 type RequestScannerScansJSONRequestBody = ScannerScanRequest
 
 // ReplaceScannerTokenJSONRequestBody defines body for ReplaceScannerToken for application/json ContentType.
-type ReplaceScannerTokenJSONRequestBody = NewScannerToken
+type ReplaceScannerTokenJSONRequestBody = ScannerTokenReplacement
 
 // CreateSignInProviderJSONRequestBody defines body for CreateSignInProvider for application/json ContentType.
 type CreateSignInProviderJSONRequestBody = SignInProviderSettings
