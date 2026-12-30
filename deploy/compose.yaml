@@ -22,11 +22,18 @@ name: ilune
 #   - ilune-scanner: ILUNE_SCANNER_USER, 1000 by default. Keep it a user other than root.
 #
 # Every service has a read-only root filesystem, and what it must write goes to a volume or a tmpfs.
+# Every service also drops all Linux capabilities and cannot gain new privileges. Only postgres adds
+# some back.
 # PostgreSQL's memory and settings come from deploy/.env, with defaults sized by the load test
 # (docs/contribute/load-test.md). The other limits are first estimates. If a service is killed or
 # slowed at its limit, raise the limit in a Compose file of your own, added with a second -f. If you
 # raise the memory of ilune-server or the scanner, raise its GOMEMLIMIT too.
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
 x-service: &service
+  <<: *hardening
   restart: unless-stopped
   read_only: true
   logging:
@@ -77,8 +84,10 @@ services:
     tmpfs:
       - /var/run/postgresql
       - /tmp
-    ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    # The image starts as root. It needs CHOWN and DAC_OVERRIDE to prepare the data folder, which
+    # belongs to the postgres user, and SETUID and SETGID to switch to that user. Its first chmod of
+    # that folder is refused and logged, and it repeats it as the postgres user.
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
     healthcheck:
       # Check over TCP, as postgres-setup connects. On a new volume, the image first runs a
       # temporary server that answers only on its socket.
@@ -94,6 +103,7 @@ services:
   # Creates the ilune and dex roles and databases that do not exist yet, then
   # exits. It runs on every start, so an existing volume gains new ones.
   postgres-setup:
+    <<: *hardening
     image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     entrypoint: ["bash", "/init.sh"]
     user: "70:70"  # postgres
@@ -120,6 +130,7 @@ services:
   # dex-certs volume first. Use their CA for this link only, because Dex accepts any client
   # certificate that the CA signed.
   dex-certs:
+    <<: *hardening
     image: &server-image ghcr.io/ilunesec/ilune-server:0.0.0-unreleased
     build: *ilune-build
     command: ["dex-certs", "--dir", "/home/nonroot"]

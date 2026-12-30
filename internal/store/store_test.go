@@ -20,7 +20,8 @@ import (
 
 // testDatabaseVariable holds the URL of the test database. The role must own the
 // database and must not be a superuser. deploy/compose.yaml creates such a
-// database, with the password set as ILUNE_DB_PASSWORD in deploy/.env:
+// database, with the password set as ILUNE_DB_PASSWORD in deploy/.env, and
+// deploy/compose.dev.yaml publishes its port:
 //
 //	ILUNE_TEST_DATABASE_URL=postgres://ilune:<password>@127.0.0.1:5432/ilune_test?sslmode=disable
 const testDatabaseVariable = "ILUNE_TEST_DATABASE_URL"

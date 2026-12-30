@@ -13,7 +13,7 @@ URLs:
 | --- | --- | --- |
 | `ILUNE_WEB_PORT` | `8080` | Host port mapped to `ilune-server` (serves the web interface and HTTP API) |
 | `ILUNE_DEX_PORT` | `15556` | Host port mapped to the bundled Dex OpenID Connect service |
-| `POSTGRES_PORT` | `5432` | Host port mapped to PostgreSQL |
+| `POSTGRES_PORT` | `5432` | Development only: host port that `deploy/compose.dev.yaml` maps to PostgreSQL |
 | `ILUNE_WEB_URL` | `http://localhost:<ILUNE_WEB_PORT>` | External URL where users open Ilune in a browser and where Dex redirects after sign-in |
 | `ILUNE_DEX_URL` | `http://localhost:<ILUNE_DEX_PORT>` | External base URL for Dex (Dex's OIDC issuer URL is `<ILUNE_DEX_URL>/dex`) |
 | `COMPOSE_PROJECT_NAME` | `ilune` | Docker Compose project prefix for container and volume names |
@@ -36,7 +36,7 @@ To run an isolated test stack alongside your primary deployment, set a distinct 
 port range in the second checkout's `deploy/.env`:
 
 ```sh
-printf '\nCOMPOSE_PROJECT_NAME=ilune-test\nILUNE_WEB_PORT=9080\nILUNE_DEX_PORT=9556\nPOSTGRES_PORT=9432\n' \
+printf '\nCOMPOSE_PROJECT_NAME=ilune-test\nILUNE_WEB_PORT=9080\nILUNE_DEX_PORT=9556\n' \
   >> deploy/.env
 docker compose -f deploy/compose.yaml up -d --remove-orphans --wait
 ```
