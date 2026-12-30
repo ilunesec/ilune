@@ -44,9 +44,9 @@ export function PageCrash() {
           </p>
         </div>
       </div>
-      <p>
+      <div className="inline actions">
         <Actions />
-      </p>
+      </div>
     </div>
   );
 }
