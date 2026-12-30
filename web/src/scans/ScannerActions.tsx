@@ -107,24 +107,21 @@ function earlierUntil(earlier: string | undefined, created: string): string | un
   return new Date(Math.min(Date.parse(earlier), Date.parse(created) + DAY_MS)).toISOString();
 }
 
-function EarlierNote(props: { name: string; until: string | undefined }) {
-  return (
-    <p className="nogap">
-      {props.until === undefined
-        ? `${props.name} had no usable token, so this one is its only one.`
-        : `The earlier tokens of ${props.name} stop working by ${formatDateTime(props.until)}.`}
-    </p>
-  );
+function earlierText(name: string, until: string | undefined, stopped: boolean): string {
+  if (stopped) return `The earlier tokens of ${name} no longer work.`;
+  if (until === undefined) return `${name} had no usable token, so this one is its only one.`;
+  return `The earlier tokens of ${name} stop working by ${formatDateTime(until)}.`;
 }
 
 /**
- * Replaces the token. The new one is shown once, and the earlier ones keep working for a day at
- * most.
+ * Replaces the token. The new one is shown once. The earlier ones keep working for a day at most,
+ * or stop at once if the old one has leaked.
  */
 function TokenPanel({ scanner, onClose }: { scanner: Scanner; onClose: () => void }) {
   const [days, setDays] = useState(90);
   // The newest usable token's expiry at the time the new one was requested. The page then reloads.
   const [earlier, setEarlier] = useState<string | undefined>(undefined);
+  const [leaked, setLeaked] = useState(false);
   const replace = useReplaceScannerToken(scanner.id);
   const close = () => {
     replace.reset();
@@ -134,7 +131,9 @@ function TokenPanel({ scanner, onClose }: { scanner: Scanner; onClose: () => voi
     return (
       <section className="add-scn" aria-label="Replace the token">
         <ShownOnce token={replace.data} onDone={close}>
-          <EarlierNote name={scanner.name} until={earlierUntil(earlier, replace.data.created_at)} />
+          <p className="nogap">
+            {earlierText(scanner.name, earlierUntil(earlier, replace.data.created_at), leaked)}
+          </p>
         </ShownOnce>
       </section>
     );
@@ -143,12 +142,29 @@ function TokenPanel({ scanner, onClose }: { scanner: Scanner; onClose: () => voi
     <section className="add-scn" aria-label="Replace the token">
       <p className="sub-h caps">Replace the token</p>
       <p className="intro">
-        Ilune creates a new token and shows it once. The current one keeps working for 24 hours at
-        most, so you can update the scanner&apos;s secret without a refused upload.
+        Ilune creates a new token and shows it once.
+        {leaked
+          ? null
+          : " The current one keeps working for 24 hours at most, so you can update the scanner's" +
+            " secret without a refused upload."}
       </p>
       <div className="form form-row">
         <TokenDaysField days={days} locked={replace.isPending} onChange={setDays} />
       </div>
+      <label className="inline">
+        <input
+          type="checkbox"
+          checked={leaked}
+          disabled={replace.isPending}
+          onChange={(event) => setLeaked(event.currentTarget.checked)}
+        />{" "}
+        The old token has leaked. Stop it now.
+      </label>
+      {leaked ? (
+        <p className="muted fineprint">
+          A running upload stops, and the scanner fails until it has the new token.
+        </p>
+      ) : null}
       <div className="inline actions">
         <button
           type="button"
@@ -156,7 +172,7 @@ function TokenPanel({ scanner, onClose }: { scanner: Scanner; onClose: () => voi
           disabled={replace.isPending}
           onClick={() => {
             setEarlier(scanner.token_expires_at);
-            replace.mutate(days);
+            replace.mutate({ days, leaked });
           }}
         >
           {replace.isPending ? "Creating…" : "Create new token"}

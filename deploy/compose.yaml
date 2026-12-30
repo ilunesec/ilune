@@ -2,7 +2,8 @@
 # The database passwords come from deploy/.env, and Compose refuses to start without them. The
 # install guide (docs/get-started/install.md) shows how to create the file. Dex starts with no
 # accounts, and the guide creates the first one. For development, add compose.dev.yaml with a second
-# -f. It adds a development user with a password that is public.
+# -f. It adds a development user with a password that is public, and lets the web UI's development
+# server call the API.
 #
 # deploy/.env also sets the addresses people reach the stack at and the ports it publishes
 # (deploy/.env.example lists them). COMPOSE_PROJECT_NAME there replaces the name below. Every
@@ -21,11 +22,18 @@ name: ilune
 #   - ilune-scanner: ILUNE_SCANNER_USER, 1000 by default. Keep it a user other than root.
 #
 # Every service has a read-only root filesystem, and what it must write goes to a volume or a tmpfs.
+# Every service also drops all Linux capabilities and cannot gain new privileges. Only postgres adds
+# some back.
 # PostgreSQL's memory and settings come from deploy/.env, with defaults sized by the load test
 # (docs/contribute/load-test.md). The other limits are first estimates. If a service is killed or
 # slowed at its limit, raise the limit in a Compose file of your own, added with a second -f. If you
 # raise the memory of ilune-server or the scanner, raise its GOMEMLIMIT too.
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
 x-service: &service
+  <<: *hardening
   restart: unless-stopped
   read_only: true
   logging:
@@ -37,6 +45,11 @@ x-service: &service
 # The control plane image also creates the certificates for Dex. The version arguments name the
 # build in ilune-server --version and the health report. Set them from the checkout before you
 # build, as docs/operate/upgrade.md shows. If they are not set, the build is dev with no commit.
+#
+# The control plane and scanner images have a fixed version, which changes with each release
+# (CONTRIBUTING.md). Compose downloads that image, and builds it from this checkout if it cannot.
+# A build made here keeps the release's name (docs/operate/upgrade.md). 0.0.0-unreleased stands
+# until the first release.
 x-ilune-build: &ilune-build
   context: ..
   dockerfile: deploy/Dockerfile
@@ -71,8 +84,10 @@ services:
     tmpfs:
       - /var/run/postgresql
       - /tmp
-    ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    # The image starts as root. It needs CHOWN and DAC_OVERRIDE to prepare the data folder, which
+    # belongs to the postgres user, and SETUID and SETGID to switch to that user. Its first chmod of
+    # that folder is refused and logged, and it repeats it as the postgres user.
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
     healthcheck:
       # Check over TCP, as postgres-setup connects. On a new volume, the image first runs a
       # temporary server that answers only on its socket.
@@ -88,6 +103,7 @@ services:
   # Creates the ilune and dex roles and databases that do not exist yet, then
   # exits. It runs on every start, so an existing volume gains new ones.
   postgres-setup:
+    <<: *hardening
     image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     entrypoint: ["bash", "/init.sh"]
     user: "70:70"  # postgres
@@ -114,6 +130,8 @@ services:
   # dex-certs volume first. Use their CA for this link only, because Dex accepts any client
   # certificate that the CA signed.
   dex-certs:
+    <<: *hardening
+    image: &server-image ghcr.io/ilunesec/ilune-server:0.0.0-unreleased
     build: *ilune-build
     command: ["dex-certs", "--dir", "/home/nonroot"]
     read_only: true
@@ -138,9 +156,11 @@ services:
       DEX_API_SESSIONS_IDENTITIES_CRUD: "true"
       # Lets administrators add and change sign-in providers in Ilune (User management, Sign-in).
       DEX_API_CONNECTORS_CRUD: "true"
-      # ILUNE_REQUIRE_TOTP=true requires a one-time code from local accounts at every sign-in. It
-      # also turns off the password grant, which scripts use to sign in without a browser.
+      # ILUNE_REQUIRE_TOTP=true requires a one-time code from local accounts at every sign-in.
       ILUNE_REQUIRE_TOTP: ${ILUNE_REQUIRE_TOTP:-false}
+      # true lets scripts sign in to a local account with the password grant, without a browser.
+      # Requiring a one-time code keeps the grant off.
+      ILUNE_ALLOW_PASSWORD_GRANT: ${ILUNE_ALLOW_PASSWORD_GRANT:-false}
       # The addresses browsers reach the web UI and Dex at. deploy/dex/config.yaml builds the
       # issuer, the allowed origins and the web UI's redirect addresses from them. Keep the
       # defaults in step with ILUNE_OIDC_ISSUER below.
@@ -186,6 +206,7 @@ services:
   # ilune-server healthcheck, which asks /readyz.
   ilune-server:
     <<: *service
+    image: *server-image
     build: *ilune-build
     command: ["--listen", "0.0.0.0:8080"]
     environment:
@@ -197,7 +218,6 @@ services:
       ILUNE_OIDC_ISSUER: ${ILUNE_DEX_URL:-http://localhost:${ILUNE_DEX_PORT:-15556}}/dex
       ILUNE_OIDC_AUDIENCE: ilune-web
       ILUNE_OIDC_KEYS_URL: http://dex:15556/dex/keys
-      ILUNE_ALLOWED_ORIGINS: http://127.0.0.1:5173
       # Local accounts, managed through Dex's admin API over mutual TLS.
       ILUNE_DEX_GRPC_ADDR: dex:5557
       ILUNE_DEX_GRPC_CA: /etc/ilune/dex/ca.crt
@@ -235,6 +255,7 @@ services:
   ilune-scanner:
     <<: *service
     profiles: [scanner]
+    image: ghcr.io/ilunesec/ilune:0.0.0-unreleased
     build:
       <<: *ilune-build
       target: scanner

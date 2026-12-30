@@ -180,7 +180,7 @@ func TestABusyCheckIsRefusedAtOnce(t *testing.T) {
 	service, carol, _, password := localPerson(t)
 	err := service.Store.InWorkspace(context.Background(), service.Workspace,
 		func(q *db.Queries) error {
-			if locked, err := q.TryLockPasswordCheck(context.Background(), carol.Actor()); err != nil ||
+			if locked, err := q.TryLockGuesses(context.Background(), carol.Actor()); err != nil ||
 				!locked {
 				t.Fatalf("hold the lock: %v, %v", locked, err)
 			}

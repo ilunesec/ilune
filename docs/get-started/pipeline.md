@@ -247,7 +247,8 @@ Every uploaded run records two provenance fields for audit visibility:
 Rotate scanner tokens before their 90-day expiration from **Scanner & Sources** > **Scanners** by
 selecting the scanner and choosing **Replace token** (or by calling
 `POST /api/v1/scanners/<scanner_id>/token`). Replaced scanner tokens remain valid for a 24-hour
-grace period so you can update `ILUNE_TOKEN` in CI without failing scheduled runs.
+grace period so you can update `ILUNE_TOKEN` in CI without failing scheduled runs. If a token has
+leaked, [stop it at once](../operate/secrets.md#if-a-scanner-token-leaks).
 
 If a script uploads manually with a role-scoped API token instead of a scanner token, mint a
 replacement token under **Your settings**, update the CI secret, and revoke the old token

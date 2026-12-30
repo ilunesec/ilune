@@ -248,6 +248,15 @@ describe("the identities list", () => {
     expect(await neverExpires("tls-cert")).not.toHaveClass("owner-warn");
   });
 
+  it("shows an expiry that is unknown as unknown", async () => {
+    const entry = { ...secret, entry: { ...secret.entry, expiry: "unknown" } };
+    renderApp("/identities", {
+      controlPlane: controlPlane({ identities: () => ({ identities: [entry], total: 1 }) }),
+    });
+    const row = (await screen.findByRole("link", { name: "db-password" })).closest("tr");
+    expect(within(row as HTMLElement).getByText("Unknown")).toBeVisible();
+  });
+
   it("lists identities and stored secrets with what needs attention", async () => {
     renderApp("/identities", { controlPlane: controlPlane() });
     const row = (await screen.findByRole("link", { name: "billing-api" })).closest("tr");

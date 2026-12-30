@@ -107,7 +107,8 @@ func (s *scan) storageKey(
 	}
 }
 
+// probeStorageAccounts gives no $top, because the list takes none.
 func (s *scan) probeStorageAccounts() error {
-	return armList(s, s.subscriptionPath()+"/providers/Microsoft.Storage/storageAccounts"+
-		"?api-version="+storageAPIVersion, func(storageAccount) error { return nil })
+	return s.readFirstPage(s.subscriptionPath() +
+		"/providers/Microsoft.Storage/storageAccounts?api-version=" + storageAPIVersion)
 }

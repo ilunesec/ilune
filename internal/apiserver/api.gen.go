@@ -1420,7 +1420,7 @@ type EntryAccess struct {
 		// Kind The kind of its latest identity record. Absent when there is none.
 		Kind *string `json:"kind,omitempty"`
 
-		// ObjectId The grantee's object. Absent when Ilune has no record of it.
+		// ObjectId The grantee's object. Absent when Ilune has no identity record of it.
 		ObjectId *openapi_types.UUID `json:"object_id,omitempty"`
 	} `json:"grantee"`
 }
@@ -2375,6 +2375,15 @@ type ScannerSource struct {
 // uploaded it since that ping.
 type ScannerSourceState string
 
+// ScannerTokenReplacement defines model for ScannerTokenReplacement.
+type ScannerTokenReplacement struct {
+	ExpiresInDays *int `json:"expires_in_days,omitempty"`
+
+	// RevokeEarlierTokens For a token that has leaked. The scanner's earlier tokens stop
+	// working at once, also for a run that is uploading.
+	RevokeEarlierTokens *bool `json:"revoke_earlier_tokens,omitempty"`
+}
+
 // Schedule defines model for Schedule.
 type Schedule struct {
 	Enabled       bool `json:"enabled"`
@@ -3111,7 +3120,7 @@ type UpdateScannerJSONRequestBody = ScannerSettings
 type RequestScannerScansJSONRequestBody = ScannerScanRequest
 
 // ReplaceScannerTokenJSONRequestBody defines body for ReplaceScannerToken for application/json ContentType.
-type ReplaceScannerTokenJSONRequestBody = NewScannerToken
+type ReplaceScannerTokenJSONRequestBody = ScannerTokenReplacement
 
 // CreateSignInProviderJSONRequestBody defines body for CreateSignInProvider for application/json ContentType.
 type CreateSignInProviderJSONRequestBody = SignInProviderSettings
@@ -6186,6 +6195,20 @@ func (response ClaimBootstrap403ApplicationProblemPlusJSONResponse) VisitClaimBo
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimBootstrap429ApplicationProblemPlusJSONResponse Problem
+
+func (response ClaimBootstrap429ApplicationProblemPlusJSONResponse) VisitClaimBootstrapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }

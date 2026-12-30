@@ -21,7 +21,8 @@ import (
 //   - 5 Docs: owned by Alice, nothing flagged, no usage record.
 func (f *inventoryFixture) uploadAttention() {
 	f.t.Helper()
-	recent := f.clock.Add(-24 * time.Hour)
+	// Recent use is judged from the time of the upload, which is now, not from the scan's date.
+	recent := time.Now().UTC().Truncate(time.Second).Add(-24 * time.Hour)
 	old := f.clock.Add(-200 * 24 * time.Hour)
 	f.upload(f.stream([]record.Line{
 		app(1, "Billing"), app(2, "payroll"), app(3, "archive"), app(4, "Cache"), app(5, "Docs"),

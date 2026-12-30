@@ -70,16 +70,16 @@ func verify(stream *streamReader, declared declaration, spooled *spool) (receive
 	for {
 		line, text, err := stream.nextWithText()
 		if errors.Is(err, io.EOF) {
-			return got, verifyTrailer(got, declared.scope)
+			return got, got.end(declared.scope)
 		}
 		if err != nil {
 			return got, err
 		}
-		isData, err := got.collect(line, declared)
+		keep, err := got.collect(line, declared)
 		if err != nil {
 			return got, err
 		}
-		if isData {
+		if keep {
 			if err := spooled.add(text); err != nil {
 				return got, err
 			}
@@ -107,6 +107,7 @@ func (s *Service) store(ctx context.Context, r *run, records *streamReader) erro
 			if err := s.applyBatch(ctx, r, sequence, batch); err != nil {
 				return err
 			}
+			s.refreshEarlyStatistics(ctx, r, sequence)
 			sequence++
 			// Cleared, so the slice's spare room keeps no stored record in memory.
 			clear(batch)
@@ -129,7 +130,7 @@ func batchFull(count, cost, next int) bool {
 }
 
 // collect checks one line against the declaration and reports whether it is a
-// data record.
+// data record to store.
 func (got *received) collect(line record.Line, declared declaration) (bool, error) {
 	if got.trailer != nil {
 		return false, errors.New("the stream continues after its trailer")
@@ -148,7 +149,7 @@ func (got *received) collect(line record.Line, declared declaration) (bool, erro
 			return false, fmt.Errorf("rejected %s %q: %w", line.LineType(), keyOf(line), err)
 		}
 		got.counts[line.LineType()]++
-		return true, nil
+		return got.keep(line), nil
 	}
 	return false, nil
 }

@@ -60,10 +60,38 @@ their first sign-in:
 
 4. Reload the browser: the user refreshes Ilune to access views permitted by their role.
 
-Unassigning a user from the application in your identity provider (or removing the provider in
-Ilune) blocks future sign-ins. To revoke their Ilune role and API tokens immediately, select
-**Delete** on their row under **User management** > **Users**, or call `DELETE /api/v1/users/role`
-with the person's `issuer` and `subject` as query parameters.
+## How long a sign-in lasts
+
+With the bundled Dex, a sign-in lasts 8 hours, for local accounts and for the external providers that
+you add to it. Then Ilune sends the person to sign in again. A form that is not sent by then is lost.
+If you connect `ilune-server` to another OIDC issuer instead of Dex, that issuer sets the time.
+
+Dex, the bundled sign-in service, also remembers the person in their browser. While it does, a new
+tab or a new sign-in needs no password, and Dex does not ask the external provider again. It forgets
+24 hours after the full sign-in, or sooner after 1 hour in which it did not sign them in. Working in
+Ilune does not count, so a page left open for 8 hours usually asks for the password again.
+
+Signing out ends what Dex remembers, but it does not cancel an ID token that was copied, such as
+one in a script. The copy works until it expires.
+
+## Take access away
+
+To stop a person at once, select **Delete** on their row under **User management** > **Users**, or
+call `DELETE /api/v1/users` with the person's `issuer` and `subject` as query parameters. This
+removes their role and revokes their API tokens. For a local account you can
+[disable it](../operate/accounts.md#create-local-accounts) instead. Ilune checks the role on every
+request, so a copied ID token loses access too.
+
+Changes in your identity provider do not reach Ilune at once:
+
+- Leaving a group there does not change the person's role in Ilune (`administrator`, `operator` or
+  `viewer`).
+- A person who is disabled there, or unassigned from the application, cannot sign in in full any
+  more. They keep their access until their current sign-in ends, which can take up to 32 hours
+  while Dex still remembers them.
+- Their API tokens keep working until they expire. Remove the role in Ilune to revoke them.
+
+Removing the provider in Ilune blocks new sign-ins through it.
 
 ## The redirect URI
 

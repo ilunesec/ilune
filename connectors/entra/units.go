@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -24,16 +26,65 @@ const usageBasisSignIn = "sign_in"
 func (s *scan) applications() error {
 	const path = "/v1.0/applications?$select=id,appId,displayName,createdDateTime," +
 		"signInAudience,publisherDomain,isDisabled,passwordCredentials,keyCredentials"
+	types := typeFilter{base: odataApplication, unknown: map[string]int{}}
 	// Each page's records are emitted before the next page is read.
-	return s.graph.pages(s.Ctx, path, func(page []json.RawMessage) error {
+	err := s.graph.pages(s.Ctx, path, func(page []json.RawMessage) error {
 		apps, err := decodeAll[application](page)
 		if err != nil {
 			return err
 		}
-		// Derived types, such as agent identity blueprints, belong to other units.
-		apps = slices.DeleteFunc(apps, func(app application) bool { return app.ODataType != "" })
-		return inChunks(s, apps, s.applicationDetails, s.application)
+		apps = slices.DeleteFunc(apps, func(app application) bool {
+			return types.otherUnit(app.ODataType)
+		})
+		return inListed(s, listing[application]{UnitApplications, apps, applicationPath},
+			s.applicationDetails, s.application)
 	})
+	if err != nil {
+		return err
+	}
+	return s.warnUnknownTypes(UnitApplications, types.unknown)
+}
+
+// typeFilter picks what a general list's unit records. Graph may leave out the
+// type of an object of the base type, or name it.
+type typeFilter struct {
+	base string
+	// unknown counts the objects of each derived type that no unit knows.
+	unknown map[string]int
+}
+
+// otherUnit reports whether an agent unit records objects of this type. An
+// unknown derived type is still an object of the base type, and no other unit
+// reads it, so leaving it out would lose it.
+func (f typeFilter) otherUnit(odataType string) bool {
+	switch odataType {
+	case "", f.base:
+		return false
+	case odataAgentBlueprint, odataAgentIdentity, odataAgentBlueprintPrincipal:
+		return true
+	default:
+		f.unknown[odataType]++
+		return false
+	}
+}
+
+func (s *scan) warnUnknownTypes(unitID string, unknown map[string]int) error {
+	for _, odataType := range slices.Sorted(maps.Keys(unknown)) {
+		err := s.Warn(record.Warning{
+			Code: "unknown_object_type", Unit: instance(unitID), Count: unknown[odataType],
+			Message: fmt.Sprintf("microsoft graph returned objects of type %s, which ilune "+
+				"does not know, so they are recorded like any other object in this area",
+				odataType),
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applicationPath(app application) string {
+	return "applications/" + string(app.ID)
 }
 
 type applicationDetails struct {
@@ -44,11 +95,11 @@ type applicationDetails struct {
 func (s *scan) applicationDetails(
 	ctx context.Context, app application,
 ) (applicationDetails, error) {
-	owners, err := collect[owner](ctx, s.graph, relatedPath("applications/"+app.ID, "owners"))
+	owners, err := collect[owner](ctx, s.graph, relatedPath(applicationPath(app), "owners"))
 	if err != nil {
 		return applicationDetails{}, err
 	}
-	path := "/v1.0/applications/" + app.ID + "/federatedIdentityCredentials"
+	path := "/v1.0/" + applicationPath(app) + "/federatedIdentityCredentials"
 	trusts, err := collect[federatedCredential](ctx, s.graph, path)
 	return applicationDetails{owners: owners, trusts: trusts}, err
 }
@@ -56,7 +107,7 @@ func (s *scan) applicationDetails(
 func (s *scan) application(app application, details applicationDetails) error {
 	unit := instance(UnitApplications)
 	key := appKey(app.AppID)
-	attrs := attributes("object_id", app.ID, "app_id", app.AppID,
+	attrs := attributes("object_id", string(app.ID), "app_id", string(app.AppID),
 		"sign_in_audience", app.SignInAudience, "publisher_domain", app.PublisherDomain)
 	// An application cannot sign in to its own tenant without a service
 	// principal.
@@ -82,7 +133,7 @@ func (s *scan) application(app application, details applicationDetails) error {
 		return err
 	}
 	holder := record.Ref{Key: key, RefKind: record.RefIdentity}
-	err = s.credentials(unit, holder, "entra-credential:"+app.AppID+"/",
+	err = s.credentials(unit, holder, appCredentialPrefix(app.AppID),
 		app.PasswordCredentials, app.KeyCredentials)
 	if err != nil {
 		return err
@@ -107,7 +158,7 @@ func disabledState(isDisabled *bool) record.SourceState {
 func (s *scan) trusts(unit record.Unit, app application, trusts []federatedCredential) error {
 	for _, fic := range trusts {
 		trust := record.Relationship{
-			Key:  "entra-fic:" + app.AppID + "/" + fic.ID,
+			Key:  "entra-fic:" + string(app.AppID) + "/" + string(fic.ID),
 			Unit: unit,
 			Rel:  record.RelFederatedWith,
 			From: record.Ref{Key: appKey(app.AppID)},
@@ -127,6 +178,20 @@ func (s *scan) trusts(unit record.Unit, app application, trusts []federatedCrede
 	return nil
 }
 
+func appCredentialPrefix(appID guid) string {
+	return "entra-credential:" + string(appID) + "/"
+}
+
+func (s *scan) principalCredentialPrefix(objectID guid) string {
+	return s.scoped("entra-credential", string(objectID)+"/")
+}
+
+// credentialRecordKey lower-cases the key ID, because a credential and its usage
+// come from different endpoints, and their keys must match.
+func credentialRecordKey(prefix, keyID string) string {
+	return strings.ToLower(prefix + keyID)
+}
+
 // credentials emits the credential metadata of an application or service
 // principal. Secret values are never part of the Graph response types.
 func (s *scan) credentials(
@@ -135,7 +200,7 @@ func (s *scan) credentials(
 ) error {
 	for _, password := range passwords {
 		err := s.credential(record.Credential{
-			Key:         keyPrefix + password.KeyID,
+			Key:         credentialRecordKey(keyPrefix, password.KeyID),
 			Unit:        unit,
 			Kind:        record.CredentialSecret,
 			Holder:      holder,
@@ -157,7 +222,7 @@ func (s *scan) credentials(
 			attrs["key_usage"] = key.Usage
 		}
 		err := s.credential(record.Credential{
-			Key:    keyPrefix + key.KeyID,
+			Key:    credentialRecordKey(keyPrefix, key.KeyID),
 			Unit:   unit,
 			Kind:   credentialKind(key),
 			Holder: holder,
@@ -204,11 +269,11 @@ var (
 // ownedBy records each owner or sponsor of an object with an owned_by
 // relationship.
 func (s *scan) ownedBy(
-	unit record.Unit, fromKey, objectID string, people []owner, as accountability,
+	unit record.Unit, fromKey string, objectID guid, people []owner, as accountability,
 ) error {
 	for _, o := range people {
 		err := s.relationship(record.Relationship{
-			Key:        s.scoped(as.namespace, objectID+"/"+o.ID),
+			Key:        s.scoped(as.namespace, string(objectID)+"/"+string(o.ID)),
 			Unit:       unit,
 			Rel:        record.RelOwnedBy,
 			From:       record.Ref{Key: fromKey},
@@ -266,14 +331,22 @@ func (s *scan) servicePrincipalUnit() error {
 	if err != nil {
 		return err
 	}
-	// Derived types, such as agent identities, belong to the agent units.
+	types := typeFilter{base: odataServicePrincipal, unknown: map[string]int{}}
 	principals = slices.DeleteFunc(slices.Clone(principals), func(sp servicePrincipal) bool {
-		return sp.ODataType != ""
+		return types.otherUnit(sp.ODataType)
 	})
 	owners := func(ctx context.Context, sp servicePrincipal) ([]owner, error) {
-		return collect[owner](ctx, s.graph, relatedPath("servicePrincipals/"+sp.ID, "owners"))
+		return collect[owner](ctx, s.graph, relatedPath(principalPath(sp), "owners"))
 	}
-	return inChunks(s, principals, owners, s.servicePrincipal)
+	objects := listing[servicePrincipal]{UnitServicePrincipals, principals, principalPath}
+	if err := inListed(s, objects, owners, s.servicePrincipal); err != nil {
+		return err
+	}
+	return s.warnUnknownTypes(UnitServicePrincipals, types.unknown)
+}
+
+func principalPath(sp servicePrincipal) string {
+	return "servicePrincipals/" + string(sp.ID)
 }
 
 func (s *scan) servicePrincipal(sp servicePrincipal, owners []owner) error {
@@ -291,15 +364,15 @@ func (s *scan) servicePrincipal(sp servicePrincipal, owners []owner) error {
 		DisplayName: sp.DisplayName,
 		SourceState: enabledState(sp.AccountEnabled),
 		Origin:      s.origin(sp.AppOwnerOrganizationID),
-		Attributes: attributes("object_id", sp.ID, "app_id", sp.AppID,
+		Attributes: attributes("object_id", string(sp.ID), "app_id", string(sp.AppID),
 			"service_principal_type", sp.ServicePrincipalType,
-			"owner_tenant_id", sp.AppOwnerOrganizationID),
+			"owner_tenant_id", string(sp.AppOwnerOrganizationID)),
 	})
 	if err != nil {
 		return err
 	}
 	holder := record.Ref{Key: key, RefKind: record.RefIdentity}
-	err = s.credentials(unit, holder, s.scoped("entra-credential", sp.ID+"/"),
+	err = s.credentials(unit, holder, s.principalCredentialPrefix(sp.ID),
 		sp.PasswordCredentials, sp.KeyCredentials)
 	if err != nil {
 		return err
@@ -317,10 +390,10 @@ func (s *scan) servicePrincipal(sp servicePrincipal, owners []owner) error {
 // instanceOf links a service principal to the application or agent blueprint
 // that it was created from.
 func (s *scan) instanceOf(
-	unit record.Unit, objectID, appID, appName, appDefinedIn string,
+	unit record.Unit, objectID, appID guid, appName, appDefinedIn string,
 ) error {
 	return s.relationship(record.Relationship{
-		Key:        s.scoped("entra-instance", objectID),
+		Key:        s.scoped("entra-instance", string(objectID)),
 		Unit:       unit,
 		Rel:        record.RelInstanceOf,
 		From:       record.Ref{Key: s.objectKey(objectID)},
@@ -343,90 +416,28 @@ func enabledState(accountEnabled *bool) record.SourceState {
 // definedIn says whether the application is registered in this tenant or
 // another, so that another tenant's application does not look like a missing
 // one.
-func (s *scan) definedIn(ownerTenant string) string {
-	switch strings.ToLower(ownerTenant) {
+func (s *scan) definedIn(ownerTenant guid) string {
+	switch ownerTenant {
 	case "":
 		return "unknown"
-	case s.tenant:
+	case guid(s.tenant):
 		return "this_tenant"
 	default:
 		return "another_tenant"
 	}
 }
 
-func (s *scan) origin(ownerTenant string) record.Origin {
+func (s *scan) origin(ownerTenant guid) record.Origin {
 	switch {
 	case ownerTenant == "":
 		return record.OriginUnknown
-	case strings.EqualFold(ownerTenant, s.tenant):
+	case ownerTenant == guid(s.tenant):
 		return record.OriginInternal
-	case slices.Contains(microsoftTenants, strings.ToLower(ownerTenant)):
+	case slices.Contains(microsoftTenants, ownerTenant):
 		return record.OriginPlatform
 	default:
 		return record.OriginThirdParty
 	}
-}
-
-// ---------------------------------------------------------------------------
-// app_permissions
-// ---------------------------------------------------------------------------
-
-func (s *scan) appPermissions() error {
-	principals, err := s.servicePrincipals()
-	if err != nil {
-		return err
-	}
-	assignments := func(ctx context.Context, sp servicePrincipal) ([]appRoleAssignment, error) {
-		path := "/v1.0/servicePrincipals/" + sp.ID + "/appRoleAssignments"
-		return collect[appRoleAssignment](ctx, s.graph, path)
-	}
-	return inChunks(s, principals, assignments,
-		func(sp servicePrincipal, granted []appRoleAssignment) error {
-			for _, assignment := range granted {
-				if err := s.appRoleGrant(sp, assignment); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
-}
-
-func (s *scan) appRoleGrant(sp servicePrincipal, assignment appRoleAssignment) error {
-	res, err := s.resource(assignment.ResourceID)
-	if err != nil {
-		return err
-	}
-	name := roleName(res, assignment.AppRoleID)
-	return s.relationship(record.Relationship{
-		Key:  s.scoped("entra-approle-assignment", assignment.ID),
-		Unit: instance(UnitAppPermissions),
-		Rel:  record.RelHasPermission,
-		From: record.Ref{Key: s.objectKey(sp.ID)},
-		To: record.Ref{
-			Key: s.objectKey(assignment.ResourceID), RefKind: record.RefIdentity,
-			DisplayName: assignment.ResourceDisplayName,
-		},
-		Attributes: map[string]any{
-			"grant": record.Ref{
-				Key:     "entra-approle:" + res.AppID + "/" + assignment.AppRoleID,
-				RefKind: record.RefDefinition, DisplayName: name,
-			},
-			"grant_kind": "application_permission",
-			"privileged": privileged(res.AppID, name),
-		},
-	})
-}
-
-func roleName(res resource, appRoleID string) string {
-	if appRoleID == defaultAccessRoleID {
-		return "default access"
-	}
-	for _, role := range res.AppRoles {
-		if role.ID == appRoleID {
-			return role.Value
-		}
-	}
-	return ""
 }
 
 // ---------------------------------------------------------------------------
@@ -438,13 +449,13 @@ func (s *scan) directoryRoles() error {
 	if err != nil {
 		return err
 	}
-	isPrincipal := map[string]bool{}
+	isPrincipal := map[guid]bool{}
 	for _, sp := range principals {
 		isPrincipal[sp.ID] = true
 	}
 	// Only the beta endpoint has isPrivileged, which is how Microsoft marks
 	// privileged roles.
-	definitions := map[string]roleDefinition{}
+	definitions := map[guid]roleDefinition{}
 	err = list(s, "/beta/roleManagement/directory/roleDefinitions?$select=id,displayName,isPrivileged",
 		func(definition roleDefinition) error {
 			definitions[definition.ID] = definition
@@ -453,21 +464,45 @@ func (s *scan) directoryRoles() error {
 	if err != nil {
 		return err
 	}
-	return list(s, "/v1.0/roleManagement/directory/roleAssignments",
+	unknown := map[guid]int{}
+	err = list(s, "/v1.0/roleManagement/directory/roleAssignments",
 		func(assignment roleAssignment) error {
 			if !isPrincipal[assignment.PrincipalID] {
 				return nil
 			}
-			return s.roleGrant(assignment, definitions[assignment.RoleDefinitionID])
+			return s.roleGrant(assignment, definitions, unknown)
 		})
+	if err != nil {
+		return err
+	}
+	warning := record.Warning{Code: "role_definition_unknown", Unit: instance(UnitDirectoryRoles)}
+	return s.warnPerObject(warning, unknown, "the role definitions that microsoft graph listed "+
+		"do not hold role %s, so its assignments lack its name and whether it is privileged")
 }
 
-func (s *scan) roleGrant(assignment roleAssignment, definition roleDefinition) error {
-	scopeKey := "entra-scope:" + s.tenant + assignment.DirectoryScopeID
-	scopeName := assignment.DirectoryScopeID
+// roleGrant records an assignment. A role that the definition list does not
+// hold is counted in unknown, and whether it is privileged is left out.
+func (s *scan) roleGrant(
+	assignment roleAssignment, definitions map[guid]roleDefinition, unknown map[guid]int,
+) error {
+	scopeKey := "entra-scope:" + s.tenant + string(assignment.DirectoryScopeID)
+	scopeName := string(assignment.DirectoryScopeID)
 	if assignment.DirectoryScopeID == rootDirectoryScope {
 		scopeKey = "entra-scope:" + s.tenant
 		scopeName = directoryScopeDisplayName
+	}
+	definition, found := definitions[assignment.RoleDefinitionID]
+	attributes := map[string]any{
+		"grant": record.Ref{
+			Key:     "entra-role:" + string(assignment.RoleDefinitionID),
+			RefKind: record.RefDefinition, DisplayName: definition.DisplayName,
+		},
+		"grant_kind": "role",
+	}
+	if found {
+		attributes["privileged"] = definition.IsPrivileged
+	} else {
+		unknown[assignment.RoleDefinitionID]++
 	}
 	return s.relationship(record.Relationship{
 		Key:  s.scoped("entra-role-assignment", assignment.ID),
@@ -478,49 +513,7 @@ func (s *scan) roleGrant(assignment roleAssignment, definition roleDefinition) e
 			Key:     scopeKey,
 			RefKind: record.RefResource, DisplayName: scopeName,
 		},
-		Attributes: map[string]any{
-			"grant": record.Ref{
-				Key:     "entra-role:" + assignment.RoleDefinitionID,
-				RefKind: record.RefDefinition, DisplayName: definition.DisplayName,
-			},
-			"grant_kind": "role",
-			"privileged": definition.IsPrivileged,
-		},
-	})
-}
-
-// ---------------------------------------------------------------------------
-// delegated_grants
-// ---------------------------------------------------------------------------
-
-func (s *scan) delegatedGrants() error {
-	return list(s, "/v1.0/oauth2PermissionGrants", func(grant permissionGrant) error {
-		res, err := s.resource(grant.ResourceID)
-		if err != nil {
-			return err
-		}
-		scopes := strings.Fields(grant.Scope)
-		attrs := map[string]any{
-			"grant_kind": "delegated_permission",
-			"scopes":     scopes,
-			"privileged": privileged(res.AppID, scopes...),
-		}
-		if grant.ConsentType == consentPrincipal && grant.PrincipalID != "" {
-			attrs["on_behalf_of"] = record.Ref{
-				Key: s.objectKey(grant.PrincipalID), RefKind: record.RefHuman,
-			}
-		}
-		return s.relationship(record.Relationship{
-			Key:  s.scoped("entra-oauth2-grant", grant.ID),
-			Unit: instance(UnitDelegatedGrants),
-			Rel:  record.RelHasPermission,
-			From: record.Ref{Key: s.objectKey(grant.ClientID)},
-			To: record.Ref{
-				Key: s.objectKey(grant.ResourceID), RefKind: record.RefIdentity,
-				DisplayName: res.DisplayName,
-			},
-			Attributes: attrs,
-		})
+		Attributes: attributes,
 	})
 }
 
@@ -564,7 +557,7 @@ func (s *scan) signInActivity() error {
 	if err != nil {
 		return err
 	}
-	seen := map[string]bool{}
+	seen := map[guid]bool{}
 	for _, row := range activity {
 		sp, found, _ := s.principalOf(row.AppID)
 		if !found || seen[sp.ID] {
@@ -629,10 +622,11 @@ func (s *scan) credentialActivity() error {
 // credentialKey returns the same key as the applications or service_principals
 // unit gives the credential.
 func (s *scan) credentialKey(activity credentialActivity) string {
+	prefix := appCredentialPrefix(activity.AppID)
 	if activity.CredentialOrigin == originServicePrincipal {
-		return s.scoped("entra-credential", activity.ServicePrincipalObjectID+"/"+activity.KeyID)
+		prefix = s.principalCredentialPrefix(activity.ServicePrincipalObjectID)
 	}
-	return "entra-credential:" + activity.AppID + "/" + activity.KeyID
+	return credentialRecordKey(prefix, activity.KeyID)
 }
 
 func lastSignIn(activity *signInActivity) *time.Time {

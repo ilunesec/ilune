@@ -52,6 +52,12 @@ func VerifyStream(stream io.Reader, meta sdk.Metadata) (verified Verified, err e
 	return Verified{Header: header, Counts: got.counts, Warnings: got.warnings, Spooled: kept}, nil
 }
 
+// Stored reports whether Upload stores a data record.
+func Stored(line record.Line) bool {
+	usable, _ := usableDates(line)
+	return usable != nil
+}
+
 func replayAll(spooled *spool) ([]record.Line, error) {
 	replay, err := spooled.replay()
 	if err != nil {

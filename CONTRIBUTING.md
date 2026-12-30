@@ -137,6 +137,45 @@ CI rejects pull requests containing unsigned commits.
    against the fake source so the maintainer can determine whether live verification is needed
    before merging.
 
+### Check the real API
+
+`conformance.Run` tests your connector against a fake source that you write. The fake behaves as you
+expect the service to behave, so it cannot show where your expectation is wrong. Check these four
+points in the service's own API documentation, and link the pages in a code comment or in your pull
+request. The points are guidance. The [rules](AGENTS.md#rules) on read-only access, secrets and
+honest coverage are fixed.
+
+1. **Can a list be incomplete without an error?** A credential with too few permissions can get an
+   error, such as `403`, or only the items that it may see. In the second case, a successful answer
+   does not show that you read everything. Before `Check` predicts `sufficient` or `Discover`
+   reports `complete`, test that the credential sees everything, for example with a request that
+   only an administrator can make. If you find no way to test it, discuss it in your issue first.
+   Example: GitLab's [list of personal access
+   tokens](https://docs.gitlab.com/api/personal_access_tokens/) returns every token to an
+   administrator, but only their own tokens to other users.
+
+2. **Can two items get the same record key?** Ilune stores only one record for each key and gives no
+   error. Find out whether the service can return more than one entry for the same resource, role
+   and identity. Give each entry its own key, or combine them without losing access that has no
+   condition. Example: a Google Cloud
+   [allow policy](https://docs.cloud.google.com/iam/docs/policies) can give a service account the
+   same role twice, with a condition and without one. The account then always has the role.
+
+3. **Which responses hold secrets?** Read the whole response of each address that you use, also when
+   its name does not suggest a secret. Leave secret fields out of the type that you decode into, and
+   see [`GET` requests that return credentials](#get-requests-that-return-credentials). Example:
+   GitLab's
+   [list of CI/CD variables](https://docs.gitlab.com/api/project_level_variables/) returns each
+   value next to its name.
+
+4. **How does a list continue, and what are the limits?** Find out how the service points to the
+   next page (such as a `Link` header or a token), how large a page can be, and how it reports a
+   rate limit. A mistake here can lose records or give the wrong reason for incomplete coverage.
+   Example: GitHub can report a
+   [rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
+   with `403`, which looks like a missing permission. The `sdk/fetch` package retries `429`, reads
+   `Retry-After` and GitHub's rate-limit headers, and its `NewPages` stops pages that loop.
+
 ### Runtime read-only exceptions
 
 If an upstream API exposes a read-only metadata query exclusively over HTTP `POST` (such as
@@ -183,6 +222,10 @@ gh workflow run macos.yml --repo ilunesec/ilune --ref main
 If GitHub cancels a job because it has no free Mac, rerun it with
 `gh run rerun <run_id> --repo ilunesec/ilune --failed`.
 
+Before each release, open a small pull request that sets the version in both Ilune `image:` lines of
+`deploy/compose.yaml`, and merge it. The release stops before it builds anything if they don't match
+the version you type. Until the first release they say `0.0.0-unreleased`.
+
 The maintainer triggers releases from `main` through the **Release** GitHub Actions workflow (omit
 the leading `v` in `version`; versions with suffixes such as `0.1.0-rc.1` publish as pre-releases):
 
@@ -190,24 +233,43 @@ the leading `v` in `version`; versions with suffixes such as `0.1.0-rc.1` publis
 gh workflow run release.yml --repo ilunesec/ilune --ref main -f version=0.1.0
 ```
 
-The workflow runs five gated steps against the `main` commit current when the run started:
+The workflow runs against the `main` commit current when the run started:
 
 1. Verifies that the workflow ran on `main`, that the `release` GitHub environment requires
    reviewer approval, that no `v<version>` release already exists (and any existing `v<version>`
-   tag points to this exact commit), and that every required CI check (**Lint**, **Test**,
-   **Test on Windows**, **Test on macOS** for both processors, **Web UI**, **Secrets in history**,
-   and **Containers**) passed on `main` for that commit.
+   tag points to this exact commit), that `deploy/compose.yaml` names the version, that no container
+   image of this version exists for another commit, and that every required CI check (**Lint**,
+   **Test**, **Test on PostgreSQL 17**, **Test on Windows**, **Test on macOS** for both processors,
+   **Web UI**, **Secrets in history**, **Containers**, and **Package a release**) passed on `main`
+   for that commit.
 2. Pauses for maintainer approval in the `release` environment.
-3. Builds `ilune` (`linux`, `darwin`, and `windows` on `amd64` and `arm64`) and `ilune-server`
+3. Builds the server and scanner images for `amd64` and `arm64` and scans all four. A fixable high
+   or critical vulnerability stops the release here, before anything is uploaded.
+4. Builds `ilune` (`linux`, `darwin`, and `windows` on `amd64` and `arm64`) and `ilune-server`
    (`linux` on `amd64` and `arm64`), generates SPDX SBOMs, and uploads assets to a draft GitHub
    release. Each archive holds the third-party license texts
    ([Third-party licenses](docs/contribute/development.md#third-party-licenses)).
-4. Signs all archives and SBOMs with keyless Sigstore SLSA build provenance attestations (verifiable
-   as shown in [Verify a release](docs/get-started/verify.md)).
-5. Pushes the `v<version>` tag and publishes the release.
+5. Signs all archives and SBOMs with keyless Sigstore SLSA build provenance attestations, uploads
+   the scanned images under the commit and signs them too (verifiable as shown in
+   [Verify a release](docs/get-started/verify.md)).
+6. Gives the images their version tags, pushes the `v<version>` Git tag and publishes the release.
 
 If a release run fails before publication, retry the same commit with
-`gh run rerun <run_id> --repo ilunesec/ilune --failed`.
+`gh run rerun <run_id> --repo ilunesec/ilune --failed`. An image that already has its version tag is
+kept, and scanned again. If it now fails the scan, or if you release from another commit, choose the
+next version: a version tag is never moved.
+
+### Once, after the first release: make the images public
+
+GitHub makes a new package private. On the organization's **Packages** page, open `ilune-server`
+and `ilune`, and under **Package settings** change the visibility to **Public**. This cannot be
+undone. The organization must allow public packages. Then check that a signed-out download works:
+
+```sh
+docker logout ghcr.io
+docker pull ghcr.io/ilunesec/ilune-server:<version>
+docker pull ghcr.io/ilunesec/ilune:<version>
+```
 
 ### One-time `release` environment setup
 

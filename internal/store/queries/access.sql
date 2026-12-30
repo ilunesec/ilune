@@ -1,5 +1,5 @@
 -- name: FindUser :one
-SELECT name, role, last_seen_at, disabled_at FROM users
+SELECT name, role, last_seen_at, disabled_at, password_changed_at FROM users
 WHERE issuer = sqlc.arg(issuer) AND subject = sqlc.arg(subject);
 
 -- name: RecordSignIn :one
@@ -54,6 +54,11 @@ ON CONFLICT (workspace_id, issuer, subject) DO NOTHING;
 -- name: SetDisabled :exec
 -- Disables a person, or enables them again with a NULL time.
 UPDATE users SET disabled_at = sqlc.narg(disabled_at)
+WHERE issuer = sqlc.arg(issuer) AND subject = sqlc.arg(subject);
+
+-- name: SetPasswordChanged :exec
+-- Records when a person's password was reset or changed.
+UPDATE users SET password_changed_at = sqlc.arg(changed_at)::timestamptz
 WHERE issuer = sqlc.arg(issuer) AND subject = sqlc.arg(subject);
 
 -- name: DeleteUser :execrows
@@ -216,12 +221,13 @@ SELECT subject FROM users WHERE issuer = sqlc.arg(issuer) AND first_seen_at IS N
 UPDATE users SET name = sqlc.arg(name)
 WHERE issuer = sqlc.arg(issuer) AND subject = sqlc.arg(subject);
 
--- name: TryLockPasswordCheck :one
--- Takes the password-check lock of a person until the transaction ends. Returns
--- false at once if another check holds it. Parallel guesses are then counted one
--- by one, and none waits while holding a connection.
+-- name: TryLockGuesses :one
+-- Takes the lock on a person's password and bootstrap-token attempts until the
+-- transaction ends. Returns false at once if another attempt holds it. Parallel
+-- guesses are then counted one by one, and none waits while holding a
+-- connection.
 SELECT pg_try_advisory_xact_lock(hashtextextended(
-    'ilune.password-check:' || current_setting('ilune.workspace_id') || ':' ||
+    'ilune.guesses:' || current_setting('ilune.workspace_id') || ':' ||
     sqlc.arg(actor)::text,
     0));
 

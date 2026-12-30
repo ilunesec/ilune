@@ -40,8 +40,7 @@ compose_unnamed() {
   done <"$work/env"
   [[ -z "${compose_deadline:-}" ]] || deadline=(timeout "$compose_deadline")
   ${deadline[@]+"${deadline[@]}"} env "${unset[@]}" docker compose --env-file "$work/env" \
-    -f "$root/deploy/compose.yaml" -f "$root/tools/smoke/compose.yaml" \
-    -f "$root/tools/smoke/ports.yaml" "$@"
+    -f "$root/deploy/compose.yaml" -f "$root/tools/smoke/compose.yaml" "$@"
 }
 
 compose() {
@@ -66,6 +65,7 @@ finish() {
     fi
     compose down --volumes --remove-orphans --rmi local >/dev/null 2>&1 ||
       echo "smoke: could not remove the Compose project $project" >&2
+    docker image rm "$project-server" >/dev/null 2>&1 || true # --rmi local keeps a named image
   fi
   [[ -n "$work" ]] && rm -r -- "$work"
   exit "$status"
@@ -99,6 +99,8 @@ write_env() {
     echo "ILUNE_DEX_PORT=$SMOKE_DEX_PORT"
     echo "ILUNE_WEB_URL=$web_url"
     echo "ILUNE_DEX_URL=$dex_url"
+    # sign_in uses the password grant, which is off by default.
+    echo "ILUNE_ALLOW_PASSWORD_GRANT=true"
   ) >"$work/env"
 }
 
@@ -158,7 +160,7 @@ check_bad_addresses() {
   check_bad_address ILUNE_WEB_URL "http://127.1:$SMOKE_SERVER_PORT"
 }
 
-# check_bad_address checks that Dex refuses to start with name set to value.
+# check_bad_address checks that Dex refuses to start with name set to value, and names it.
 check_bad_address() {
   local name=$1 value=$2 output status=0
   output=$(compose_deadline=60 compose run --rm --no-deps -T -e "$name=$value" dex 2>&1) ||
@@ -188,12 +190,46 @@ check_addresses() {
     grep -qxF -- "      - $web_url/$path" <<<"$rendered" ||
       fail "Dex's configuration does not list $web_url/$path: $rendered"
   done
+  # Only compose.dev.yaml, which this stack does not use, may allow the development server.
+  if grep -F "127.0.0.1:5173" <<<"$rendered"; then
+    fail "Dex allows the web UI's development server"
+  fi
   curl -sSf "$web_url/config.json" | jq -e --arg issuer "$issuer" '.oidc.issuer == $issuer' \
     >/dev/null || fail "the control plane does not give the web UI the issuer $issuer"
 }
 
+# check_password_grant renders Dex's configuration for each pair of settings. Only
+# ILUNE_ALLOW_PASSWORD_GRANT=true without a required one-time code may offer the password grant, so
+# an empty value may not. A value other than true or false stops Dex, so that a typo is not taken as
+# either. No pair may allow the refresh_token grant, which would keep a sign-in going past the ID
+# token's lifetime.
+check_password_grant() {
+  step "check when Dex offers the password grant"
+  local allow totp rendered offered
+  for allow in '' false true; do
+    for totp in false true; do
+      rendered=$(compose run --rm --no-deps -T -e "ILUNE_ALLOW_PASSWORD_GRANT=$allow" \
+        -e "ILUNE_REQUIRE_TOTP=$totp" dex gomplate -f /etc/dex/config.yaml)
+      # Without a grantTypes line, Dex allows refresh_token by default.
+      grep -qE '^  grantTypes:' <<<"$rendered" || fail "no grantTypes line: $rendered"
+      if grep -qE '^  grantTypes:.*refresh_token' <<<"$rendered"; then
+        fail "refresh tokens with ALLOW=$allow, REQUIRE_TOTP=$totp: $rendered"
+      fi
+      offered=$(grep -cE '^  (passwordConnector:|grantTypes:.*password)' <<<"$rendered") || true
+      if [[ $allow == true && $totp == false ]]; then
+        [[ $offered == 2 ]] || fail "no password grant with the setting on: $rendered"
+      else
+        [[ $offered == 0 ]] ||
+          fail "password grant with ALLOW=$allow, REQUIRE_TOTP=$totp: $rendered"
+      fi
+    done
+  done
+  check_bad_address ILUNE_ALLOW_PASSWORD_GRANT yes
+}
+
 # sign_in creates a local account, makes it the administrator with a bootstrap token, and
-# signs it in with Dex's password grant, as the install guide does.
+# signs it in with Dex's password grant, as the install guide does. The ID token must last the 8
+# hours of expiry.idTokens: without that setting, Dex issues it for 24.
 sign_in() {
   local email=smoke@example.test password bootstrap
   step "create the administrator"
@@ -203,6 +239,10 @@ sign_in() {
   token=$(printf '%s' "$password" | curl -sSf "$dex_url/dex/token" \
     -d grant_type=password -d client_id=ilune-web -d 'scope=openid email profile' \
     --data-urlencode "username=$email" --data-urlencode password@- | jq -er .id_token)
+  local lifetime
+  lifetime=$(jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson
+    | .exp - .iat' <<<"$token")
+  [[ "$lifetime" == 28800 ]] || fail "the ID token lasts $lifetime seconds, not 8 hours"
   jq -n --arg token "$bootstrap" '{token: $token}' |
     call POST /bootstrap/claim --data @- >/dev/null
 }
@@ -301,6 +341,7 @@ main() {
   seed_vault
   check_addresses
   check_bad_addresses
+  check_password_grant
   sign_in
   configure_scanner
   scan

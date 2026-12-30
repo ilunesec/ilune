@@ -129,8 +129,8 @@ const (
 	//   - changes at least analyzeAfterChanges records
 	analyzeAfterShare   = 0.1
 	analyzeAfterChanges = 10_000
-	// analyzeTimeout limits the update, which may wait for another run's update.
-	// This leaves time to evaluate the findings afterwards.
+	// analyzeTimeout limits one update, which may wait for another run's update.
+	// After a run, this leaves time to evaluate the findings afterwards.
 	analyzeTimeout = time.Minute
 )
 
@@ -148,13 +148,30 @@ func (s *Service) inventoryStatistics() inventoryStatistics {
 }
 
 // refreshStatistics updates the statistics if this run may have made them out of
-// date. It runs before the findings are evaluated. A failure is only logged,
-// because autovacuum updates them later.
+// date. It runs before the findings are evaluated.
 func (s *Service) refreshStatistics(ctx context.Context, r *run) {
 	// Every appeared record is already counted in inserted. A first scan records
 	// no events.
 	changed := r.inserted + r.events[EventChanged] + r.events[EventAbsent] +
 		r.events[EventReappeared]
+	s.updateStatistics(ctx, r, changed, r.storedFirstRecords())
+}
+
+// refreshEarlyStatistics updates statistics that are far too old for the first
+// batch's new records, before the other batches are stored. PostgreSQL can keep
+// the plan it made for a foreign key check while records was empty, until an
+// update makes it plan again. sequence is the number of the batch just stored.
+func (s *Service) refreshEarlyStatistics(ctx context.Context, r *run, sequence int) {
+	if sequence != 0 {
+		return
+	}
+	// Only new records make the table outgrow its statistics.
+	s.updateStatistics(ctx, r, r.inserted, false)
+}
+
+// updateStatistics updates the statistics if statisticsStale says so. A failure
+// is only logged, because autovacuum updates them later.
+func (s *Service) updateStatistics(ctx context.Context, r *run, changed int, first bool) {
 	if changed == 0 {
 		return
 	}
@@ -169,11 +186,11 @@ func (s *Service) refreshStatistics(ctx context.Context, r *run) {
 			"run", r.id, "error", err)
 		known = false
 	}
-	if !statisticsStale(changed, r.storedFirstRecords(), rows, known) {
+	if !statisticsStale(changed, first, rows, known) {
 		return
 	}
 	if err := statistics.AnalyzeInventory(ctx); err != nil {
-		s.logger().Warn("update statistics after a run", "run", r.id, "changed", changed,
+		s.logger().Warn("update the inventory's statistics", "run", r.id, "changed", changed,
 			"error", err)
 	}
 }

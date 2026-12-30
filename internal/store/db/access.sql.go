@@ -222,7 +222,7 @@ func (q *Queries) FindAPIToken(ctx context.Context, tokenHash []byte) (FindAPITo
 }
 
 const findUser = `-- name: FindUser :one
-SELECT name, role, last_seen_at, disabled_at FROM users
+SELECT name, role, last_seen_at, disabled_at, password_changed_at FROM users
 WHERE issuer = $1 AND subject = $2
 `
 
@@ -232,10 +232,11 @@ type FindUserParams struct {
 }
 
 type FindUserRow struct {
-	Name       string
-	Role       pgtype.Text
-	LastSeenAt pgtype.Timestamptz
-	DisabledAt pgtype.Timestamptz
+	Name              string
+	Role              pgtype.Text
+	LastSeenAt        pgtype.Timestamptz
+	DisabledAt        pgtype.Timestamptz
+	PasswordChangedAt pgtype.Timestamptz
 }
 
 func (q *Queries) FindUser(ctx context.Context, arg FindUserParams) (FindUserRow, error) {
@@ -246,6 +247,7 @@ func (q *Queries) FindUser(ctx context.Context, arg FindUserParams) (FindUserRow
 		&i.Role,
 		&i.LastSeenAt,
 		&i.DisabledAt,
+		&i.PasswordChangedAt,
 	)
 	return i, err
 }
@@ -668,6 +670,23 @@ func (q *Queries) SetDisabled(ctx context.Context, arg SetDisabledParams) error 
 	return err
 }
 
+const setPasswordChanged = `-- name: SetPasswordChanged :exec
+UPDATE users SET password_changed_at = $1::timestamptz
+WHERE issuer = $2 AND subject = $3
+`
+
+type SetPasswordChangedParams struct {
+	ChangedAt time.Time
+	Issuer    string
+	Subject   string
+}
+
+// Records when a person's password was reset or changed.
+func (q *Queries) SetPasswordChanged(ctx context.Context, arg SetPasswordChangedParams) error {
+	_, err := q.db.Exec(ctx, setPasswordChanged, arg.ChangedAt, arg.Issuer, arg.Subject)
+	return err
+}
+
 const setRole = `-- name: SetRole :exec
 INSERT INTO users (workspace_id, issuer, subject, name, role, granted_by, granted_at)
 VALUES ($1, $2, $3, $4,
@@ -792,18 +811,19 @@ func (q *Queries) TouchAPIToken(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const tryLockPasswordCheck = `-- name: TryLockPasswordCheck :one
+const tryLockGuesses = `-- name: TryLockGuesses :one
 SELECT pg_try_advisory_xact_lock(hashtextextended(
-    'ilune.password-check:' || current_setting('ilune.workspace_id') || ':' ||
+    'ilune.guesses:' || current_setting('ilune.workspace_id') || ':' ||
     $1::text,
     0))
 `
 
-// Takes the password-check lock of a person until the transaction ends. Returns
-// false at once if another check holds it. Parallel guesses are then counted one
-// by one, and none waits while holding a connection.
-func (q *Queries) TryLockPasswordCheck(ctx context.Context, actor string) (bool, error) {
-	row := q.db.QueryRow(ctx, tryLockPasswordCheck, actor)
+// Takes the lock on a person's password and bootstrap-token attempts until the
+// transaction ends. Returns false at once if another attempt holds it. Parallel
+// guesses are then counted one by one, and none waits while holding a
+// connection.
+func (q *Queries) TryLockGuesses(ctx context.Context, actor string) (bool, error) {
+	row := q.db.QueryRow(ctx, tryLockGuesses, actor)
 	var pg_try_advisory_xact_lock bool
 	err := row.Scan(&pg_try_advisory_xact_lock)
 	return pg_try_advisory_xact_lock, err

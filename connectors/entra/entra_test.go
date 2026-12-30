@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -621,7 +622,7 @@ func TestCheckTellsARefusedTokenFromAMissingPermission(t *testing.T) {
 
 func TestPrivilegedMatchesTheResource(t *testing.T) {
 	tests := []struct {
-		resource   string
+		resource   guid
 		permission string
 		want       bool
 	}{
@@ -735,25 +736,72 @@ func TestUpperCaseTenantMatchesAzureKeys(t *testing.T) {
 	}
 }
 
-// Graph returns lower case IDs today, but the keys must not depend on that.
-func TestKeysLowerCaseTheIDs(t *testing.T) {
+// Graph returns lower case IDs today, but the keys and comparisons must not
+// depend on that.
+func TestDecodedIDsAreLowerCased(t *testing.T) {
+	upper := strings.ToUpper(testTenant)
+	sp, err := decode[servicePrincipal](json.RawMessage(
+		`{"id": "` + upper + `", "appId": "` + upper + `", "appOwnerOrganizationId": "` +
+			upper + `"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
 	s := &scan{tenant: testTenant}
-	const upperID = "0F4A2B3C-AAAA-BBBB-CCCC-0123456789AB"
-	const lowerID = "0f4a2b3c-aaaa-bbbb-cccc-0123456789ab"
-	if got, want := s.objectKey(upperID), "entra-object:"+testTenant+"/"+lowerID; got != want {
+	if got, want := s.objectKey(sp.ID), "entra-object:"+testTenant+"/"+testTenant; got != want {
 		t.Errorf("objectKey = %q, want %q", got, want)
 	}
-	if got, want := appKey(upperID), "entra-app:"+lowerID; got != want {
+	if got, want := appKey(sp.AppID), "entra-app:"+testTenant; got != want {
 		t.Errorf("appKey = %q, want %q", got, want)
+	}
+	if got := s.origin(sp.AppOwnerOrganizationID); got != record.OriginInternal {
+		t.Errorf("origin = %q, want %q", got, record.OriginInternal)
+	}
+	if got := s.definedIn(sp.AppOwnerOrganizationID); got != "this_tenant" {
+		t.Errorf("definedIn = %q, want this_tenant", got)
 	}
 }
 
-func TestOwnerTenantMatchesWhateverItsCase(t *testing.T) {
-	s := &scan{tenant: testTenant}
-	if got := s.origin(strings.ToUpper(testTenant)); got != record.OriginInternal {
-		t.Errorf("origin = %q, want %q", got, record.OriginInternal)
+// An assignment can name a role that the definition list does not hold. The
+// grant is recorded, and what only the definition says is unknown.
+func TestGrantOfAnUnknownDirectoryRole(t *testing.T) {
+	f := newFakeGraph(t)
+	f.fixture.Collections["/beta/roleManagement/directory/roleDefinitions"] = [][]json.RawMessage{{
+		json.RawMessage(`{"id":"role-reports-reader","displayName":"Reports Reader",` +
+			`"isPrivileged":false}`),
+	}}
+	assignment := func(id, principal, role string) json.RawMessage {
+		return json.RawMessage(`{"id":"` + id + `","principalId":"` + principal +
+			`","roleDefinitionId":"` + role + `","directoryScopeId":"/"}`)
 	}
-	if got := s.definedIn(strings.ToUpper(testTenant)); got != "this_tenant" {
-		t.Errorf("definedIn = %q, want this_tenant", got)
+	f.fixture.Collections["/v1.0/roleManagement/directory/roleAssignments"] = [][]json.RawMessage{{
+		assignment("dra-1", "sp-billing", "role-reports-reader"),
+		assignment("dra-2", "sp-privileged", "role-gone"),
+		assignment("dra-3", "user-1", "role-gone"),
+		assignment("dra-4", "sp-billing", "role-gone"),
+	}}
+	res := scanTenant(t, f)
+
+	for _, id := range []string{"dra-2", "dra-4"} {
+		got := find[record.Relationship](t, res, "entra-role-assignment:"+testTenant+"/"+id)
+		if value, set := got.Attributes["privileged"]; set {
+			t.Errorf("%s: privileged = %v for an unknown role, want it left out", id, value)
+		}
+		grant, _ := got.Attributes["grant"].(map[string]any)
+		if grant["key"] != "entra-role:role-gone" {
+			t.Errorf("%s: grant = %v", id, got.Attributes["grant"])
+		}
+	}
+	known := find[record.Relationship](t, res, "entra-role-assignment:"+testTenant+"/dra-1")
+	if known.Attributes["privileged"] != false {
+		t.Errorf("privileged = %v for a listed role, want false", known.Attributes["privileged"])
+	}
+	// The count is of the grants recorded, so the person's assignment is not in it.
+	warned := res.warnings("role_definition_unknown")
+	if len(warned) != 1 || warned[0].Count != 2 || warned[0].Unit != instance(UnitDirectoryRoles) ||
+		!strings.Contains(warned[0].Message, "role-gone") {
+		t.Errorf("warnings = %+v, want one on directory_roles that counts 2 grants", warned)
+	}
+	if got := res.coverage(t, UnitDirectoryRoles); got.Status != record.StatusComplete {
+		t.Errorf("directory_roles = %+v, want complete", got)
 	}
 }

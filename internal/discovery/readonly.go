@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // ReadOnly returns a copy of client that refuses requests that could change a
@@ -15,7 +16,8 @@ import (
 //   - a POST to a path that ends in one of readOnlyPosts
 //   - a POST whose X-Amz-Target header is one of readOnlyTargets
 //
-// A connector declares both lists in its metadata. Whatever the method,
+// A connector declares both lists in its metadata. A POST is also refused if a
+// server could read its address as a different path. Whatever the method,
 // ReadOnly also refuses a path in secretReads, and a path that it cannot
 // decode.
 func ReadOnly(client *http.Client, readOnlyPosts, readOnlyTargets []string) *http.Client {
@@ -191,6 +193,9 @@ func (t *readOnlyTransport) allowed(request *http.Request) bool {
 	case http.MethodGet, http.MethodHead:
 		return true
 	case http.MethodPost:
+		if !unambiguous(request.URL) {
+			return false
+		}
 		target := request.Header.Get("X-Amz-Target")
 		return slices.ContainsFunc(t.posts, func(suffix string) bool {
 			return strings.HasSuffix(request.URL.Path, suffix)
@@ -198,6 +203,30 @@ func (t *readOnlyTransport) allowed(request *http.Request) bool {
 	default:
 		return false
 	}
+}
+
+// unambiguous reports whether no server resolves location to another path or
+// cuts it short. A POST is allowed by how its path ends, or by a header that
+// says nothing about the path, so the path must end where it seems to. Opaque
+// replaces the path in the request that is sent.
+func unambiguous(location *url.URL) bool {
+	// Path has a slash where the request has %2F, which some servers do not read
+	// as a separator.
+	if location.Opaque != "" || strings.Contains(strings.ToUpper(location.RawPath), "%2F") {
+		return false
+	}
+	decoded, err := decodeFully(location.Path)
+	if err != nil || strings.ContainsFunc(decoded, endsPath) {
+		return false
+	}
+	literal, resolved := pathSegments(decoded)
+	return slices.Equal(literal, resolved)
+}
+
+// endsPath reports whether a server could take r as the end of the path, or of a
+// segment. Some do so for a semicolon, or after they decode the path again.
+func endsPath(r rune) bool {
+	return r == '?' || r == '#' || r == ';' || unicode.IsControl(r)
 }
 
 // refusedSecretRead reports whether location is a path in secretReads. A path

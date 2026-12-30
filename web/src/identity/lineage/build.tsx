@@ -122,7 +122,7 @@ const CREDENTIAL_WORDS: Record<string, string> = {
 
 function expiryWords(expiry: string): string {
   if (expiry === "none") return "No expiry date";
-  if (expiry === "unknown") return "Expiry not recorded";
+  if (expiry === "unknown") return "Expiry unknown";
   return `Expires ${formatDate(expiry)}`;
 }
 
@@ -318,7 +318,7 @@ function granteeNode(access: EntryAccess, n: number, entryKind: string): GraphNo
 function expiryFact(summary: IdentitySummary): string {
   const expiry = summary.entry?.expiry ?? "unknown";
   if (expiry === "none") return "Never";
-  return expiry === "unknown" ? "Not recorded" : formatDate(expiry);
+  return expiry === "unknown" ? "Unknown" : formatDate(expiry);
 }
 
 function storeNode(store: Ref | undefined): GraphNode {

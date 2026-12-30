@@ -635,3 +635,58 @@ func TestFullyReadRecordDecidesAccess(t *testing.T) {
 			detail["inherited_access_unread"])
 	}
 }
+
+// A grantee has an object ID only while a source that is not deleted records it
+// as an identity, so the ID always opens a page. Its grant stays listed.
+func TestGranteeOfADeletedSourceHasNoObject(t *testing.T) {
+	f := newInventoryFixture(t)
+	grantWithName := func(n int) record.Line {
+		grant := grantOn(n, testStore, record.ClassSecret).(record.Relationship)
+		grant.From.DisplayName = fmt.Sprintf("Named %d", n)
+		return grant
+	}
+	// The first source records the use of App 2, but not App 2 itself.
+	f.upload(f.stream([]record.Line{
+		storeEntry("fake:secret", record.ClassSecret, testStore),
+		grantWithName(1), grantWithName(2),
+		record.Usage{
+			Type: record.TypeUsage, Key: "fake:2", Unit: unitActivity,
+			Basis: "sign_in", Window: "P30D",
+		},
+	}, record.StatusComplete, "tenant-1"), http.StatusCreated)
+	f.useSecondSource()
+	f.upload(f.stream([]record.Line{app(1, "App 1"), app(2, "App 2")},
+		record.StatusComplete, "tenant-2"), http.StatusCreated)
+
+	path := "/api/v1/identities/" + f.objectID("fake:secret")
+	grantees := func() map[string]map[string]any {
+		access, _ := f.get(path).body["effective_access"].([]any)
+		byKey := map[string]map[string]any{}
+		for _, item := range access {
+			grantee := item.(map[string]any)["grantee"].(map[string]any)
+			byKey[grantee["key"].(string)] = grantee
+		}
+		return byKey
+	}
+	for key, grantee := range grantees() {
+		if grantee["object_id"] != f.objectID(key) {
+			t.Errorf("grantee before = %v, want the object of %s", grantee, key)
+		}
+	}
+
+	f.expect(http.StatusNoContent, http.MethodDelete, f.sourcePath(), aliceToken, nil)
+	after := grantees()
+	if len(after) != 2 {
+		t.Fatalf("grantees after = %v, want both grants still listed", after)
+	}
+	for key, want := range map[string]string{"fake:1": "Named 1", "fake:2": "Named 2"} {
+		grantee := after[key]
+		if id, ok := grantee["object_id"]; ok {
+			page := f.call(http.MethodGet, fmt.Sprintf("/api/v1/identities/%s", id), aliceToken, nil)
+			t.Errorf("grantee %s has object %v, whose page answers %d", key, id, page.status)
+		}
+		if grantee["display_name"] != want || grantee["kind"] != nil {
+			t.Errorf("grantee %s = %v, want the name from the grant and no kind", key, grantee)
+		}
+	}
+}

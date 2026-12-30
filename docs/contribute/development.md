@@ -71,6 +71,10 @@ compose` inside `deploy/`. From the repository root, pass explicit `-f` flags in
 `docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml up --build`. Never enable
 `compose.dev.yaml` on a network-accessible host because `admin@example.test` uses a public password.
 
+`--build` builds your checkout under the image name in `deploy/compose.yaml`, which carries a
+release's version. Without `--build`, Compose keeps using that build. See
+[Name the version](../operate/upgrade.md#name-the-version).
+
 If your Docker volume predates `deploy/.env`, rotate the database role passwords as shown in
 [Rotate secrets](../operate/secrets.md#change-the-database-passwords).
 
@@ -82,7 +86,7 @@ as `admin@example.test`, and pasting the token on the **Waiting for access** scr
 ### Server environment variables
 
 `ilune-server` reads configuration from environment variables and verifies that PostgreSQL is
-version 18 or later (connected as a non-superuser role that enforces row-level security):
+version 17 or later (connected as a non-superuser role that enforces row-level security):
 
 | Variable | Description |
 | --- | --- |
@@ -91,7 +95,7 @@ version 18 or later (connected as a non-superuser role that enforces row-level s
 | `ILUNE_OIDC_ISSUER` | OIDC provider issuer URL matching issued ID tokens |
 | `ILUNE_OIDC_AUDIENCE` | OAuth client ID used by the web interface |
 | `ILUNE_OIDC_KEYS_URL` | Optional internal JWKS endpoint when `ilune-server` reaches Dex at an internal container URL different from the browser-facing `ILUNE_OIDC_ISSUER` |
-| `ILUNE_ALLOWED_ORIGINS` | Comma-separated external origins permitted for CORS when hosting the web UI separately |
+| `ILUNE_ALLOWED_ORIGINS` | Comma-separated external origins permitted for CORS when hosting the web UI separately. `deploy/compose.dev.yaml` sets it for `pnpm dev` |
 | `ILUNE_TRUSTED_PROXIES` | Optional comma-separated reverse proxy IPs or CIDR prefixes trusted for `X-Forwarded-For` client IP resolution |
 | `ILUNE_REQUIRE_TOTP` | Optional (`true` or `false`). Reflects whether Dex requires TOTP on local accounts and must match Dex's configuration |
 | `ILUNE_WEB_DIR` | Optional directory of static web assets (`web/dist`) served on non-API paths (configured automatically in the container image) |
@@ -99,7 +103,10 @@ version 18 or later (connected as a non-superuser role that enforces row-level s
 ### Database tests and code generation
 
 Tests that need PostgreSQL, in `internal/store` and several other packages, run whenever
-`ILUNE_TEST_DATABASE_URL` is set. Without it, they are skipped:
+`ILUNE_TEST_DATABASE_URL` is set. Without it, they are skipped. To use the database of the
+[local control plane stack](#local-control-plane-stack), start it with `deploy/compose.dev.yaml`,
+because only that file publishes PostgreSQL's port, on `127.0.0.1:5432`. If you set `POSTGRES_PORT`
+in `deploy/.env`, use that port in the URL too:
 
 ```sh
 password=$(grep ^ILUNE_DB_PASSWORD= deploy/.env | cut -d= -f2)
@@ -181,8 +188,10 @@ pnpm lint && pnpm format:check && pnpm typecheck
 
 `pnpm dev` serves the UI on `http://127.0.0.1:5173` pointing at the local Compose control plane and
 Dex (`ILUNE_DEV_API` and `ILUNE_DEV_ISSUER` override those targets if you changed ports in
-`deploy/.env`). Whenever `api/openapi.yaml` changes, regenerate TypeScript types and role maps with
-`pnpm api`.
+`deploy/.env`). Start that stack with `deploy/compose.dev.yaml`, as
+[Local control plane stack](#local-control-plane-stack) shows, because only that file lets the
+development server sign in through Dex and call the API. Whenever `api/openapi.yaml` changes,
+regenerate TypeScript types and role maps with `pnpm api`.
 
 ## Third-party licenses
 

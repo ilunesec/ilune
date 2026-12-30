@@ -5,6 +5,7 @@ name: Release
 # CI passed on that commit and that the version is unused, waits for approval in the release
 # environment, then builds, signs and publishes. It creates the version tag itself, after
 # everything is uploaded and signed, so a run that fails before then leaves no tag behind.
+# tools/release-images.sh handles the container images, and says how a failed run starts again.
 on:
   workflow_dispatch:
     inputs:
@@ -27,7 +28,9 @@ jobs:
     permissions:
       actions: read # read the release environment's protection rules and the commit's runs
       checks: read # read CI's results on the commit
-      contents: read # look up existing tags and releases
+      contents: read # check out the repository, look up existing tags and releases
+      packages: read # see whether images of this version exist
+      attestations: read # see which commit such an image was signed for
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ inputs.version }}
@@ -92,15 +95,25 @@ jobs:
             echo "::error::Could not check whether $tag exists: $tagged"
             exit 1
           fi
-      # The checks that run on every push to main: lint, test, Windows and web UI in ci.yml, secrets
-      # in history in pr.yml, containers in docker.yml. The macOS tests run
-      # once a day, so the maintainer starts them for the commit first. Each must have passed on this
-      # commit, and the release reuses those results rather than running them again. Only
-      # GitHub Actions' runs for main count. No other app can post a passing check under the same
-      # name, and a pull request's run tested a merge result, not this commit. A check suite names
-      # its branch but not the repository the branch is in or the event, so a pull request from a
-      # fork's own main also looks like a run for main. The suites are therefore read from the
-      # workflow runs, which name both.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Before the approval and before anything is built. Signed in, because a signed-out reader
+      # cannot tell a missing image from a private one.
+      - name: Check the images of this version
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tools/release-images.sh check ghcr.io/ilunesec "$VERSION" "$GITHUB_SHA"
+      # The checks that run on every push to main: lint, test on both PostgreSQL versions, Windows
+      # and web UI in ci.yml, secrets in history in pr.yml, containers in docker.yml, release
+      # packaging in package.yml. The macOS tests run once a day, so the maintainer starts them for
+      # the commit first. Each must have passed on this commit, and the release reuses those results
+      # rather than running them again.
+      # Only GitHub Actions' runs for main count. No other app can post a passing check under the
+      # same name, and a pull request's run tested a merge result, not this commit. A check suite
+      # names its branch but not the repository the branch is in or the event, so a pull request
+      # from a fork's own main also looks like a run for main. The suites are therefore read from
+      # the workflow runs, which name both.
       - name: Check CI passed on the commit
         run: |
           set -euo pipefail
@@ -111,8 +124,9 @@ jobs:
             | select(.event | startswith("pull_request") | not)
             | .check_suite_id' | jq -sc .)
           export MAIN_SUITES
-          required=("Lint" "Test" "Test on Windows" "Test on macOS (macos-26)"
-            "Test on macOS (macos-26-intel)" "Web UI" "Secrets in history" "Containers")
+          required=("Lint" "Test" "Test on PostgreSQL 17" "Test on Windows"
+            "Test on macOS (macos-26)" "Test on macOS (macos-26-intel)" "Web UI"
+            "Secrets in history" "Containers" "Package a release")
           failed=0
           for name in "${required[@]}"; do
             # filter=latest would pick the newest run of the name in any suite, a fork's too,
@@ -145,7 +159,7 @@ jobs:
     needs: gate
     runs-on: ubuntu-latest
     # Well above a release's usual run, so a hang stops here and not at six hours.
-    timeout-minutes: 30
+    timeout-minutes: 45
     # The maintainer approves each release here before anything is built or published.
     environment: release
     # One release at a time, and a release in progress is never cancelled half published.
@@ -154,6 +168,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write # upload the draft release, create the tag and publish the release
+      packages: write # upload the container images and give them their version tags
       id-token: write # obtain the OIDC token for keyless Sigstore signing
       attestations: write # publish the build provenance
     env:
@@ -210,6 +225,13 @@ jobs:
         run: |
           corepack enable pnpm
           pnpm install --frozen-lockfile --prod
+      # The images are built and scanned before anything is uploaded or drafted, so an image with a
+      # fixable high or critical vulnerability is never online. An image that a failed run already
+      # released is scanned again instead.
+      - name: Build and scan the images
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tools/release-images.sh build ghcr.io/ilunesec "$VERSION" "$GITHUB_SHA"
       # GoReleaser runs Syft to write each archive's SBOM. The digest is the one in Syft's
       # checksums.txt for this version. The Sigstore signature on that file, from Anchore's release
       # workflow, was checked when the version was chosen. Dependabot cannot update these. Check
@@ -254,6 +276,29 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: ./dist/checksums.txt
+      # Under the commit, not yet under the version: the version tag comes after the signature.
+      - name: Upload the images
+        id: images
+        run: tools/release-images.sh push ghcr.io/ilunesec "$VERSION" "$GITHUB_SHA"
+      - name: Sign the server image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/ilunesec/ilune-server
+          subject-digest: ${{ steps.images.outputs.ilune-server }}
+          push-to-registry: true
+          # It would need one more permission, and nothing here reads it.
+          create-storage-record: false
+      - name: Sign the scanner image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/ilunesec/ilune
+          subject-digest: ${{ steps.images.outputs.ilune }}
+          push-to-registry: true
+          create-storage-record: false
+      # The version tags and the release are the last two steps, so that the gap in which one
+      # exists without the other is short. A new run closes it.
+      - name: Give the images their version tags
+        run: tools/release-images.sh tag ghcr.io/ilunesec "$VERSION" "$GITHUB_SHA"
       # Last, so nobody sees the release, or gets it as latest, before every file and its
       # signature are in place. The draft is found before anything changes. A tag that already
       # exists must point at this commit, so the release is never published against a tag on

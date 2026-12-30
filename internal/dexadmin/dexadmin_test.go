@@ -48,13 +48,14 @@ func devUserID(t *testing.T) string {
 	return ""
 }
 
-// The development user's password is public, so only compose.dev.yaml may add
-// it.
-func TestReleaseSetUpHasNoDevelopmentUser(t *testing.T) {
+// The development user's password is public, and only the web UI's development
+// server calls the API from another origin, so only compose.dev.yaml may add
+// either.
+func TestReleaseSetUpHasNoDevelopmentSettings(t *testing.T) {
 	// dex/config.yaml may name dev-user.yaml, because it reads the file only if
 	// compose.dev.yaml mounts it.
 	markers := map[string][]string{
-		"compose.yaml":    {"staticPasswords:", "admin@example.test", "dev-user.yaml"},
+		"compose.yaml":    {"staticPasswords:", "admin@example.test", "dev-user.yaml", "5173"},
 		"dex/config.yaml": {"staticPasswords:", "admin@example.test"},
 	}
 	for file, unwanted := range markers {

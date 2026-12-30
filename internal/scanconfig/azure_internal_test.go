@@ -7,12 +7,16 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/ilunesec/ilune/sdk/fetch"
 )
 
 type countingCredential struct {
@@ -63,6 +67,128 @@ func TestCachedTokens(t *testing.T) {
 	if _, err := tokens.Token(ctx, "scope-a"); err == nil {
 		t.Error("Token hid the credential's error")
 	}
+}
+
+// slowCredential answers a sign-in when release is closed, unless the
+// sign-in's context ends first. It answers the scope "fast" at once.
+type slowCredential struct {
+	calls   atomic.Int32
+	release chan struct{}
+}
+
+func (s *slowCredential) GetToken(
+	ctx context.Context, options policy.TokenRequestOptions,
+) (azcore.AccessToken, error) {
+	s.calls.Add(1)
+	if options.Scopes[0] != "fast" {
+		select {
+		case <-s.release:
+		case <-ctx.Done():
+			return azcore.AccessToken{}, ctx.Err()
+		}
+	}
+	return azcore.AccessToken{Token: "token", ExpiresOn: time.Now().Add(time.Hour)}, nil
+}
+
+type tokenResult struct {
+	token string
+	err   error
+}
+
+// ask asks for a token and returns once the request is answered or waiting.
+func ask(ctx context.Context, tokens *cachedTokens, scope string) <-chan tokenResult {
+	result := make(chan tokenResult, 1)
+	go func() {
+		token, err := tokens.Token(ctx, scope)
+		result <- tokenResult{token, err}
+	}()
+	synctest.Wait()
+	return result
+}
+
+func TestCachedTokensShareOneSignIn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		credential := &slowCredential{release: make(chan struct{})}
+		tokens := newCachedTokens(credential, time.Now)
+		first := ask(t.Context(), tokens, "slow")
+		second := ask(t.Context(), tokens, "slow")
+
+		close(credential.release)
+		for _, result := range []<-chan tokenResult{first, second} {
+			if r := <-result; r.err != nil || r.token != "token" {
+				t.Errorf("Token = %q, %v; want the token", r.token, r.err)
+			}
+		}
+		if calls := credential.calls.Load(); calls != 1 {
+			t.Errorf("credential was asked %d times, want 1", calls)
+		}
+	})
+}
+
+func TestCachedTokensCancelledCallerStopsWaiting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		credential := &slowCredential{release: make(chan struct{})}
+		tokens := newCachedTokens(credential, time.Now)
+		first := ask(t.Context(), tokens, "slow")
+		ctx, cancel := context.WithCancel(t.Context())
+		second := ask(ctx, tokens, "slow")
+
+		cancel()
+		if r := <-second; !errors.Is(r.err, context.Canceled) {
+			t.Errorf("cancelled caller got %q, %v; want context.Canceled", r.token, r.err)
+		}
+		close(credential.release)
+		if r := <-first; r.err != nil {
+			t.Errorf("first caller got %v, want the token", r.err)
+		}
+	})
+}
+
+// A sign-in ends with its caller's context. The failure is not cached, so the
+// next caller signs in itself.
+func TestCachedTokensNextCallerSignsInAfterACancelledOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		credential := &slowCredential{release: make(chan struct{})}
+		tokens := newCachedTokens(credential, time.Now)
+		ctx, cancel := context.WithCancel(t.Context())
+		first := ask(ctx, tokens, "slow")
+		second := ask(t.Context(), tokens, "slow")
+
+		cancel()
+		if r := <-first; !errors.Is(r.err, context.Canceled) {
+			t.Errorf("cancelled caller got %q, %v; want context.Canceled", r.token, r.err)
+		}
+		close(credential.release)
+		if r := <-second; r.err != nil || r.token != "token" {
+			t.Errorf("next caller got %q, %v; want the token", r.token, r.err)
+		}
+		if calls := credential.calls.Load(); calls != 2 {
+			t.Errorf("credential was asked %d times, want 2", calls)
+		}
+	})
+}
+
+func TestCachedTokensSlowScopeHoldsUpNoOtherScope(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		credential := &slowCredential{release: make(chan struct{})}
+		tokens := newCachedTokens(credential, time.Now)
+		cached := func() {
+			if r := <-ask(t.Context(), tokens, "fast"); r.err != nil {
+				t.Errorf("Token: %v", r.err)
+			}
+		}
+		cached()
+		slow := ask(t.Context(), tokens, "slow")
+
+		cached()
+		other := ask(t.Context(), tokens, "other")
+		if calls := credential.calls.Load(); calls != 3 {
+			t.Errorf("credential was asked %d times, want 3", calls)
+		}
+		close(credential.release)
+		<-slow
+		<-other
+	})
 }
 
 type recordingTokens struct {
@@ -252,5 +378,32 @@ func TestManagedIdentityIsBoundToTheSourcesTenant(t *testing.T) {
 	if bound, ok := cached.credential.(tenantBound); !ok || bound.tenant != tenant {
 		t.Errorf("the managed identity's credential %T is not bound to tenant %s",
 			cached.credential, tenant)
+	}
+}
+
+// A managed identity cannot move to another tenant, so its sign-in is not tried
+// again. A failure of the identity endpoint can pass.
+func TestOnlyAnotherTenantsIdentityIsRefused(t *testing.T) {
+	const tenant = "11111111-1111-1111-1111-111111111111"
+	other := jwt(t, map[string]any{"tid": "22222222-2222-2222-2222-222222222222"})
+	for name, tt := range map[string]struct {
+		credential fixedCredential
+		refused    bool
+	}{
+		"another tenant":  {fixedCredential{issued: other}, true},
+		"endpoint failed": {fixedCredential{err: context.DeadlineExceeded}, false},
+	} {
+		signer := &bearerSigner{tokens: newCachedTokens(
+			tenantBound{credential: tt.credential, tenant: tenant}, time.Now)}
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
+			"https://graph.microsoft.com/v1.0/applications", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = signer.Sign(request)
+		refused := errors.As(err, new(*fetch.RefusedSignInError))
+		if !errors.As(err, new(*fetch.SignInError)) || refused != tt.refused {
+			t.Errorf("%s: Sign error = %v, want a SignInError, refused %v", name, err, tt.refused)
+		}
 	}
 }

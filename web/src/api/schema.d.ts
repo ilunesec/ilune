@@ -48,7 +48,9 @@ export interface paths {
          *     sessions, the change is recorded and the answer is 500 saying so.
          *     The new one needs at least 15 characters and at most 72 bytes, the
          *     part bcrypt reads. Changing it ends the person's sessions at the
-         *     provider. A person who signs in through another provider: 409. An API
+         *     provider and refuses the ID tokens issued before, the caller's
+         *     included. If the change cannot be recorded, the answer is 500 saying
+         *     that open pages may still work. A person who signs in through another provider: 409. An API
          *     token cannot call it.
          */
         post: operations["changeMyPassword"];
@@ -94,7 +96,10 @@ export interface paths {
         /**
          * Become the first administrator by presenting the bootstrap token
          * @description Only a user signed in through OIDC can claim. The token works once, and
-         *     only while the workspace has no administrator.
+         *     only while the workspace has no administrator. A wrong token is refused
+         *     with 403 and audited. After five wrong ones in 15 minutes, the same
+         *     person's claims are refused with 429 and Retry-After until the window
+         *     moves on, as is a claim while another of theirs is being checked.
          */
         post: operations["claimBootstrap"];
         delete?: never;
@@ -227,8 +232,9 @@ export interface paths {
         /**
          * Give a scanner a new token
          * @description The scanner's earlier tokens keep working for 24 hours at most, so
-         *     the pipeline's secret can be updated without a refused run. Only a
-         *     signed-in Operator or Administrator can.
+         *     the pipeline's secret can be updated without a refused run. With
+         *     revoke_earlier_tokens they are revoked at once. Only a signed-in
+         *     Operator or Administrator can.
          */
         post: operations["replaceScannerToken"];
         delete?: never;
@@ -339,8 +345,9 @@ export interface paths {
         put?: never;
         /**
          * Give a local account a new password
-         * @description Ends the account's sessions, enables it if it was disabled, and returns
-         *     the new password only in this response. Answers 409 for a person from
+         * @description Ends the account's sessions, refuses the ID tokens issued before,
+         *     enables it if it was disabled, and returns the new password only in
+         *     this response. Answers 409 for a person from
          *     another provider.
          */
         post: operations["resetLocalPassword"];
@@ -1276,6 +1283,14 @@ export interface components {
         NewScannerToken: {
             /** @default 90 */
             expires_in_days: number;
+        };
+        ScannerTokenReplacement: components["schemas"]["NewScannerToken"] & {
+            /**
+             * @description For a token that has leaked. The scanner's earlier tokens stop
+             *     working at once, also for a run that is uploading.
+             * @default false
+             */
+            revoke_earlier_tokens: boolean;
         };
         CreatedScanner: {
             scanner: components["schemas"]["Scanner"];
@@ -2375,7 +2390,7 @@ export interface components {
                 key: string;
                 /**
                  * Format: uuid
-                 * @description The grantee's object. Absent when Ilune has no record of it.
+                 * @description The grantee's object. Absent when Ilune has no identity record of it.
                  */
                 object_id?: string;
                 /** @description The kind of its latest identity record. Absent when there is none. */
@@ -2654,6 +2669,7 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
         };
     };
     listTokens: {
@@ -2868,7 +2884,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["NewScannerToken"];
+                "application/json": components["schemas"]["ScannerTokenReplacement"];
             };
         };
         responses: {

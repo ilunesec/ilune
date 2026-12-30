@@ -65,13 +65,25 @@ repos:
         name: tool scripts (shellcheck, shfmt, bats)
         entry: >-
           bash -c 'shellcheck tools/check-size.sh tools/check-deadcode.sh tools/check-docker.sh
-          tools/bats/run
+          tools/check-release.sh tools/bats/run
           && go tool -modfile=tools/go.mod shfmt -i 2
           -d tools/check-size.sh tools/check-size.bats tools/check-deadcode.sh
-          tools/check-docker.sh tools/check-docker.bats tools/bats/run
-          && tools/bats/run tools/check-size.bats tools/check-docker.bats'
+          tools/check-docker.sh tools/check-docker.bats tools/check-release.sh
+          tools/check-release.bats
+          tools/bats/run
+          && tools/bats/run tools/check-size.bats tools/check-docker.bats tools/check-release.bats'
         language: system
-        files: ^tools/(check-(size|deadcode|docker)\.|bats/run$)
+        files: ^tools/(check-(size|deadcode|docker|release)\.|bats/run$)
+        pass_filenames: false
+      - id: release-images
+        name: release images script (shellcheck, shfmt, bats)
+        entry: >-
+          bash -c 'shellcheck tools/release-images.sh tools/release-images.bats
+          && go tool -modfile=tools/go.mod shfmt -i 2
+          -d tools/release-images.sh tools/release-images.bats
+          && tools/bats/run tools/release-images.bats'
+        language: system
+        files: ^tools/(release-images\.|bats/run$)
         pass_filenames: false
       # The smoke test itself runs in its own workflow, smoke.yml, not in a hook, because it takes
       # minutes and needs Docker.

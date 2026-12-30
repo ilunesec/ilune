@@ -22,8 +22,8 @@ The control plane never connects to target sources or holds source credentials.
 - [Git](https://git-scm.com/)
 
 The Compose stack runs PostgreSQL 18. If you connect `ilune-server` to an external PostgreSQL
-instance, it must also run PostgreSQL 18 or later; the server verifies the database version at
-startup.
+instance, it must run PostgreSQL 17 or later; the server verifies the database version at
+startup. See [Use an external PostgreSQL](../operate/configure.md#use-an-external-postgresql).
 
 ## 1. Start the control plane
 
@@ -98,13 +98,20 @@ container:
 
 3. Open `http://localhost:8080` in your browser, sign in with your email and generated password,
    and paste the bootstrap token on the **Waiting for access** screen to claim the `administrator`
-   role.
+   role. After five wrong tokens, Ilune refuses your claims for up to 15 minutes.
 
 ??? note "Claim the role without a browser"
 
-    When authenticator one-time codes (`ILUNE_REQUIRE_TOTP`) are not enabled, you can sign in
-    against Dex's password grant and claim `<bootstrap_token>` (the value printed in step 2) with
-    `curl`:
+    You can sign in with Dex's password grant and claim `<bootstrap_token>` (the value printed in
+    step 2) with `curl`. The grant is off by default, and stays off while one-time codes are
+    required (`ILUNE_REQUIRE_TOTP=true`). Turn it on and create `dex` again:
+
+    ```sh
+    printf '\nILUNE_ALLOW_PASSWORD_GRANT=true\n' >> deploy/.env
+    docker compose -f deploy/compose.yaml up -d --wait dex
+    ```
+
+    Then sign in and claim the role:
 
     ```sh
     printf 'Email: '; read -r email; printf 'Password: '; stty -echo; read -r password; stty echo
@@ -116,6 +123,10 @@ container:
       -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
       -d '{"token": "<bootstrap_token>"}'
     ```
+
+    Afterwards, turn the grant off: remove the `ILUNE_ALLOW_PASSWORD_GRANT` line from `deploy/.env`
+    and run `docker compose -f deploy/compose.yaml up -d dex`. The grant being off does not protect
+    the sign-in page from password guessing.
 
 To configure OpenID Connect single sign-on, grant roles to teammates, enable TOTP multifactor
 authentication, or create API tokens, see [Sign-in providers](../sign-in/index.md) and

@@ -39,12 +39,12 @@ optional permission causes Ilune to report that area `skipped` without marking e
 | `applications` | required | `Application.Read.All` | App registrations, client secret and certificate metadata, federated credentials, and owners |
 | `service_principals` | required | `Application.Read.All` | Service principals and managed identities |
 | `app_permissions` | required | `Application.Read.All` | Application permissions (app roles) granted to service principals |
-| `directory_roles` | optional | `RoleManagement.Read.Directory` | Active Entra directory role assignments, such as Global Administrator |
-| `delegated_grants` | optional | `DelegatedPermissionGrant.Read.All` (`Directory.Read.All` also covers it) | OAuth2 delegated permission grants (`oauth2PermissionGrants`) |
+| `directory_roles` | optional | `RoleManagement.Read.Directory`, and the required `Application.Read.All` | Active Entra directory role assignments, such as Global Administrator |
+| `delegated_grants` | optional | `DelegatedPermissionGrant.Read.All` (`Directory.Read.All` also covers it), and the required `Application.Read.All` | OAuth2 delegated permission grants (`oauth2PermissionGrants`) |
 | `agent_blueprints` | optional | `AgentIdentityBlueprint.Read.All` and `AgentIdentityBlueprintPrincipal.Read.All` | AI agent identity blueprints and blueprint principals |
 | `agent_identities` | optional | `AgentIdentity.Read.All` | AI agent identities and their human sponsors |
 | `agent_users` | optional | `User.Read.All` | AI agent users, parent agent identity links, and sponsors |
-| `sign_in_activity` | optional | `AuditLog.Read.All` (requires Entra ID P1 or P2 license) | Last sign-in timestamp per service principal |
+| `sign_in_activity` | optional | `AuditLog.Read.All` (requires Entra ID P1 or P2 license), and the required `Application.Read.All` | Last sign-in timestamp per service principal |
 | `credential_activity` | optional | `AuditLog.Read.All` (requires Entra ID P1 or P2 license) | Last authentication timestamp per application credential |
 
 Two extra permissions add detail to the owners that the areas above read. They are not areas of
@@ -502,4 +502,9 @@ docker compose -f deploy/compose.yaml --profile scanner run --rm --no-deps ilune
 | `refused request to "...": source "..." only allows [...]` | `hosts` omits `graph.microsoft.com` | Set `hosts: ["graph.microsoft.com"]` |
 | `agent_users` incomplete: `graph returned agent user ... without its parent agent identity` | Graph omits parent agent links unless `User.Read.All` is granted | Grant `User.Read.All` with admin consent |
 | Owners appear as raw UUIDs without names or disabled-account status | `User.ReadBasic.All` (names) or `User.Read.All` (account status) is not granted | Grant the corresponding optional permission |
+| Warning `object_deleted_during_scan` (area remains `complete`) | An object was deleted after Ilune listed it and before Ilune read its owners, sponsors, trusts or permissions, so it is left out | No fix required |
+| Warning `unknown_object_type` (area remains `complete`) | Microsoft Graph returned a type of application or service principal that Ilune does not know. The object is recorded like the others in the area | Nothing to change in the tenant. Upgrade Ilune, or open an issue that names the type from the warning |
+| Warning `grant_resource_not_found` (area remains `complete`) | Graph did not find the service principal that a permission is granted on, usually because it was deleted during the scan. The grant is recorded, and the permission's name and whether it is privileged can be missing (**Not computed**) | Run the scan again; if it persists, review the grant in Entra ID |
+| An application permission reads **Not computed** without a warning | The service principal it is granted on no longer defines that app role, so the permission's name is unknown | Review the grant in Entra ID and remove it if it is not needed |
+| Warning `role_definition_unknown` (area remains `complete`) | A directory role is assigned whose definition is not in the list that Graph returned. The role may have been deleted, or Graph may not list it. The grant is recorded under the role's ID, without its name, and whether it is privileged reads **Not computed** | Find the role ID from the warning in the tenant, and remove the assignment if it is not needed |
 | Warning `service_principals_unreadable` | `service_principals` failed to read, leaving app-to-principal links and agent origins unresolved | Confirm `Application.Read.All` is consented and re-run the scan |

@@ -136,10 +136,12 @@ func (o *oauth2Signer) Sign(request *http.Request) error {
 	return nil
 }
 
-// signInError marks err as a sign-in failure if the token endpoint is not on
+// signInError marks a refusal, wherever the token endpoint is, so that a wrong
+// password is sent once. It also marks err as a sign-in failure if the token endpoint is not on
 // the source's host. A failure there does not mean that the source is
 // unreachable. If they share a host it can mean that, so err stays as it is.
 func (o *oauth2Signer) signInError(request *http.Request, err error) error {
+	err = markRefused(endpointRefused(err), err)
 	if o.tokenHost == request.URL.Hostname() {
 		return err
 	}

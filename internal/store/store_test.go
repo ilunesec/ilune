@@ -20,7 +20,8 @@ import (
 
 // testDatabaseVariable holds the URL of the test database. The role must own the
 // database and must not be a superuser. deploy/compose.yaml creates such a
-// database, with the password set as ILUNE_DB_PASSWORD in deploy/.env:
+// database, with the password set as ILUNE_DB_PASSWORD in deploy/.env, and
+// deploy/compose.dev.yaml publishes its port:
 //
 //	ILUNE_TEST_DATABASE_URL=postgres://ilune:<password>@127.0.0.1:5432/ilune_test?sslmode=disable
 const testDatabaseVariable = "ILUNE_TEST_DATABASE_URL"
@@ -710,16 +711,16 @@ func TestARequestLimitReplacesARunningTransactionTimer(t *testing.T) {
 	}
 }
 
-// A PostgreSQL older than 18 is refused.
-func TestOnlyPostgreSQL18OrLaterIsUsed(t *testing.T) {
+// A PostgreSQL older than 17 is refused.
+func TestOnlyPostgreSQL17OrLaterIsUsed(t *testing.T) {
 	for version, ok := range map[int]bool{
-		90624: false, 160004: false, 170009: false, 180000: true, 180006: true, 190001: true,
+		90624: false, 160004: false, 160099: false, 170000: true, 170012: true, 180006: true,
 	} {
 		err := versionError(version)
 		if ok != (err == nil) {
 			t.Errorf("server_version_num %d: error %v, want accepted %v", version, err, ok)
 		}
-		if err != nil && !strings.Contains(err.Error(), "PostgreSQL 18 or later") {
+		if err != nil && !strings.Contains(err.Error(), "PostgreSQL 17 or later") {
 			t.Errorf("server_version_num %d: %v does not say what is needed", version, err)
 		}
 	}

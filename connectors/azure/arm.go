@@ -7,6 +7,15 @@ import (
 	"github.com/ilunesec/ilune/sdk/fetch"
 )
 
+// readFirstPage reads one page of a Resource Manager list and drops it. It is
+// for Check, which only needs to know whether the list can be read. path is as
+// for armList.
+func (s *scan) readFirstPage(path string) error {
+	var page struct{}
+	_, err := s.client.Get(s.Ctx, s.armBase+path, &page)
+	return err
+}
+
 // armList reads every page of a Resource Manager list and calls each for every
 // item. path starts with a slash and includes the api-version. A next link must
 // stay on the Resource Manager host. If it repeats, armList returns an error

@@ -79,7 +79,7 @@ function expiryCard(expiry: string, secret: boolean): { value: string; label: st
   if (expiry === "none") {
     return { value: "Never", label: "No expiry date", tone: secret ? "me" : undefined };
   }
-  if (expiry === "unknown") return { value: "Not recorded", label: "Expiry", tone: undefined };
+  if (expiry === "unknown") return { value: "Unknown", label: "Expiry", tone: undefined };
   const left = daysUntil(expiry);
   const label = `Expires ${formatDate(expiry)}`;
   if (left < 0) return { value: "Expired", label, tone: "hi" };
@@ -331,13 +331,13 @@ function OpenValidity(props: { start: string | undefined; expiry: string; secret
     <div className="validity">
       <div className="vbar open" aria-hidden="true" />
       <span className="visually-hidden">
-        {never ? "No expiry date: valid until deleted." : "Expiry not recorded."}
+        {never ? "No expiry date: valid until deleted." : "Expiry unknown."}
       </span>
       <Ends
         start={props.start}
         end={
           <strong className={never && !props.secret ? undefined : "owner-warn"}>
-            {never ? "Never" : "Not recorded"}
+            {never ? "Never" : "Unknown"}
           </strong>
         }
       />

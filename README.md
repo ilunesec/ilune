@@ -141,18 +141,35 @@ Prerequisites: Docker (with Compose), Git, Go (version in `go.mod`), and OpenSSL
    go build -o ~/.local/bin/ilune ./cmd/ilune
    ```
 
-2. Configure a read-only identity for your source in `~/.config/ilune/ilune.yaml`, verify
-   permissions, run a scan, and upload the record stream (with `ILUNE_TOKEN` set):
+2. Issue a one-time bootstrap token:
+
+   ```sh
+   docker compose -f deploy/compose.yaml exec ilune-server /ilune-server bootstrap-token
+   ```
+
+   Open `http://localhost:8080`, sign in with your email address and the password that
+   `create-account` printed, and paste the token on the **Waiting for access** screen. Your account
+   is now the first Administrator.
+
+3. Set up a [read-only identity for your source](docs/connect/index.md), add it to
+   `~/.config/ilune/ilune.yaml` as `my-tenant`, verify its permissions, and run a scan:
 
    ```sh
    ilune check --source my-tenant
    ilune scan --source my-tenant
+   ```
+
+4. In the web app, add the same source under **Scanner & Sources** > **Source configurations**.
+   Then open the account menu, select **Your settings**, and create an API token with the
+   **Operator** or **Administrator** role. Upload the scan with that token:
+
+   ```sh
+   printf 'API token: '; stty -echo; read -r token; stty echo; echo
+   export ILUNE_TOKEN="$token"
    ilune upload --server http://127.0.0.1:8080 my-tenant.ndjson
    ```
 
-`ilune upload` matches the record stream to its configured source in Ilune and authenticates with
-`ILUNE_TOKEN`. For step-by-step instructions, including administrator bootstrap and token
-creation, see [Install](docs/get-started/install.md) and
+For each step in detail, see [Install](docs/get-started/install.md) and
 [Your first scan](docs/get-started/first-scan.md).
 
 ## Documentation

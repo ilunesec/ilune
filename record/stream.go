@@ -208,12 +208,16 @@ func holdsNull(value any) bool {
 	return false
 }
 
-// checkPresent refuses a line where a required field is missing or null, or
-// where another field is null and the schema does not allow it. Go's decoder
-// cannot tell these from a zero value.
+// checkPresent refuses a line where a required field is missing, or where any
+// field is null and the schema does not allow it. Go's decoder cannot tell
+// these from a zero value.
 func checkPresent(line Line, data []byte) error {
 	lineType := line.LineType()
 	required, err := schemaRequired()
+	if err != nil {
+		return err
+	}
+	nullable, err := schemaNullable()
 	if err != nil {
 		return err
 	}
@@ -222,7 +226,8 @@ func checkPresent(line Line, data []byte) error {
 		return fmt.Errorf("decode %s line: %w", lineType, err)
 	}
 	for _, name := range required[lineType] {
-		if value, ok := fields[name]; !ok || string(value) == "null" {
+		value, ok := fields[name]
+		if !ok || string(value) == "null" && !nullable[lineType][name] {
 			return fmt.Errorf("invalid %s line: %s is required", lineType, name)
 		}
 	}

@@ -47,6 +47,23 @@ newer commit of this repository and rebuilding the control plane and scanners fr
 6. Rebuild the `ilune` CLI binary on any other hosts or pipelines that scan sources, following
    [Install](../get-started/install.md#3-build-the-ilune-scanner).
 
+## PostgreSQL's port
+
+`deploy/compose.yaml` no longer publishes PostgreSQL on the host, so `POSTGRES_PORT` in
+`deploy/.env` has no effect on an install. The commands in these guides connect with
+`docker compose exec`, which needs no published port. If another tool on the host connects to the
+database, publish the port in a Compose file of your own:
+
+```yaml
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+```
+
+Add it with a second `-f` after `deploy/compose.yaml`, in every command that starts the stack.
+Do not use `deploy/compose.dev.yaml` for this, because it adds a user with a public password.
+
 ## Name the version
 
 Container builds do not copy `.git` into the build context, so `deploy/compose.yaml` stamps build
@@ -69,6 +86,19 @@ starting`), or directly from the binaries:
 docker compose -f deploy/compose.yaml exec ilune-server /ilune-server --version
 ilune --version
 ```
+
+`deploy/compose.yaml` names the images after a release. A build from your checkout with `--build`
+gets the same name, although it isn't that release, and Compose keeps using it. To replace it with
+the published image, download that image and start it:
+
+```sh
+docker compose -f deploy/compose.yaml --profile scanner pull
+docker compose -f deploy/compose.yaml up -d --wait
+docker compose -f deploy/compose.yaml --profile scanner up -d ilune-scanner  # if you run it here
+```
+
+`--version` shows the commit that an image was built from. Until the first release the name ends in
+`0.0.0-unreleased`, and there is nothing to download.
 
 ## Database migrations
 

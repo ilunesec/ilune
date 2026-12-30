@@ -204,6 +204,31 @@ func TestEncodeDecodeRoundTrip(t *testing.T) {
 	}
 }
 
+// The schema requires these fields but lets them be null, and the encoder writes
+// an empty map or list that was never made as null.
+func TestEncodeDecodeEmptyNullableFields(t *testing.T) {
+	schema := compileSchema(t)
+	lines := []record.Line{
+		record.Header{
+			Type: record.TypeHeader, Schema: record.SchemaVersion,
+			Connector: record.ConnectorInfo{ID: "entra", Version: "0.1.0"},
+			Runtime:   "0.1.0", Scope: []record.Unit{unitApps}, StartedAt: started,
+		},
+		record.Trailer{Type: record.TypeTrailer, FinishedAt: started, Outcome: record.OutcomeFailed},
+	}
+	for _, want := range lines {
+		t.Run(string(want.LineType()), func(t *testing.T) {
+			data := encode(t, want)
+			if !schemaAccepts(t, schema, data) {
+				t.Errorf("JSON Schema rejects a line the encoder wrote: %s", data)
+			}
+			if got := decode(t, data); !reflect.DeepEqual(got, want) {
+				t.Errorf("round trip changed the line\n got: %#v\nwant: %#v", got, want)
+			}
+		})
+	}
+}
+
 // mutate returns the JSON of a valid line of the given type with one change applied.
 func mutate(tb testing.TB, lineType record.Type, change func(map[string]any)) []byte {
 	tb.Helper()
@@ -275,6 +300,8 @@ func TestInvalidLinesAreRejected(t *testing.T) {
 		},
 		{"missing start time", record.TypeHeader, remove("started_at"), "started_at is required"},
 		{"missing source", record.TypeHeader, remove("source"), "source is required"},
+		{"null scope", record.TypeHeader, set("scope", nil), "scope is required"},
+		{"null warning count", record.TypeTrailer, set("warnings", nil), "warnings is required"},
 		{"empty origin", record.TypeHeader, set("origin", map[string]any{}), "must name"},
 		{
 			"unknown origin field", record.TypeHeader,

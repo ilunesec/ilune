@@ -113,6 +113,9 @@ type Identity struct {
 	Issuer  string
 	Subject string
 	Name    string
+	// IssuedAt is when the provider issued the token, to the second. It is zero
+	// if the token does not say.
+	IssuedAt time.Time
 }
 
 // Verifier checks an OIDC token and returns its user.
@@ -218,6 +221,9 @@ func (s *Service) authenticateUser(ctx context.Context, raw string) (Principal, 
 		principal.Role, principal.Name, err = signIn(ctx, q, s.Workspace, identity, keepName)
 		return err
 	})
+	if errors.Is(err, ErrUnauthenticated) {
+		return Principal{}, ErrUnauthenticated
+	}
 	if err != nil {
 		return Principal{}, fmt.Errorf("look up the user's role: %w", err)
 	}
@@ -227,7 +233,8 @@ func (s *Service) authenticateUser(ctx context.Context, raw string) (Principal, 
 // signIn returns a person's role and stored name. If Ilune has not seen them
 // recently or their name changed, it saves them, as pending if they have no
 // role. The stored name is kept if the token has no name, or if keepName is
-// true and a name is already stored.
+// true and a name is already stored. It returns ErrUnauthenticated, and saves
+// nothing, for a token issued before the person's password last changed.
 func signIn(
 	ctx context.Context, q *db.Queries, workspace uuid.UUID, identity Identity, keepName bool,
 ) (Role, string, error) {
@@ -236,6 +243,9 @@ func signIn(
 	})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return RoleNone, "", err
+	}
+	if err == nil && issuedBeforeChange(user.PasswordChangedAt, identity.IssuedAt) {
+		return RoleNone, "", ErrUnauthenticated
 	}
 	if err == nil && seenRecently(user, identity, keepName) {
 		return grantedRole(user.Role, user.DisabledAt), user.Name, nil
@@ -247,6 +257,13 @@ func signIn(
 	return grantedRole(seen.Role, seen.DisabledAt), seen.Name, err
 }
 
+// issuedBeforeChange reports whether a token is older than the person's
+// password. A token's time has whole seconds, so one issued in the second of the
+// change passes. A token that does not say when it was issued counts as old.
+func issuedBeforeChange(changed pgtype.Timestamptz, issuedAt time.Time) bool {
+	return changed.Valid && issuedAt.Before(changed.Time.Truncate(time.Second))
+}
+
 // seenRecently reports whether the person's record is still up to date. It is
 // if they were seen within seenInterval and their name has not changed.
 func seenRecently(user db.FindUserRow, identity Identity, keepName bool) bool {
@@ -256,7 +273,7 @@ func seenRecently(user db.FindUserRow, identity Identity, keepName bool) bool {
 
 // grantedRole returns the role that a person signs in with. A disabled person
 // has no role until a password reset enables them again, even if a role is
-// granted before that. An ID token from before stays valid until it expires.
+// granted before that. The reset also refuses the ID tokens from before it.
 func grantedRole(role pgtype.Text, disabledAt pgtype.Timestamptz) Role {
 	if disabledAt.Valid {
 		return RoleNone

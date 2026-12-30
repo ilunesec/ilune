@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/ilunesec/ilune/record"
@@ -31,7 +31,7 @@ type scan struct {
 	principalsErr    error
 	principalsLoaded bool
 	principalsWarned bool
-	principalsByApp  map[string]servicePrincipal
+	principalsByApp  map[guid]servicePrincipal
 
 	// The sign-in report is read once, because both usage units need it to tell
 	// whether the tenant has usage data.
@@ -39,7 +39,9 @@ type scan struct {
 	activityErr    error
 	activityLoaded bool
 
-	resources map[string]resource
+	resources map[guid]resource
+	// missing holds what is still known about the resources Graph did not find.
+	missing map[guid]resource
 }
 
 // cause handles two errors in Entra's own way: something that does not exist,
@@ -134,7 +136,7 @@ func (s *scan) servicePrincipals() ([]servicePrincipal, error) {
 
 // principalOf returns an application's service principal in this tenant. known
 // is false if the list could not be read.
-func (s *scan) principalOf(appID string) (sp servicePrincipal, found, known bool) {
+func (s *scan) principalOf(appID guid) (sp servicePrincipal, found, known bool) {
 	if s.principalsByApp == nil {
 		if s.Ctx.Err() != nil {
 			return servicePrincipal{}, false, false
@@ -143,7 +145,7 @@ func (s *scan) principalOf(appID string) (sp servicePrincipal, found, known bool
 		if err != nil {
 			return servicePrincipal{}, false, false
 		}
-		s.principalsByApp = make(map[string]servicePrincipal, len(principals))
+		s.principalsByApp = make(map[guid]servicePrincipal, len(principals))
 		for _, sp := range principals {
 			if sp.AppID != "" {
 				s.principalsByApp[sp.AppID] = sp
@@ -170,30 +172,110 @@ func (s *scan) warnUnknownPrincipals(known bool) error {
 }
 
 // resource returns the service principal that a grant is made on. It reads each
-// one only once.
-func (s *scan) resource(id string) (resource, error) {
+// one only once. If Graph does not find it, found is false and the result holds
+// only what the service principal list says about it.
+func (s *scan) resource(id guid) (res resource, found bool, err error) {
 	if cached, ok := s.resources[id]; ok {
-		return cached, nil
+		return cached, true, nil
 	}
-	var res resource
-	path := "/v1.0/servicePrincipals/" + id + "?$select=appId,displayName,appRoles"
-	if err := s.graph.object(s.Ctx, path, &res); err != nil {
-		return resource{}, err
+	if cached, ok := s.missing[id]; ok {
+		return cached, false, nil
+	}
+	path := "/v1.0/servicePrincipals/" + string(id) + "?$select=appId,displayName,appRoles"
+	err = s.graph.object(s.Ctx, path, &res)
+	switch {
+	case fetch.HasStatus(err, http.StatusNotFound):
+		if s.missing == nil {
+			s.missing = map[guid]resource{}
+		}
+		s.missing[id] = s.listedResource(id)
+		return s.missing[id], false, nil
+	case err != nil:
+		return resource{}, false, err
 	}
 	s.resources[id] = res
-	return res, nil
+	return res, true, nil
+}
+
+func (s *scan) listedResource(id guid) resource {
+	// A list that cannot be read leaves the resource unknown, and the grant's
+	// warning says so.
+	principals, _ := s.servicePrincipals()
+	i := slices.IndexFunc(principals, func(sp servicePrincipal) bool { return sp.ID == id })
+	if i < 0 {
+		return resource{}
+	}
+	return resource{AppID: principals[i].AppID, DisplayName: principals[i].DisplayName}
+}
+
+// listed holds one listed object's details, unless the object was deleted after
+// the list.
+type listed[R any] struct {
+	details R
+	deleted bool
+}
+
+// listing is objects from a list, whose details are read afterwards.
+type listing[T any] struct {
+	unit  string
+	items []T
+	// pathOf returns an object's own path below the API version.
+	pathOf func(T) string
+}
+
+// inListed works like inChunks for listed objects. An object that was deleted
+// after the list is left out with a warning.
+func inListed[T, R any](
+	s *scan, objects listing[T], details func(context.Context, T) (R, error),
+	emit func(T, R) error,
+) error {
+	read := func(ctx context.Context, item T) (listed[R], error) {
+		value, err := details(ctx, item)
+		deleted, err := s.deleted(ctx, objects.pathOf(item), err)
+		return listed[R]{details: value, deleted: deleted}, err
+	}
+	return inChunks(s, objects.items, read, func(item T, got listed[R]) error {
+		if !got.deleted {
+			return emit(item, got.details)
+		}
+		return s.Warn(record.Warning{
+			Code: "object_deleted_during_scan", Unit: instance(objects.unit), Count: 1,
+			Message: fmt.Sprintf("%s was listed, but microsoft graph no longer found it when "+
+				"its details were read, so it is left out", objects.pathOf(item)),
+		})
+	})
+}
+
+// deleted reports whether reading a listed object's details failed because the
+// object is gone. A 404 for the details alone does not prove that, so it reads
+// the object too. If the object is still there, the error no longer counts as a
+// 404, so that cause does not report the whole area as not available.
+func (s *scan) deleted(ctx context.Context, objectPath string, err error) (bool, error) {
+	if !fetch.HasStatus(err, http.StatusNotFound) {
+		return false, err
+	}
+	var object struct{}
+	reread := s.graph.object(ctx, "/v1.0/"+objectPath+"?$select=id", &object)
+	switch {
+	case fetch.HasStatus(reread, http.StatusNotFound):
+		return true, nil
+	case reread != nil:
+		return false, reread
+	default:
+		return false, fmt.Errorf("%s is still there, but reading its details failed: %s",
+			objectPath, err.Error())
+	}
 }
 
 // Keys. An application is keyed by its appId, which is the same in every
-// tenant. Other objects include the tenant in their key. Application and object
-// IDs are lower-cased, because the Azure connector lower-cases them too.
+// tenant. Other objects include the tenant in their key.
 
-func appKey(appID string) string {
-	return "entra-app:" + strings.ToLower(appID)
+func appKey(appID guid) string {
+	return "entra-app:" + string(appID)
 }
 
-func (s *scan) objectKey(id string) string {
-	return "entra-object:" + s.tenant + "/" + strings.ToLower(id)
+func (s *scan) objectKey(id guid) string {
+	return s.scoped("entra-object", string(id))
 }
 
 func (s *scan) scoped(namespace, id string) string {

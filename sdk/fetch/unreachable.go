@@ -22,6 +22,22 @@ type SignInError struct{ Err error }
 func (e *SignInError) Error() string { return e.Err.Error() }
 func (e *SignInError) Unwrap() error { return e.Err }
 
+// RefusedSignInError is a sign-in that another try cannot help, such as one
+// that the identity provider refused because of a wrong secret. Client then
+// fails at once. A wrong password sent again can lock the account.
+//
+// It is separate from SignInError because a source can sign in on its own host.
+// Such a failure is no SignInError, but must also be sent only once. SignInError
+// says where a sign-in failed, and this says that another try cannot help. So
+// it does not change the unit's reason.
+//
+// Use it only when that is certain. A timeout, a DNS failure or a busy provider
+// can pass.
+type RefusedSignInError struct{ Err error }
+
+func (e *RefusedSignInError) Error() string { return e.Err.Error() }
+func (e *RefusedSignInError) Unwrap() error { return e.Err }
+
 // Windows has its own socket error numbers. syscall.ECONNREFUSED and the others
 // do not match them there.
 const (

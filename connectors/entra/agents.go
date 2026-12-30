@@ -35,7 +35,7 @@ func (s *scan) readAccountable(ctx context.Context, objectPath string) (accounta
 }
 
 func (s *scan) emitAccountable(
-	unit record.Unit, key, objectID string, people accountable,
+	unit record.Unit, key string, objectID guid, people accountable,
 ) error {
 	if err := s.ownedBy(unit, key, objectID, people.owners, asOwner); err != nil {
 		return err
@@ -55,7 +55,8 @@ func (s *scan) agentBlueprints() error {
 		if err != nil {
 			return err
 		}
-		return inChunks(s, blueprints, s.blueprintDetails, s.blueprint)
+		return inListed(s, listing[application]{UnitAgentBlueprints, blueprints, blueprintPath},
+			s.blueprintDetails, s.blueprint)
 	})
 	if err != nil {
 		return err
@@ -68,11 +69,19 @@ func (s *scan) agentBlueprints() error {
 			return err
 		}
 		people := func(ctx context.Context, sp servicePrincipal) (accountable, error) {
-			return s.readAccountable(ctx,
-				"servicePrincipals/"+sp.ID+"/microsoft.graph.agentIdentityBlueprintPrincipal")
+			return s.readAccountable(ctx, blueprintPrincipalPath(sp))
 		}
-		return inChunks(s, principals, people, s.blueprintPrincipal)
+		objects := listing[servicePrincipal]{UnitAgentBlueprints, principals, blueprintPrincipalPath}
+		return inListed(s, objects, people, s.blueprintPrincipal)
 	})
+}
+
+func blueprintPath(blueprint application) string {
+	return "applications/" + string(blueprint.ID) + "/microsoft.graph.agentIdentityBlueprint"
+}
+
+func blueprintPrincipalPath(sp servicePrincipal) string {
+	return "servicePrincipals/" + string(sp.ID) + "/microsoft.graph.agentIdentityBlueprintPrincipal"
 }
 
 type blueprintDetails struct {
@@ -83,12 +92,11 @@ type blueprintDetails struct {
 func (s *scan) blueprintDetails(
 	ctx context.Context, blueprint application,
 ) (blueprintDetails, error) {
-	people, err := s.readAccountable(ctx,
-		"applications/"+blueprint.ID+"/microsoft.graph.agentIdentityBlueprint")
+	people, err := s.readAccountable(ctx, blueprintPath(blueprint))
 	if err != nil {
 		return blueprintDetails{}, err
 	}
-	path := "/v1.0/applications/" + blueprint.ID + "/federatedIdentityCredentials"
+	path := "/v1.0/applications/" + string(blueprint.ID) + "/federatedIdentityCredentials"
 	trusts, err := collect[federatedCredential](ctx, s.graph, path)
 	return blueprintDetails{people: people, trusts: trusts}, err
 }
@@ -108,7 +116,7 @@ func (s *scan) blueprint(blueprint application, details blueprintDetails) error 
 		SourceState: record.SourceStateUnknown,
 		Origin:      record.OriginInternal,
 		CreatedAt:   blueprint.CreatedDateTime,
-		Attributes: attributes("object_id", blueprint.ID, "app_id", blueprint.AppID,
+		Attributes: attributes("object_id", string(blueprint.ID), "app_id", string(blueprint.AppID),
 			"sign_in_audience", blueprint.SignInAudience,
 			"publisher_domain", blueprint.PublisherDomain),
 	})
@@ -116,7 +124,7 @@ func (s *scan) blueprint(blueprint application, details blueprintDetails) error 
 		return err
 	}
 	holder := record.Ref{Key: key, RefKind: record.RefIdentity}
-	err = s.credentials(unit, holder, "entra-credential:"+blueprint.AppID+"/",
+	err = s.credentials(unit, holder, appCredentialPrefix(blueprint.AppID),
 		blueprint.PasswordCredentials, blueprint.KeyCredentials)
 	if err != nil {
 		return err
@@ -139,8 +147,8 @@ func (s *scan) blueprintPrincipal(sp servicePrincipal, people accountable) error
 		DisplayName: sp.DisplayName,
 		SourceState: enabledState(sp.AccountEnabled),
 		Origin:      s.origin(sp.AppOwnerOrganizationID),
-		Attributes: attributes("object_id", sp.ID, "app_id", sp.AppID,
-			"owner_tenant_id", sp.AppOwnerOrganizationID),
+		Attributes: attributes("object_id", string(sp.ID), "app_id", string(sp.AppID),
+			"owner_tenant_id", string(sp.AppOwnerOrganizationID)),
 	})
 	if err != nil {
 		return err
@@ -168,11 +176,15 @@ func (s *scan) agentIdentities() error {
 			return err
 		}
 		people := func(ctx context.Context, agent agentIdentity) (accountable, error) {
-			return s.readAccountable(ctx,
-				"servicePrincipals/"+agent.ID+"/microsoft.graph.agentIdentity")
+			return s.readAccountable(ctx, agentIdentityPath(agent))
 		}
-		return inChunks(s, agents, people, s.agentIdentity)
+		return inListed(s, listing[agentIdentity]{UnitAgentIdentities, agents, agentIdentityPath},
+			people, s.agentIdentity)
 	})
+}
+
+func agentIdentityPath(agent agentIdentity) string {
+	return "servicePrincipals/" + string(agent.ID) + "/microsoft.graph.agentIdentity"
 }
 
 // agentIdentity records an agent identity. It has no credentials of its own and
@@ -202,7 +214,7 @@ func (s *scan) agentIdentity(agent agentIdentity, people accountable) error {
 		SourceState: enabledState(agent.AccountEnabled),
 		Origin:      origin,
 		CreatedAt:   agent.CreatedDateTime,
-		Attributes:  attributes("object_id", agent.ID),
+		Attributes:  attributes("object_id", string(agent.ID)),
 	})
 	if err != nil {
 		return err
@@ -230,10 +242,15 @@ func (s *scan) agentUsers() error {
 			return err
 		}
 		sponsors := func(ctx context.Context, user agentUser) ([]owner, error) {
-			return collect[owner](ctx, s.graph, relatedPath("users/"+user.ID, "sponsors"))
+			return collect[owner](ctx, s.graph, relatedPath(agentUserPath(user), "sponsors"))
 		}
-		return inChunks(s, users, sponsors, s.agentUser)
+		return inListed(s, listing[agentUser]{UnitAgentUsers, users, agentUserPath},
+			sponsors, s.agentUser)
 	})
+}
+
+func agentUserPath(user agentUser) string {
+	return "users/" + string(user.ID)
 }
 
 // agentUser records an agent user. It has no credentials and signs in through
@@ -258,13 +275,13 @@ func (s *scan) agentUser(user agentUser, sponsors []owner) error {
 		SourceState: enabledState(user.AccountEnabled),
 		Origin:      record.OriginUnknown,
 		CreatedAt:   user.CreatedDateTime,
-		Attributes:  attributes("object_id", user.ID),
+		Attributes:  attributes("object_id", string(user.ID)),
 	})
 	if err != nil {
 		return err
 	}
 	err = s.relationship(record.Relationship{
-		Key:  s.scoped("entra-agent-parent", user.ID),
+		Key:  s.scoped("entra-agent-parent", string(user.ID)),
 		Unit: unit,
 		Rel:  record.RelAuthenticatesVia,
 		From: record.Ref{Key: key},

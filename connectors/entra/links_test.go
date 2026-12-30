@@ -20,7 +20,7 @@ func (r scanResult) identity(t *testing.T, key string) record.Identity {
 	return record.Identity{}
 }
 
-func (r scanResult) instanceOf(t *testing.T, appID string) record.Relationship {
+func (r scanResult) instanceOf(t *testing.T, appID guid) record.Relationship {
 	t.Helper()
 	for _, line := range r.lines {
 		rel, ok := line.(record.Relationship)
@@ -75,7 +75,7 @@ func TestServicePrincipalUnknownWhenTheListFails(t *testing.T) {
 // from a link to one that is missing from this tenant.
 func TestInstanceLinksSayWhereTheApplicationIsRegistered(t *testing.T) {
 	res := scanTenant(t, newFakeGraph(t))
-	for appID, want := range map[string]string{
+	for appID, want := range map[guid]string{
 		"app-billing":                          "this_tenant",
 		"vendor-app":                           "another_tenant",
 		"00000003-0000-0000-c000-000000000000": "another_tenant",

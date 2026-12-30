@@ -26,8 +26,9 @@ WHERE true
   AND (NOT $7::boolean
        OR (record_type = 'relationship' AND content->'attributes'->>'privileged' = 'true'))
   AND ($8::timestamptz IS NULL
-       OR (record_type IN ('credential', 'secret_entry') AND content->>'expiry' ~ '^[0-9]{4}-'
-           AND (content->>'expiry')::timestamptz < $8))
+       OR (record_type IN ('credential', 'secret_entry')
+           AND CASE WHEN content->>'expiry' ~ '^[0-9]{4}-'
+                    THEN (content->>'expiry')::timestamptz < $8 END))
   AND (NOT $9::boolean
        OR (record_type = 'identity' AND NOT EXISTS (
            SELECT 1 FROM records owner
@@ -311,8 +312,9 @@ WHERE (key, source_id, record_type)
   AND (NOT $10::boolean
        OR (record_type = 'relationship' AND content->'attributes'->>'privileged' = 'true'))
   AND ($11::timestamptz IS NULL
-       OR (record_type IN ('credential', 'secret_entry') AND content->>'expiry' ~ '^[0-9]{4}-'
-           AND (content->>'expiry')::timestamptz < $11))
+       OR (record_type IN ('credential', 'secret_entry')
+           AND CASE WHEN content->>'expiry' ~ '^[0-9]{4}-'
+                    THEN (content->>'expiry')::timestamptz < $11 END))
   AND (NOT $12::boolean
        OR (record_type = 'identity' AND NOT EXISTS (
            SELECT 1 FROM records owner

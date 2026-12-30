@@ -17,6 +17,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/cloud"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 
 	"github.com/ilunesec/ilune/sdk"
@@ -336,12 +337,16 @@ func (t tenantBound) GetToken(
 		return azcore.AccessToken{}, err
 	}
 	if !strings.EqualFold(issued, t.tenant) {
-		return azcore.AccessToken{}, fmt.Errorf("the managed identity signs in to tenant %s, "+
-			"but the source's tenant_id is %q; set tenant_id to %s, or use a credential "+
-			"that signs in to the tenant to scan", issued, t.tenant, issued)
+		return azcore.AccessToken{}, otherTenantError{fmt.Errorf("the managed identity signs "+
+			"in to tenant %s, but the source's tenant_id is %q; set tenant_id to %s, or use a "+
+			"credential that signs in to the tenant to scan", issued, t.tenant, issued)}
 	}
 	return token, nil
 }
+
+// otherTenantError means that a managed identity's token is for a tenant other
+// than the source's.
+type otherTenantError struct{ error }
 
 // errUnknownTenant means that Ilune cannot tell which tenant a managed
 // identity's token is for. Ilune refuses such a token.
@@ -386,10 +391,31 @@ func (b *bearerSigner) Sign(request *http.Request) error {
 	host := request.URL.Hostname()
 	token, err := b.tokens.Token(request.Context(), audience(host, b.audiences)+"/.default")
 	if err != nil {
-		return &fetch.SignInError{Err: fmt.Errorf("obtain a token for %q: %w", host, err)}
+		failure := fmt.Errorf("obtain a token for %q: %w", host, err)
+		return &fetch.SignInError{Err: markRefused(azureRefused(err), failure)}
 	}
 	request.Header.Set("Authorization", "Bearer "+token)
 	return nil
+}
+
+// azureRefused reports whether another sign-in cannot help. Entra ID or the
+// managed identity endpoint refused the credential, or the managed identity
+// belongs to another tenant. azidentity keeps only the text of a failure that
+// got no answer, so only an answer can be a refusal.
+func azureRefused(err error) bool {
+	if errors.As(err, new(otherTenantError)) {
+		return true
+	}
+	var failed *azidentity.AuthenticationFailedError
+	if !errors.As(err, &failed) || failed.RawResponse == nil {
+		return false
+	}
+	// A body that cannot be read holds no code, so the status decides.
+	body, err := runtime.Payload(failed.RawResponse)
+	if err != nil {
+		body = nil
+	}
+	return refusedAnswer(failed.RawResponse.StatusCode, errorCode(body))
 }
 
 // audience returns the token audience for a host. It uses the one that the
@@ -414,28 +440,54 @@ func audience(host string, audiences map[string]string) string {
 
 // cachedTokens reuses a token until shortly before it expires. Some credential
 // types, such as the Azure CLI, are slow and have no cache of their own.
+// Callers of one scope take turns, so that they share the token that the first
+// of them gets.
 type cachedTokens struct {
 	credential azcore.TokenCredential
 	now        func() time.Time
 
 	mu     sync.Mutex
-	tokens map[string]azcore.AccessToken
+	scopes map[string]*scopeToken
+}
+
+// scopeToken is the cached token of one scope. Only the caller whose turn it is
+// can use token. A channel holds the turn, so that a caller can stop waiting
+// for it.
+type scopeToken struct {
+	turn  chan struct{}
+	token azcore.AccessToken
 }
 
 func newCachedTokens(credential azcore.TokenCredential, now func() time.Time) *cachedTokens {
-	return &cachedTokens{credential: credential, now: now, tokens: map[string]azcore.AccessToken{}}
+	return &cachedTokens{credential: credential, now: now, scopes: map[string]*scopeToken{}}
 }
 
 func (c *cachedTokens) Token(ctx context.Context, scope string) (string, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if cached, ok := c.tokens[scope]; ok && c.now().Add(tokenRefreshMargin).Before(cached.ExpiresOn) {
-		return cached.Token, nil
+	cached := c.scope(scope)
+	select {
+	case cached.turn <- struct{}{}:
+		defer func() { <-cached.turn }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	if c.now().Add(tokenRefreshMargin).Before(cached.token.ExpiresOn) {
+		return cached.token.Token, nil
 	}
 	token, err := c.credential.GetToken(ctx, policy.TokenRequestOptions{Scopes: []string{scope}})
 	if err != nil {
 		return "", err
 	}
-	c.tokens[scope] = token
+	cached.token = token
 	return token.Token, nil
+}
+
+func (c *cachedTokens) scope(name string) *scopeToken {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cached, ok := c.scopes[name]
+	if !ok {
+		cached = &scopeToken{turn: make(chan struct{}, 1)}
+		c.scopes[name] = cached
+	}
+	return cached
 }

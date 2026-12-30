@@ -12,6 +12,7 @@ import (
 
 	"github.com/ilunesec/ilune/internal/access"
 	"github.com/ilunesec/ilune/internal/dexadmin"
+	"github.com/ilunesec/ilune/internal/store"
 )
 
 // A reset Dex made but Ilune could not record tells the administrator to reset
@@ -64,5 +65,28 @@ func TestAHalfDoneDisableSaysToDisableAgain(t *testing.T) {
 			strings.Contains(body, "rpc error") {
 			t.Errorf("for %q: response %d %s", kept, recorder.Code, body)
 		}
+	}
+}
+
+// Dex has the new password by then, so a busy database must not hide that
+// behind "try again". An ordinary busy database still answers 503.
+func TestABusyDatabaseDoesNotHideAChangedPassword(t *testing.T) {
+	h := &handlers{logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	answer := func(err error) *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
+			apiBase+"/me/password", nil)
+		h.writeError(recorder, request, err)
+		return recorder
+	}
+	for _, changed := range []error{access.ErrChangeNotRecorded, access.ErrResetNotRecorded} {
+		got := answer(fmt.Errorf("%w: %w", changed, store.ErrNoConnection))
+		if got.Code != http.StatusInternalServerError ||
+			!strings.Contains(got.Body.String(), changed.Error()) {
+			t.Errorf("for %q: response %d %s", changed, got.Code, got.Body)
+		}
+	}
+	if got := answer(store.ErrNoConnection); got.Code != http.StatusServiceUnavailable {
+		t.Errorf("a busy database: response %d %s; want 503", got.Code, got.Body)
 	}
 }

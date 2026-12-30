@@ -4,9 +4,10 @@ export type Theme = "light" | "dark";
 export const THEME_KEY = "ilune-theme";
 
 /** Returns light if nothing usable is saved or storage is blocked. */
-export function savedTheme(storage: Pick<Storage, "getItem"> = localStorage): Theme {
+export function savedTheme(storage?: Pick<Storage, "getItem">): Theme {
   try {
-    return storage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+    // A browser that blocks site data throws on naming localStorage, so name it in here.
+    return (storage ?? localStorage).getItem(THEME_KEY) === "dark" ? "dark" : "light";
   } catch {
     return "light";
   }
@@ -16,7 +17,7 @@ export function savedTheme(storage: Pick<Storage, "getItem"> = localStorage): Th
 export function applyTheme(
   theme: Theme,
   root: HTMLElement = document.documentElement,
-  storage: Pick<Storage, "setItem"> = localStorage,
+  storage?: Pick<Storage, "setItem">,
 ): void {
   if (theme === "dark") {
     root.dataset["theme"] = "dark";
@@ -24,7 +25,7 @@ export function applyTheme(
     delete root.dataset["theme"];
   }
   try {
-    storage.setItem(THEME_KEY, theme);
+    (storage ?? localStorage).setItem(THEME_KEY, theme);
   } catch {
     // Blocked storage only means the choice lasts until the page closes.
   }

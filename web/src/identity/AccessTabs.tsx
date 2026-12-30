@@ -95,7 +95,7 @@ const KIND_WORDS: Record<string, string> = {
 function expiryCell(expiry: string, kind: string) {
   if (expiry === "none")
     return kind === "secret" ? <span className="owner-warn">Never</span> : "Never";
-  if (expiry === "unknown") return <span className="nm">Not recorded</span>;
+  if (expiry === "unknown") return <span className="nm">Unknown</span>;
   const passed = new Date(expiry).getTime() < Date.now();
   return (
     <span className={passed ? "owner-bad" : undefined}>

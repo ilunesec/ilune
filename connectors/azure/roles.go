@@ -506,7 +506,7 @@ func privilegedRole(name string) bool {
 // probeRoleAssignments asks only for assignments at the subscription itself,
 // which is the smallest list.
 func (s *scan) probeRoleAssignments() error {
-	return armList(s, s.subscriptionPath()+"/providers/Microsoft.Authorization/roleAssignments"+
-		"?api-version="+authorizationAPIVersion+"&$filter=atScope()",
-		func(roleAssignment) error { return nil })
+	return s.readFirstPage(s.subscriptionPath() +
+		"/providers/Microsoft.Authorization/roleAssignments?api-version=" +
+		authorizationAPIVersion + "&$filter=atScope()")
 }

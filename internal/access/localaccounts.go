@@ -21,7 +21,11 @@ var (
 	// ErrResetNotRecorded means Dex reset the password, but Ilune could not
 	// record it. Its message is safe to return. The wrapped error is not.
 	ErrResetNotRecorded = errors.New("the password was reset, but recording the reset " +
-		"failed, so the new password is not shown; reset it again")
+		"failed, so the new password is not shown and open pages may still work; reset it again")
+	// ErrChangeNotRecorded means the same for a password that the person chose.
+	// Its message is safe to return. The wrapped error is not.
+	ErrChangeNotRecorded = errors.New("the password changed, but recording the change failed, " +
+		"so open pages may still work; change it again")
 )
 
 // ActionLocalAccountCreated is the audit action for a new local account,
@@ -104,8 +108,9 @@ func (s *Service) CreateLocalAccount(
 }
 
 // ResetLocalPassword sets and returns a new password for a local account. This
-// also enables a disabled account. Once it starts, it finishes even if the
-// caller disconnects, because Dex can change the password and never reply.
+// also enables a disabled account, and refuses the ID tokens issued before. Once
+// it starts, it finishes even if the caller disconnects, because Dex can change
+// the password and never reply.
 func (s *Service) ResetLocalPassword(
 	ctx context.Context, p Principal, identity Identity,
 ) (string, error) {
@@ -140,10 +145,23 @@ func (s *Service) recordPasswordReset(ctx context.Context, p Principal, identity
 		if err != nil {
 			return err
 		}
+		// This runs after Dex ended the sessions and took the new password, so a
+		// token issued in between is refused too.
+		if err := markPasswordChanged(ctx, q, identity); err != nil {
+			return err
+		}
 		return Record(ctx, q, p, Event{
 			Action: "user.password_reset", Target: identity.Issuer + "#" + identity.Subject,
 			Outcome: OutcomeSucceeded,
 		})
+	})
+}
+
+// markPasswordChanged stores that the person's password changed just now, so
+// that Ilune refuses their earlier ID tokens.
+func markPasswordChanged(ctx context.Context, q *db.Queries, identity Identity) error {
+	return q.SetPasswordChanged(ctx, db.SetPasswordChangedParams{
+		ChangedAt: time.Now(), Issuer: identity.Issuer, Subject: identity.Subject,
 	})
 }
 
