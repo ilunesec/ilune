@@ -59,6 +59,11 @@ web:
 {{- end }}
     - {{ $web }}
 
+# How long a sign-in lasts. Signing out cannot cancel an ID token that was copied, and Dex's own
+# default is 24 hours.
+expiry:
+  idTokens: 8h
+
 # Dex's one-time codes need sessions. Sessions need DEX_SESSIONS_ENABLED=true, which Compose sets.
 sessions:
   absoluteLifetime: 24h
@@ -87,6 +92,9 @@ frontend:
 
 oauth2:
   skipApprovalScreen: true
+  # No grantTypes line allows refresh_token. A refresh token does not expire by default, so it
+  # would keep a sign-in going past expiry.idTokens without asking the provider. Dex still hands
+  # one to a client that asks for offline_access, but refuses to use it.
   # The password grant lets a script get a token with a local account's email and password, without
   # a browser. It is off unless ILUNE_ALLOW_PASSWORD_GRANT=true. It never asks for a one-time code,
   # so it stays off while ILUNE_REQUIRE_TOTP=true. Off does not stop password guessing, because the
@@ -97,9 +105,9 @@ oauth2:
 {{- end }}
 {{- if and (eq $grant "true") (ne (getenv "ILUNE_REQUIRE_TOTP" "false") "true") }}
   passwordConnector: local
-  grantTypes: [authorization_code, refresh_token, password]
+  grantTypes: [authorization_code, password]
 {{- else }}
-  grantTypes: [authorization_code, refresh_token]
+  grantTypes: [authorization_code]
 {{- end }}
 
 staticClients:
