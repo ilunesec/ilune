@@ -62,8 +62,9 @@ their first sign-in:
 
 ## How long a sign-in lasts
 
-A sign-in lasts 8 hours, for local accounts and for external providers. Then Ilune sends the person
-to sign in again. A form that is not sent by then is lost.
+With the bundled Dex, a sign-in lasts 8 hours, for local accounts and for the external providers that
+you add to it. Then Ilune sends the person to sign in again. A form that is not sent by then is lost.
+If you connect `ilune-server` to another OIDC issuer instead of Dex, that issuer sets the time.
 
 Dex, the bundled sign-in service, also remembers the person in their browser. While it does, a new
 tab or a new sign-in needs no password, and Dex does not ask the external provider again. It forgets
