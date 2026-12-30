@@ -202,7 +202,8 @@ check_addresses() {
 # check_password_grant renders Dex's configuration for each pair of settings. Only
 # ILUNE_ALLOW_PASSWORD_GRANT=true without a required one-time code may offer the password grant, so
 # an empty value may not. A value other than true or false stops Dex, so that a typo is not taken as
-# either.
+# either. No pair may allow the refresh_token grant, which would keep a sign-in going past the ID
+# token's lifetime.
 check_password_grant() {
   step "check when Dex offers the password grant"
   local allow totp rendered offered
@@ -210,6 +211,11 @@ check_password_grant() {
     for totp in false true; do
       rendered=$(compose run --rm --no-deps -T -e "ILUNE_ALLOW_PASSWORD_GRANT=$allow" \
         -e "ILUNE_REQUIRE_TOTP=$totp" dex gomplate -f /etc/dex/config.yaml)
+      # Without a grantTypes line, Dex allows refresh_token by default.
+      grep -qE '^  grantTypes:' <<<"$rendered" || fail "no grantTypes line: $rendered"
+      if grep -qE '^  grantTypes:.*refresh_token' <<<"$rendered"; then
+        fail "refresh tokens with ALLOW=$allow, REQUIRE_TOTP=$totp: $rendered"
+      fi
       offered=$(grep -cE '^  (passwordConnector:|grantTypes:.*password)' <<<"$rendered") || true
       if [[ $allow == true && $totp == false ]]; then
         [[ $offered == 2 ]] || fail "no password grant with the setting on: $rendered"
