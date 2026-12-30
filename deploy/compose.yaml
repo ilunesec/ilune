@@ -145,9 +145,11 @@ services:
       DEX_API_SESSIONS_IDENTITIES_CRUD: "true"
       # Lets administrators add and change sign-in providers in Ilune (User management, Sign-in).
       DEX_API_CONNECTORS_CRUD: "true"
-      # ILUNE_REQUIRE_TOTP=true requires a one-time code from local accounts at every sign-in. It
-      # also turns off the password grant, which scripts use to sign in without a browser.
+      # ILUNE_REQUIRE_TOTP=true requires a one-time code from local accounts at every sign-in.
       ILUNE_REQUIRE_TOTP: ${ILUNE_REQUIRE_TOTP:-false}
+      # true lets scripts sign in to a local account with the password grant, without a browser.
+      # Requiring a one-time code keeps the grant off.
+      ILUNE_ALLOW_PASSWORD_GRANT: ${ILUNE_ALLOW_PASSWORD_GRANT:-false}
       # The addresses browsers reach the web UI and Dex at. deploy/dex/config.yaml builds the
       # issuer, the allowed origins and the web UI's redirect addresses from them. Keep the
       # defaults in step with ILUNE_OIDC_ISSUER below.
