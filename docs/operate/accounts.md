@@ -95,6 +95,9 @@ API:
     its Ilune role and sets a locked password hash, which a subsequent password reset would clear.
     Delete local accounts that should never sign in again.
 
+A sign-in lasts 8 hours. Disabling or deleting an account, or removing its role, takes effect on
+the next request. See [How long a sign-in lasts](../sign-in/index.md#how-long-a-sign-in-lasts).
+
 ### Self-service account management
 
 Users signed in to the web interface with a local account (not via an API token) can update their

@@ -59,6 +59,11 @@ web:
 {{- end }}
     - {{ $web }}
 
+# How long a sign-in lasts. Signing out cannot cancel an ID token that was copied, and Dex's own
+# default is 24 hours.
+expiry:
+  idTokens: 8h
+
 # Dex's one-time codes need sessions. Sessions need DEX_SESSIONS_ENABLED=true, which Compose sets.
 sessions:
   absoluteLifetime: 24h
