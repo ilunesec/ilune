@@ -8,13 +8,7 @@ import { useIntegrations } from "@/identities/queries";
 import { SetupPage } from "@/setup/SetupPage";
 import { PasteStep } from "@/sources/PasteStep";
 import { type Source, type Scanner, useCreateSource, useScanners } from "@/sources/queries";
-import {
-  AVAILABLE_SOURCES,
-  ENVIRONMENTS,
-  SETTING_HINTS,
-  officialName,
-  settingLabel,
-} from "@/sources/vocabulary";
+import { AVAILABLE_SOURCES, ENVIRONMENTS, SETTING_HINTS, settingLabel } from "@/sources/vocabulary";
 import { capitalise } from "@/identities/format";
 
 type Integration = components["schemas"]["Integration"];
@@ -395,7 +389,7 @@ function SetupSteps({ integration }: { integration: Integration }) {
   };
   return (
     <SetupPage
-      title={`Set up ${officialName(integration)}`}
+      title={`Set up ${integration.display_name}`}
       lede={
         "Ilune never asks for a secret on this page. The scanner's file names where its " +
         "credential comes from; the credential stays on the scanner."

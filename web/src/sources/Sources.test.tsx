@@ -776,7 +776,7 @@ describe("Add an Azure source the control plane refuses", () => {
     const azure = {
       ...entra,
       id: "azure",
-      display_name: "Azure",
+      display_name: "Microsoft Azure",
       settings: [
         ...entra.settings,
         { name: "subscriptions", help: "the subscriptions to scan", required: false },

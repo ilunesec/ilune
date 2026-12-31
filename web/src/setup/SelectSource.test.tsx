@@ -16,8 +16,8 @@ const integration = (id: string, name: string) => ({
 
 /** In the API's order, which is by ID. */
 const INTEGRATIONS = [
-  integration("aws", "AWS"),
-  integration("azure", "Azure"),
+  integration("aws", "Amazon Web Services"),
+  integration("azure", "Microsoft Azure"),
   integration("entra", "Microsoft Entra ID"),
   integration("github", "GitHub"),
 ];

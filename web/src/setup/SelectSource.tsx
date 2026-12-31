@@ -4,7 +4,7 @@ import type { components } from "@/api/schema";
 import { useIntegrations } from "@/identities/queries";
 import { SetupPage } from "@/setup/SetupPage";
 import { SourceMark } from "@/shell/SourceMark";
-import { AVAILABLE_SOURCES, officialName } from "@/sources/vocabulary";
+import { AVAILABLE_SOURCES } from "@/sources/vocabulary";
 
 type Integration = components["schemas"]["Integration"];
 
@@ -14,7 +14,7 @@ function Face({ integration }: { integration: Integration }) {
   return (
     <>
       <SourceMark integration={integration.id} size={24} />
-      <span>{officialName(integration)}</span>
+      <span>{integration.display_name}</span>
     </>
   );
 }

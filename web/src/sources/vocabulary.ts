@@ -178,13 +178,3 @@ export const SETTING_HINTS: Record<string, { help: string }> = {
 
 /** The sources that can be set up here so far, in the order the page lists them. */
 export const AVAILABLE_SOURCES: ReadonlySet<string> = new Set(["entra", "azure"]);
-
-/** Official names that are longer than the ones the API gives. */
-const OFFICIAL_NAMES: Partial<Record<string, string>> = {
-  aws: "Amazon Web Services",
-  azure: "Microsoft Azure",
-};
-
-export function officialName(integration: { id: string; display_name: string }): string {
-  return OFFICIAL_NAMES[integration.id] ?? integration.display_name;
-}

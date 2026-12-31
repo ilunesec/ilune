@@ -77,7 +77,13 @@ const integrations = [
     settings: [],
     units: [{ id: "applications" }],
   },
-  { id: "azure", display_name: "Azure", version: "1", settings: [], units: [{ id: "vaults" }] },
+  {
+    id: "azure",
+    display_name: "Microsoft Azure",
+    version: "1",
+    settings: [],
+    units: [{ id: "vaults" }],
+  },
 ];
 
 const summary = {

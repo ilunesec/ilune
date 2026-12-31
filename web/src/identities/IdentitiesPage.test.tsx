@@ -111,7 +111,7 @@ const CONNECTORS = [
   },
   {
     id: "azure",
-    display_name: "Azure",
+    display_name: "Microsoft Azure",
     version: "1",
     settings: [],
     units: [
