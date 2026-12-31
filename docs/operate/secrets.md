@@ -36,7 +36,8 @@ To rotate `POSTGRES_PASSWORD`, `ILUNE_DB_PASSWORD`, and `DEX_DB_PASSWORD` togeth
     ALTER ROLE dex PASSWORD '$DEX_DB_PASSWORD';
     COMMIT;
     SQL
-    ) && docker compose -f deploy/compose.yaml up -d --build --remove-orphans --wait
+    ) && docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml \
+      up -d --build --remove-orphans --wait
     ```
 
 Passing the SQL over standard input keeps passwords out of host process arguments, and

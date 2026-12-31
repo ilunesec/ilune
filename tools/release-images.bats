@@ -54,6 +54,8 @@ EOF
   export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
   cd "$repo" || return 1
   compose_version 1.0.0
+  mkdir -p deploy/scanner
+  touch deploy/scanner/start.sh
   git init -q
   git config user.name test
   git config user.email test@example.test
@@ -130,6 +132,21 @@ no_version_tags() {
   run release check
   [ "$status" -eq 1 ]
   [[ "$output" == *"for ilune-server and ilune"* ]]
+}
+
+# Each of these lines makes an install build from source instead of downloading the release.
+@test "a compose.yaml that never downloads its images is refused" {
+  sed -i 's#^  ilune-server:#&\n    pull_policy: never#' deploy/compose.yaml
+  run release check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"remove pull_policy"* ]]
+}
+
+@test "a start.sh that still builds from source is refused" {
+  echo 'docker compose -f compose.yaml -f compose.build.yaml' >deploy/scanner/start.sh
+  run release check
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"start.sh still names compose.build.yaml"* ]]
 }
 
 @test "a scan that fails leaves the registry untouched, and the next run releases" {

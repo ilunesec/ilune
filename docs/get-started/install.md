@@ -55,8 +55,16 @@ startup. See [Use an external PostgreSQL](../operate/configure.md#use-an-externa
     export ILUNE_VERSION="$(git describe --tags --always --dirty)" \
       ILUNE_COMMIT="$(git rev-parse HEAD)" ILUNE_COMMIT_DATE="$(TZ=UTC git log -1 --format=%cd \
       --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
-    docker compose -f deploy/compose.yaml up -d --build --remove-orphans --wait
+    docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml \
+      up -d --build --remove-orphans --wait
     ```
+
+    There is no release yet, so there are no images to download. `deploy/compose.build.yaml` builds
+    them from your checkout. The other commands in these guides use the images you built.
+
+    From the first release, you download the images instead, after you
+    [check them](verify.md#verify-a-container-image):
+    `docker compose -f deploy/compose.yaml up -d --remove-orphans --wait`.
 
     `--wait` returns once PostgreSQL, Dex, and `ilune-server` pass their health checks. All services
     run as non-root users on read-only root filesystems with CPU and memory limits.
@@ -212,7 +220,8 @@ asks only for what is missing, then restarts the scanner. To enter a secret agai
     4. Start the container. Run the same command after you change any of these files:
 
         ```sh
-        docker compose -f deploy/compose.yaml --profile scanner up -d --force-recreate ilune-scanner
+        docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml \
+          --profile scanner up -d --force-recreate ilune-scanner
         ```
 
 ## Next steps
