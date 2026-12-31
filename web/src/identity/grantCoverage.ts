@@ -16,14 +16,20 @@ import { areaList } from "@/sources/vocabulary";
  */
 function grantSources(sources: Source[], own: string[], grants: ApiRecord[], tenantWide = true) {
   const ids = new Set([...own, ...grants.map((grant) => grant.source_id)]);
-  const mine = sources.filter((source) => tenantWide && ids.has(source.id));
-  const tenants = new Set(mine.map(tenantOf));
-  tenants.delete(undefined);
   return {
-    sources: sources.filter((source) => ids.has(source.id) || tenants.has(tenantOf(source))),
+    sources: tenantWide
+      ? tenantSources(sources, ids)
+      : sources.filter((source) => ids.has(source.id)),
     // A source missing from the list, such as a deleted one, has coverage that Ilune cannot read.
     missing: [...ids].some((id) => !sources.some((source) => source.id === id)),
   };
+}
+
+/** These sources and the others of their tenants. */
+export function tenantSources(sources: Source[], ids: Set<string>): Source[] {
+  const tenants = new Set(sources.filter((source) => ids.has(source.id)).map(tenantOf));
+  tenants.delete(undefined);
+  return sources.filter((source) => ids.has(source.id) || tenants.has(tenantOf(source)));
 }
 
 /** The integrations accept a tenant ID in either case and key records in lower case. */

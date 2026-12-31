@@ -402,3 +402,55 @@ describe("a person's page when it cannot tell", () => {
     );
   });
 });
+
+const tenantSource = (id: string) => ({
+  id,
+  name: id,
+  integration: "entra",
+  config: { tenant_id: "t1" },
+});
+
+describe("a person's numbers beside sources that list none of theirs yet", () => {
+  it("are short when another source of the tenant was not read", async () => {
+    const other = "22222222-2222-4222-8222-222222222222";
+    const base = coverage([]);
+    const health = base["GET /health"].body;
+    const unread = { id: other, integration: "entra", areas: [] };
+    renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, {
+      controlPlane: controlPlane({
+        ...base,
+        "GET /sources": { status: 200, body: [tenantSource(SOURCE), tenantSource(other)] },
+        "GET /health": {
+          status: 200,
+          body: {
+            ...health,
+            sources: [
+              ...health.sources,
+              { ...unread, areas: [{ area: "agent_identities", read: false, reasons: [] }] },
+            ],
+          },
+        },
+        "GET /identities": { status: 200, body: { identities: [principal("none")], total: 1 } },
+        [`GET /objects/${SP}`]: noGrants,
+      }),
+    });
+    await waitFor(async () =>
+      expect(await cardOf("Identities owned")).toHaveTextContent("At least 2"),
+    );
+  });
+
+  it("does not say nothing is reached through identities the graph leaves out", async () => {
+    const many = Array.from({ length: 11 }, (_, n) => ({
+      ...principal("none"),
+      object_id: `${SP}-${n}`,
+    }));
+    renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, {
+      controlPlane: controlPlane({
+        ...coverage([]),
+        "GET /identities": { status: 200, body: { identities: many, total: 11 } },
+        ...Object.fromEntries(many.map((one) => [`GET /objects/${one.object_id}`, noGrants])),
+      }),
+    });
+    expect(await screen.findByRole("button", { name: /^Access: Unknown/ })).toBeVisible();
+  });
+});

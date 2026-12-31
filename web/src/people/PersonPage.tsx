@@ -299,6 +299,10 @@ function ReachGap({ gap }: { gap: string | undefined }) {
   return <p className="note warn">{gap} There may be more access than shown.</p>;
 }
 
+/** The graph follows only some identities, so the rest may reach more. */
+const unfollowed = (listed: number, followed: number) =>
+  listed > followed ? "The graph does not follow every identity they own." : undefined;
+
 /** The person, what they own and what that reaches, once what they own has loaded. */
 function OwnedGraph(props: {
   person: Person;
@@ -319,7 +323,8 @@ function OwnedGraph(props: {
   if (owned.isPending) return <p className="nogap">Loading what they own…</p>;
   // Without the coverage, no box can say that nothing is reached.
   const state = coverage === undefined && reach.targets.length === 0 ? "loading" : reach.state;
-  const shownReach = { targets: reach.targets, state, gap: coverage?.reachGap };
+  const gap = coverage?.reachGap ?? unfollowed(owned.data.identities.length, shown.length);
+  const shownReach = { targets: reach.targets, state, gap };
   return <Lineage graph={personGraph(person, shown, shownReach, checks)} />;
 }
 

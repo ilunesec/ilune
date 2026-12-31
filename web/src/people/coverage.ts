@@ -5,28 +5,32 @@ import { COVERAGE_NOT_LOADED } from "@/identity/lastUse";
 import {
   KINDS_WITHOUT_GRANTS,
   type Loaded,
+  tenantSources,
   useGrantsCoverage,
   useLoaded,
 } from "@/identity/grantCoverage";
 import { areasOf } from "@/sources/coverage";
 
+/** Whether every area of this source that lists identities was read. False if unknown. */
+function sourceListed(loaded: Loaded, id: string): boolean {
+  const health = loaded.health.find((each) => each.id === id);
+  const integration = loaded.integrations.find((each) => each.id === health?.integration);
+  if (integration === undefined) return false;
+  const listing = new Set(
+    integration.units.filter((u) => u.produces.includes("identity")).map((u) => u.id),
+  );
+  return areasOf(health, integration).every((area) => area.read || !listing.has(area.id));
+}
+
 /**
- * Whether the areas behind these identities' sources that list identities were all read, or
- * false if Ilune cannot tell. An unread one may hold more that the person owns.
+ * Whether every identity they own could be listed: in the sources of those listed, in the rest of
+ * their tenants, and in every source if none is listed. An unread area may hold more of them.
  */
 function identitiesRead(loaded: Loaded | "failed", owned: IdentitySummary[]): boolean {
   if (loaded === "failed") return false;
-  // With nothing listed, any source may hold more.
-  const sources = owned.length > 0 ? owned.map((each) => each.source_id) : undefined;
-  return (sources ?? loaded.health.map((each) => each.id)).every((id) => {
-    const health = loaded.health.find((each) => each.id === id);
-    const integration = loaded.integrations.find((each) => each.id === health?.integration);
-    if (integration === undefined) return false;
-    const listing = new Set(
-      integration.units.filter((u) => u.produces.includes("identity")).map((u) => u.id),
-    );
-    return areasOf(health, integration).every((area) => area.read || !listing.has(area.id));
-  });
+  const ids = new Set(owned.map((each) => each.source_id));
+  const sources = ids.size === 0 ? loaded.sources : tenantSources(loaded.sources, ids);
+  return [...ids, ...sources.map((each) => each.id)].every((id) => sourceListed(loaded, id));
 }
 
 /** The sources of the identities that can hold grants. */
