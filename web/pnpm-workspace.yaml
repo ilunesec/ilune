@@ -4,6 +4,11 @@ minimumReleaseAge: 10080
 ignoreScripts: true
 saveExact: true
 
+overrides:
+  # openapi-typescript's parser pins js-yaml 4.3.2, which a crafted YAML file can make run for very
+  # long (GHSA-2xrw-5p2q-h55j). Drop this when the parser moves off it.
+  js-yaml@4.3.2: 4.3.3
+
 auditConfig:
   ignoreGhsas:
     # minimatch <11.0.1 (denial of service from crafted glob patterns), reached only
