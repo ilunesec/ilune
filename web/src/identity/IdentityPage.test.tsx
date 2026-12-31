@@ -418,6 +418,39 @@ describe("a stored entry's page", () => {
   });
 });
 
+describe("a stored entry's last use", () => {
+  it.each([
+    [
+      "says that Azure reports none",
+      { kind: "azure.key_vault_secret", usage: { known: false } },
+      "last use unknown: Ilune does not read it from Azure",
+    ],
+    [
+      "claims nothing about another source",
+      { kind: "aws.secrets_manager_secret", usage: { known: false } },
+      /last use unknown$/,
+    ],
+    [
+      "shows one that was read",
+      { kind: "aws.secrets_manager_secret", usage: { known: true, last_used_at: "2020-01-01" } },
+      /last used: [\d,]+ days ago$/,
+    ],
+  ])("%s", async (_, changes, text) => {
+    const summary = { ...entrySummary, ...changes };
+    const routes = {
+      ...entryRoutes,
+      [`GET /identities/${SECRET}`]: {
+        ...entryRoutes[`GET /identities/${SECRET}`],
+        summaries: [summary],
+      },
+    };
+    renderApp(`/identities/${SECRET}`, { controlPlane: controlPlane(routes) });
+    expect(await screen.findByText(/First detected|present in the last scan/)).toHaveTextContent(
+      text,
+    );
+  });
+});
+
 describe("an expiry that is unknown", () => {
   const summary = { ...entrySummary, entry: { ...entrySummary.entry, expiry: "unknown" } };
   const entry = {
@@ -1220,15 +1253,26 @@ describe("why an identity's last use is unknown", () => {
     );
   });
 
-  it.each(["github.app_installation", "gitlab.machine_user"])(
-    "never advises a permission for %s, whose own use no area records",
-    async (kind) => {
-      principalPage({}, kind);
-      expect(await lastUsed()).toHaveTextContent(
-        "Ilune does not read last use for this kind of identity.",
-      );
-    },
-  );
+  it("does not ask for a permission that only shows the use of tokens", async () => {
+    const tokens = {
+      id: "token_usage",
+      required: false,
+      permissions: ["Read tokens"],
+      produces: ["usage"],
+    };
+    principalPage({
+      "GET /integrations": [{ ...entraWithGrants, units: [...entraWithGrants.units, tokens] }],
+      "GET /health": signInHealth([
+        appsRead,
+        { area: "token_usage", read: false, reasons: ["permission_missing"] },
+      ]),
+    });
+    const card = await lastUsed();
+    await waitFor(() =>
+      expect(card).toHaveTextContent("Ilune does not read last use from Microsoft Entra ID."),
+    );
+    expect(card).not.toHaveTextContent("Read tokens");
+  });
 
   it("says Ilune reads no use for a kind that does not sign in", async () => {
     principalPage({}, "entra.application");
