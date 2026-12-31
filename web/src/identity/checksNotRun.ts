@@ -10,12 +10,14 @@ import {
   useLoaded,
 } from "@/identity/grantCoverage";
 import {
+  type Aim,
   COVERAGE_NOT_LOADED,
   areaReason,
   readsUse,
   unknownUseReason,
   usageReadCompletely,
 } from "@/identity/lastUse";
+import type { Owner } from "@/identity/queries";
 import { areasOf } from "@/sources/coverage";
 
 /** A check that no finding can come from, because Ilune lacks what it looks at. */
@@ -113,6 +115,23 @@ function describe(summaries: IdentitySummary[], loaded: Loaded) {
   return { identity, reads };
 }
 
+export function accountUnreadReason(account: string, aim: Aim): string {
+  return `Ilune did not read whether ${account} is enabled. ${aim}, grant User.Read.All.`;
+}
+
+/**
+ * Whether an owner is a person from Entra ID whose account state no scan read. An owner that an
+ * Operator assigned, or one in the people list, has no `ref_kind` and is always a person.
+ */
+export function isAccountUnread({
+  key,
+  ref_kind,
+  account_state,
+}: Pick<Owner, "key" | "account_state"> & Partial<Pick<Owner, "ref_kind">>): boolean {
+  const human = ref_kind === undefined || ref_kind === "human";
+  return human && account_state === undefined && key.startsWith("entra-object:");
+}
+
 /**
  * The owner check flags an identity whose human owners are all disabled or deleted. One enabled
  * owner settles it. Otherwise an owner without a state leaves it open. Only Entra ID says who is
@@ -127,7 +146,7 @@ function ownerCheck(summaries: IdentitySummary[]): CheckNotRun[] {
     .filter((owner) => owner.ref_kind === "human");
   const enabled = humans.some((owner) => owner.account_state === "enabled");
   if (enabled || humans.every((owner) => owner.account_state !== undefined)) return [];
-  const reason = `Ilune did not read whether the owner's account is enabled. ${AIM}, grant User.Read.All.`;
+  const reason = accountUnreadReason("the owner's account", AIM);
   return [{ label: "Whether an owner's account is disabled", reason }];
 }
 

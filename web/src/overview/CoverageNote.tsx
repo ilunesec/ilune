@@ -57,7 +57,8 @@ function GapList({ gaps }: { gaps: Gap[] }) {
   );
 }
 
-function UnverifiedLine({ counts }: { counts: Loadable<IdentityCounts> }) {
+function UnverifiedLine({ counts }: { counts: Loadable<IdentityCounts> | undefined }) {
+  if (counts === undefined) return null;
   if (counts.data === undefined) {
     if (counts.error === null) return null;
     return (
@@ -76,7 +77,10 @@ function UnverifiedLine({ counts }: { counts: Loadable<IdentityCounts> }) {
 }
 
 /** Without the latest scans' coverage, Ilune cannot say whether the counts are complete. */
-function CoverageUnknown(props: { error: Error | null; counts: Loadable<IdentityCounts> }) {
+function CoverageUnknown(props: {
+  error: Error | null;
+  counts: Loadable<IdentityCounts> | undefined;
+}) {
   if (props.error === null) return null;
   return (
     <div className="note warn coverage-gaps">
@@ -93,7 +97,8 @@ function CoverageUnknown(props: { error: Error | null; counts: Loadable<Identity
  * True if there are unverified identities or if their count failed to load. A failed count is
  * never treated as zero.
  */
-function unverifiedToSay(counts: Loadable<IdentityCounts>): boolean {
+function unverifiedToSay(counts: Loadable<IdentityCounts> | undefined): boolean {
+  if (counts === undefined) return false;
   if (counts.data === undefined) return counts.error !== null;
   return counts.data.unverified > 0;
 }
@@ -106,7 +111,8 @@ function unverifiedToSay(counts: Loadable<IdentityCounts>): boolean {
 export function CoverageNote(props: {
   health: Loadable<Health>;
   integrations: Loadable<Integration[]>;
-  counts: Loadable<IdentityCounts>;
+  /** Left out by a page that shows no count of unverified identities. */
+  counts?: Loadable<IdentityCounts>;
 }) {
   const { health, integrations } = props;
   if (health.data === undefined || integrations.data === undefined) {

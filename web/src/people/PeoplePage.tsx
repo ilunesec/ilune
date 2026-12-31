@@ -2,6 +2,9 @@ import { useState } from "react";
 import { Link, NavLink } from "react-router";
 
 import { plural } from "@/identities/format";
+import { useHealth, useIntegrations } from "@/identities/queries";
+import { accountUnreadReason, isAccountUnread } from "@/identity/checksNotRun";
+import { CoverageNote } from "@/overview/CoverageNote";
 import { type Person, usePeople } from "@/people/queries";
 import { useDocumentTitle } from "@/screens/Screen";
 import { SearchIcon, SeverityMark } from "@/shell/icons";
@@ -18,7 +21,8 @@ export function initials(name: string): string {
   return (first + last).toUpperCase();
 }
 
-export function AccountState({ person }: { person: Pick<Person, "account_state"> }) {
+export function AccountState({ person }: { person: Pick<Person, "key" | "account_state"> }) {
+  if (isAccountUnread(person)) return <span className="nm">Unknown</span>;
   const state = person.account_state;
   if (state === "disabled" || state === "deleted") {
     return (
@@ -60,11 +64,18 @@ function PersonRow({ person }: { person: Person }) {
   );
 }
 
+function UnreadAccountsNote({ people }: { people: Person[] }) {
+  if (!people.some(isAccountUnread)) return null;
+  return <p className="nogap">Unknown: {accountUnreadReason("the account", "To see this")}</p>;
+}
+
 /** The people whom sources name as owners. Those whose account is gone come first. */
 export function PeoplePage() {
   useDocumentTitle("People");
   const [q, setQ] = useState("");
   const people = usePeople(q);
+  const health = useHealth();
+  const integrations = useIntegrations();
   const list = people.data ?? [];
   return (
     <div className="page people">
@@ -79,6 +90,7 @@ export function PeoplePage() {
         reach. People whose accounts are disabled or deleted come first: what they own needs a new
         owner.
       </p>
+      <CoverageNote health={health} integrations={integrations} />
       <label className="search">
         <SearchIcon />
         <input
@@ -113,6 +125,7 @@ export function PeoplePage() {
               ))}
             </tbody>
           </table>
+          <UnreadAccountsNote people={list} />
           {list.length === 0 && !people.isPending ? (
             <p className="nogap">
               {q.trim() === ""
