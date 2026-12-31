@@ -458,7 +458,8 @@ describe("a person's numbers beside sources that list none of theirs yet", () =>
 describe("a person whose identities are all flagged already", () => {
   it("counts them exactly, whatever did not run", async () => {
     const unstated = { key: OMAR, ref_kind: "human" };
-    const flagged = { ...principal("high"), owners: [unstated] };
+    const issues = { severity: "high", count: 1, new: 0, checks: ["credential_expired"] };
+    const flagged = { ...principal("high"), owners: [unstated], issues };
     renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, {
       controlPlane: controlPlane({
         ...coverage([]),
