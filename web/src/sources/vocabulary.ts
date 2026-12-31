@@ -39,7 +39,7 @@ export function areaList(integration: string, units: string[]): string {
 export const REASONS: Record<string, { why: string; fix: string }> = {
   permission_missing: {
     why: "The scanner's identity lacks a permission for this area.",
-    fix: "Grant the permission that the source's setup page lists, then scan again.",
+    fix: "Grant the permissions that the source's documentation lists for this area, then scan again.",
   },
   not_available: {
     why: "This cloud or edition of the source does not offer it.",

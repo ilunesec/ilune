@@ -9,8 +9,8 @@ import {
   useIntegrations,
 } from "@/identities/queries";
 import { integrationOfKind, kindInSentence } from "@/identities/vocabulary";
-import { type Area, areasOf } from "@/sources/coverage";
-import { PERMISSION_NOTES, areaLabel, reasonText } from "@/sources/vocabulary";
+import { type Area, areasOf, permissionFix } from "@/sources/coverage";
+import { areaLabel, reasonText } from "@/sources/vocabulary";
 
 const COVERAGE_NOT_LOADED = "Ilune could not load which areas were read.";
 
@@ -33,36 +33,10 @@ function kindWithoutUse(kind: string): string | undefined {
   return `Ilune does not read last use for ${kindInSentence(kind)}s.`;
 }
 
-/**
- * The permissions of an area that no read area needs too. A permission that one area was read
- * with is granted, so it is not the missing one. If several are left, the scan does not say which
- * of them is missing.
- */
-function missingPermissions(area: string, integration: Integration, read: Set<string>): string[] {
-  const granted = new Set(
-    integration.units.filter((unit) => read.has(unit.id)).flatMap((unit) => unit.permissions),
-  );
-  const needed = integration.units.find((unit) => unit.id === area)?.permissions ?? [];
-  return needed.filter((permission) => !granted.has(permission));
-}
-
-function grant(permissions: string[]): string {
-  const notes = permissions.flatMap((permission) => PERMISSION_NOTES[permission] ?? []);
-  const names = permissions.join(" and ");
-  const ask =
-    permissions.length === 1
-      ? `To see this, grant ${names}.`
-      : `To see this, Ilune needs ${names}. Grant the ones that are missing.`;
-  return [ask, ...notes].join(" ");
-}
-
 /** What the reader can do to have an unread area read, if a permission or licence decides it. */
 function fixFor(unread: Area, areas: Area[], integration: Integration): string | undefined {
-  if (unread.reasons.includes("permission_missing")) {
-    const read = new Set(areas.filter((area) => area.read).map((area) => area.id));
-    const missing = missingPermissions(unread.id, integration, read);
-    if (missing.length > 0) return grant(missing);
-  }
+  const permission = permissionFix(unread, areas, integration);
+  if (permission !== undefined) return permission;
   if (!unread.reasons.includes("licence_required")) return undefined;
   return "To see this, the tenant needs Microsoft Entra ID P1 or P2.";
 }

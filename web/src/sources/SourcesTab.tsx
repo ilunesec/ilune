@@ -61,7 +61,13 @@ function AreasCell(props: {
     return <span className="muted">None. All {plural(areas.length, "area")} read.</span>;
   }
   return unread.map((area) => (
-    <AreaGap key={area.id} area={area} integrationId={props.integrationId} />
+    <AreaGap
+      key={area.id}
+      area={area}
+      areas={areas}
+      integrationId={props.integrationId}
+      integration={props.integration}
+    />
   ));
 }
 
