@@ -438,7 +438,7 @@ describe("the identities list's source tiles", () => {
     renderApp("/identities", { controlPlane: controlPlane({ me: operator }) });
     expect(await screen.findByRole("link", { name: "Set up a new source" })).toHaveAttribute(
       "href",
-      "/sources",
+      "/sources/new",
     );
   });
 });

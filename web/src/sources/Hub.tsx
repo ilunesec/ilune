@@ -39,18 +39,24 @@ const HISTORY: TabInfo = {
 const TABS: readonly TabInfo[] = [SCANNERS, SOURCES, HISTORY];
 const BY_TAB: Record<Tab, TabInfo> = { scanners: SCANNERS, sources: SOURCES, history: HISTORY };
 
+/**
+ * With no sources, the tab itself offers the action. The button waits for the list, so that it
+ * does not show and then go.
+ */
+function SetUpAction() {
+  const sources = useSources();
+  if (!sources.isError && (sources.data?.length ?? 0) === 0) return null;
+  return (
+    <Link className="btn primary" to="/sources/new">
+      Set up a new source
+    </Link>
+  );
+}
+
 /** The open tab's action in the heading, for a role that may use it. */
 function TabAction(props: { tab: Tab; adding: boolean; onAdd: () => void }) {
   const can = useCan();
-  // With no sources, the tab itself offers the action.
-  const none = useSources().data?.length === 0;
-  if (props.tab === "sources" && can("createSource") && !none) {
-    return (
-      <Link className="btn primary" to="/sources/new">
-        Set up a new source
-      </Link>
-    );
-  }
+  if (props.tab === "sources" && can("createSource")) return <SetUpAction />;
   if (props.tab === "scanners" && can("addScanner") && !props.adding) {
     return (
       <button type="button" className="btn primary" onClick={props.onAdd}>

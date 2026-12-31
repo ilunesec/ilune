@@ -383,6 +383,12 @@ describe("the Sources tab's states and roles", () => {
     expect(note).toContainElement(actions[0] as HTMLElement);
   });
 
+  it("shows no button in the heading while the list is loading", async () => {
+    renderApp("/sources", { controlPlane: controlPlane(operator, { "GET /sources": never }) });
+    expect(await screen.findByText("Loading sources…")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Set up a new source" })).toBeNull();
+  });
+
   it("does not ask a Viewer to set one up", async () => {
     renderApp("/sources", {
       controlPlane: controlPlane(viewer, { "GET /sources": { status: 200, body: [] } }),
