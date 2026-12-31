@@ -38,6 +38,10 @@ func (h *handlers) reportCoverage(
 	if err != nil {
 		return nil, err
 	}
+	unreadOwners, err := ownerStatesUnread(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	coverage := make([]apiserver.ReportCoverage, 0, len(sources))
 	for _, row := range sources {
 		health, err := sourceHealthOf(row, runs[row.ID])
@@ -46,6 +50,7 @@ func (h *handlers) reportCoverage(
 		}
 		source := sourceCoverage(health, areas[row.ID], holds[row.ID])
 		source.AreasNotRead = append(source.AreasNotRead, h.neverCovered(row, areas[row.ID])...)
+		source.OwnerStatesUnread = unreadOwners[row.ID]
 		source.AreasKnown = h.knows(row.Integration)
 		source.Complete = isComplete(source)
 		coverage = append(coverage, source)

@@ -92,6 +92,7 @@ type received struct {
 	// unreadable counts, for each unit, the dates that cannot be used.
 	unreadable map[record.Unit]int
 	trailer    *record.Trailer
+	owners     ownerStates
 }
 
 func newReceived() received {

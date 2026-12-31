@@ -1,8 +1,9 @@
 import { Link } from "react-router";
 
 import type { components } from "@/api/schema";
-import { plural } from "@/identities/format";
+import { counted, plural } from "@/identities/format";
 import { CHECKS, LAST_USE_UNKNOWN, kindLabel } from "@/identities/vocabulary";
+import { ownerStatesRead } from "@/overview/CoverageNote";
 import { type DailyCounts, latestRows } from "@/overview/counts";
 import { type Loadable, Panel, Tile, Unloaded, identitiesLink } from "@/overview/panels";
 import { SeverityMark } from "@/shell/icons";
@@ -12,6 +13,7 @@ type Facets = components["schemas"]["IdentityFacets"];
 type IdentityPage = components["schemas"]["IdentityPage"];
 type IdentityCounts = components["schemas"]["IdentitySummaryCounts"];
 type Source = components["schemas"]["Source"];
+type Health = components["schemas"]["Health"];
 
 type Tone = "good" | "warn" | "bad";
 
@@ -27,6 +29,8 @@ interface Segment {
   label: string;
   tone: Tone;
   count: number;
+  /** What the key shows in place of the count, when the count may be short. */
+  text?: string;
 }
 
 const RADIUS = 52;
@@ -109,7 +113,8 @@ function OwnershipDonut({ segments }: { segments: Segment[] }) {
             <li key={segment.state}>
               <Link to={identitiesLink({ owner_state: segment.state })}>
                 <i className={`sw ${segment.tone}`} aria-hidden="true" />
-                <span>{segment.label}</span> <b>{segment.count.toLocaleString("en-GB")}</b>
+                <span>{segment.label}</span>{" "}
+                <b>{segment.text ?? segment.count.toLocaleString("en-GB")}</b>
               </Link>
             </li>
           ))}
@@ -119,9 +124,22 @@ function OwnershipDonut({ segments }: { segments: Segment[] }) {
   );
 }
 
+/** Owners Ilune cannot tell are disabled are missing from that count, and only from that one. */
+function segmentOf(
+  entry: (typeof OWNERSHIP)[number],
+  counts: Record<string, number>,
+  complete: boolean,
+): Segment {
+  const count = counts[entry.state] ?? 0;
+  if (entry.state !== "disabled") return { ...entry, count };
+  return { ...entry, count, text: counted(count, complete) };
+}
+
 /** Present identities by owner state. "Not recorded" is shown apart, because it is not orphaned. */
-export function OwnershipPanel({ facets }: { facets: Loadable<Facets> }) {
+export function OwnershipPanel(props: { facets: Loadable<Facets>; health: Health | undefined }) {
+  const { facets } = props;
   const counts = facets.data?.owner_state;
+  const complete = ownerStatesRead(props.health);
   const unrecorded = counts?.["not_recorded"] ?? 0;
   return (
     <Panel span={4} title="Ownership">
@@ -129,9 +147,7 @@ export function OwnershipPanel({ facets }: { facets: Loadable<Facets> }) {
       {counts === undefined ? null : (
         <>
           {/* The facets leave out a state with no identities, so a missing one is zero. */}
-          <OwnershipDonut
-            segments={OWNERSHIP.map((entry) => ({ ...entry, count: counts[entry.state] ?? 0 }))}
-          />
+          <OwnershipDonut segments={OWNERSHIP.map((entry) => segmentOf(entry, counts, complete))} />
           {unrecorded === 0 ? null : (
             <p className="tnote">
               <Link to={identitiesLink({ owner_state: "not_recorded" })}>
