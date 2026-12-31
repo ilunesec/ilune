@@ -8,6 +8,7 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const GUID = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const EXAMPLE = "00000000-0000-0000-0000-000000000000";
 
+export const isGuid = (value: string) => GUID.test(value);
 export const isSourceName = (name: string) => NAME.test(name);
 
 function nameProblem(name: string): string | undefined {

@@ -182,11 +182,16 @@ export function useCreateSource() {
 export function useScannerEntry(
   id: string | undefined,
   credentialType: string | undefined,
-  clientId?: string,
+  values: {
+    clientId?: string | undefined;
+    certificateFile?: string | undefined;
+    tokenEnv?: string | undefined;
+  } = {},
 ) {
+  const { clientId, certificateFile, tokenEnv } = values;
   const { api } = useServices();
   return useQuery({
-    queryKey: ["scanner-entry", id, credentialType, clientId],
+    queryKey: ["scanner-entry", id, credentialType, clientId, certificateFile, tokenEnv],
     queryFn: async () =>
       unwrap(
         await api.GET("/sources/{id}/scanner-entry", {
@@ -195,6 +200,8 @@ export function useScannerEntry(
             query: {
               ...(credentialType === undefined ? {} : { credential_type: credentialType }),
               ...(clientId === undefined ? {} : { client_id: clientId }),
+              ...(certificateFile === undefined ? {} : { certificate_file: certificateFile }),
+              ...(tokenEnv === undefined ? {} : { token_env: tokenEnv }),
             },
           },
         }),
