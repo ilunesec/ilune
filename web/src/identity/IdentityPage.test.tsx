@@ -1568,6 +1568,15 @@ describe("what was not read is not shown as absent", () => {
     expect(screen.getByText(/so there may be credentials/)).toBeVisible();
     expect(screen.queryByText("No credentials recorded.")).toBeNull();
   });
+
+  it("does not suggest that a managed identity may hold one", async () => {
+    principalShowing("credentials", {
+      unverified: true,
+      credentials: { count: 0 },
+      kind: "entra.managed_identity",
+    });
+    expect(await screen.findByText("No credentials recorded.")).toBeVisible();
+  });
 });
 
 describe("the overview of an unverified storage account with no key recorded", () => {
@@ -1630,9 +1639,20 @@ describe("how many have access to an entry whose inherited access was not read",
     renderApp(`/identities/${SECRET}?tab=graph`, {
       controlPlane: controlPlane({
         ...entryRoutes,
-        [`GET /identities/${SECRET}`]: { ...detail, inherited_access_unread: true },
+        [`GET /identities/${SECRET}`]: {
+          ...detail,
+          inherited_access_unread: true,
+          effective_access: detail.effective_access.map((access, n) => ({
+            ...access,
+            earlier_read: n === 0,
+          })),
+        },
       }),
     });
     expect(await screen.findByRole("button", { name: /^More access: Unknown/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /billing-api/ })).toHaveTextContent(
+      "Key Vault Secrets User, from an earlier read",
+    );
+    expect(screen.getAllByText(/from an earlier read/)).toHaveLength(1);
   });
 });

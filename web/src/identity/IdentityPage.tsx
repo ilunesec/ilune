@@ -261,7 +261,10 @@ const PANELS: Record<TabId, (data: PanelData) => ReactNode> = {
       <CredentialsTab
         credentials={detail.credentials}
         trusts={relationships.trusts}
-        unverified={overview.summary.unverified}
+        unverified={
+          // A managed identity has no stored credential, whatever was read.
+          overview.summary.unverified && overview.summary.kind !== "entra.managed_identity"
+        }
       />
     ) : (
       <Unavailable object={object} />
