@@ -53,9 +53,9 @@ func outsideSelects(expr string) string {
 func TestPoliciesReadSettingsOncePerQuery(t *testing.T) {
 	// A schema of its own, because tests of other packages add a policy to the shared one and drop
 	// it again while this reads.
-	s, provider := storeBefore(t, settingsOncePerQuery)
-	if _, err := provider.Up(context.Background()); err != nil {
-		t.Fatalf("migrate up: %v", err)
+	s := openInNewSchema(t)
+	if err := s.Migrate(context.Background()); err != nil {
+		t.Fatalf("Migrate: %v", err)
 	}
 	for _, policy := range policies(t, s) {
 		if strings.Contains(outsideSelects(policy), "current_setting") {
