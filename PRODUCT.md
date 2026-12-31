@@ -105,8 +105,8 @@ what was not read and which permission enables it.
   with a weak algorithm, certificate not set to auto-renew, and private key exportable. Each
   finding cites its check, severity, and triggering records, and resolves only after a complete
   scan of its area.
-- **Unmeasured usage is distinct:** when a source does not report sign-in or usage timestamps,
-  identities show **Usage not measured** and are never counted as stale.
+- **Unknown last use is distinct:** when Ilune cannot tell when an identity was last used, it shows
+  **Last use unknown**, or the reason where there is room, and never counts it as stale.
 - **Privilege model:** binary `privileged` marker determined per integration from source role and
   permission definitions, with no composite privilege tiers.
 - **Ownership:** read from upstream sources (including AI agent sponsors) or assigned in Ilune by
@@ -143,7 +143,7 @@ and documentation copy.
 
 1. **Never overstate certainty.** Visually and textually separate complete reads from `partial`,
    `failed`, `skipped`, and `unverified` data on every count, badge, and detail view. Never show
-   unmeasured usage as stale.
+   an unknown last use as stale.
 2. **Every flag is explainable.** Every finding and status states in plain language what it means,
    which records triggered it, and what action resolves it.
 3. **Plain language first, exact identifiers second.** Lead with human-readable descriptions, and
@@ -158,5 +158,5 @@ and documentation copy.
 
 Target WCAG 2.2 AA across the web app and documentation. Support full keyboard navigation. Always
 express severities, scan outcomes, and verification states (`high`, `medium`, `low`, `partial`,
-`failed`, `unverified`, `usage not measured`) in text labels, never by color or icon alone. Honor
+`failed`, `unverified`, `last use unknown`) in text labels, never by color or icon alone. Honor
 `prefers-reduced-motion` and `prefers-color-scheme`.

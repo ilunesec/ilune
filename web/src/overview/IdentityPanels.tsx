@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import type { components } from "@/api/schema";
 import { plural } from "@/identities/format";
-import { CHECKS, kindLabel } from "@/identities/vocabulary";
+import { CHECKS, LAST_USE_UNKNOWN, kindLabel } from "@/identities/vocabulary";
 import { type DailyCounts, latestRows } from "@/overview/counts";
 import { type Loadable, Panel, Tile, Unloaded, identitiesLink } from "@/overview/panels";
 import { SeverityMark } from "@/shell/icons";
@@ -168,13 +168,13 @@ export function UsePanel({ facets }: { facets: Loadable<Facets> }) {
             />
             <Tile
               count={counts["not_measured"] ?? 0}
-              label="Use not measured"
+              label={LAST_USE_UNKNOWN}
               to={identitiesLink({ use: "not_measured" })}
             />
           </div>
           <p className="tnote">
-            Use not measured: the source does not report use, or its record cannot yet show 90 days,
-            so these identities are never counted as stale.
+            Last use unknown: Ilune cannot tell when these were last used, so they are never counted
+            as stale.
           </p>
         </>
       )}

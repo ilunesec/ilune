@@ -68,11 +68,11 @@ opaque composite risk scores.
 
 Ilune suppresses checks whenever upstream metadata cannot prove a violation:
 
-- **Unmeasured usage is never flagged stale:** if a source cannot measure sign-in activity (such as
-  an Entra Free tenant where `sign_in_activity` is `skipped`), if any connected source observed
-  activity within 90 days, or if an empty `last_used_at` comes from a rolling window shorter than
-  the identity's lifetime (or an identity created fewer than 90 days ago), Ilune does not trigger
-  `stale` or `privileged_stale`.
+- **Unknown last use is never flagged stale:** if no connected source shows when an identity was
+  last used (such as an Entra Free tenant where `sign_in_activity` is `skipped`), if any connected
+  source observed activity within 90 days, or if an empty `last_used_at` comes from a rolling window
+  shorter than the identity's lifetime (or an identity created fewer than 90 days ago), Ilune does
+  not trigger `stale` or `privileged_stale`.
 - **Keys and certificates without end dates are not flagged as `secret_no_expiry`:** only static
   secrets (`credential` of kind `secret` or `secret_entry` of class `secret`) match
   `secret_no_expiry`. Unknown expiration timestamps match no expiration check.

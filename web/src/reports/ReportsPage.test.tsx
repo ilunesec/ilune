@@ -485,7 +485,7 @@ describe("a report view's tables", () => {
     const view = await screen.findByRole("region", { name: "Stale and orphaned NHIs" });
     expect(await within(view).findByText("Stale: not used in 90 days")).toBeVisible();
     const apart = within(view)
-      .getByRole("heading", { name: /Use not measured/ })
+      .getByRole("heading", { name: /Last use unknown/ })
       .closest("div");
     if (apart === null) throw new Error("no not-measured section");
     expect(within(apart).getByText("nightly-export")).toBeVisible();

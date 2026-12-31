@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 
 import { type Ref, daysAgo, formatDate, nameOf } from "@/identities/format";
+import { LAST_USE_UNKNOWN } from "@/identities/vocabulary";
 import type { ApiRecord, EntryAccess, HeldCredential } from "@/identity/queries";
 
 interface Relationship {
@@ -106,7 +107,7 @@ function expiryCell(expiry: string, kind: string) {
 }
 
 function lastUsedCell(usage: HeldCredential["usage"]) {
-  if (!usage.known) return <span className="nm">Not measured</span>;
+  if (!usage.known) return <span className="nm">{LAST_USE_UNKNOWN}</span>;
   if (usage.last_used_at === undefined) return "No use in the source's window";
   return daysAgo(usage.last_used_at);
 }

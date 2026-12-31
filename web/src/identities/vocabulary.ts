@@ -99,10 +99,13 @@ export const OWNER_STATES: readonly [OwnerState, string][] = [
   ["not_recorded", "Owner not recorded by the source"],
 ];
 
+/** What shows for an unknown last use where there is no room for the reason. */
+export const LAST_USE_UNKNOWN = "Last use unknown";
+
 export const USE_STATES: readonly [UseState, string][] = [
   ["recent", "Used in the last 90 days"],
   ["stale", "Stale: not used in 90 days"],
-  ["not_measured", "Use not measured"],
+  ["not_measured", LAST_USE_UNKNOWN],
 ];
 
 export const RECORD_TYPES: readonly [RecordType, string][] = [
