@@ -50,12 +50,13 @@ func optional(text string) *string {
 	return &text
 }
 
-// nameActors adds the name of the person or token that started each run. A
-// revoked token keeps its name. There is no name for the control plane, or for
-// a person who was removed or never gave one.
+// nameActors adds the name of the person or token that started each run, and
+// the scanner of a scanner's token. A revoked or expired token keeps both. There
+// is no name for the control plane, or for a person who was removed or never
+// gave one.
 func nameActors(ctx context.Context, q *db.Queries, runs []apiserver.Run) error {
 	tokens, users := actorsOf(runs)
-	names, err := tokenNames(ctx, q, tokens)
+	names, scanners, err := namedTokens(ctx, q, tokens)
 	if err != nil {
 		return err
 	}
@@ -65,6 +66,9 @@ func nameActors(ctx context.Context, q *db.Queries, runs []apiserver.Run) error 
 	for i := range runs {
 		if name, ok := names[runs[i].Actor]; ok {
 			runs[i].ActorName = &name
+		}
+		if scanner, ok := scanners[runs[i].Actor]; ok {
+			runs[i].ScannerId = &scanner
 		}
 	}
 	return nil
@@ -87,19 +91,27 @@ func actorsOf(runs []apiserver.Run) ([]uuid.UUID, db.UserNamesParams) {
 	return tokens, users
 }
 
-func tokenNames(ctx context.Context, q *db.Queries, ids []uuid.UUID) (map[string]string, error) {
-	names := map[string]string{}
+// namedTokens returns the names of the tokens, and the scanners of those that
+// are a scanner's, both by actor.
+func namedTokens(
+	ctx context.Context, q *db.Queries, ids []uuid.UUID,
+) (map[string]string, map[string]uuid.UUID, error) {
+	names, scanners := map[string]string{}, map[string]uuid.UUID{}
 	if len(ids) == 0 {
-		return names, nil
+		return names, scanners, nil
 	}
 	rows, err := q.TokenNames(ctx, ids)
 	if err != nil {
-		return nil, fmt.Errorf("name the runs' API tokens: %w", err)
+		return nil, nil, fmt.Errorf("name the runs' API tokens: %w", err)
 	}
 	for _, row := range rows {
-		names[access.Principal{Kind: access.KindAPIToken, TokenID: row.ID}.Actor()] = row.Name
+		actor := access.Principal{Kind: access.KindAPIToken, TokenID: row.ID}.Actor()
+		names[actor] = row.Name
+		if row.ScannerID.Valid {
+			scanners[actor] = row.ScannerID.Bytes
+		}
 	}
-	return names, nil
+	return names, scanners, nil
 }
 
 func addUserNames(

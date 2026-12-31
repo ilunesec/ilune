@@ -408,20 +408,30 @@ func (q *Queries) ListRecords(ctx context.Context, arg ListRecordsParams) ([]Inv
 const listRuns = `-- name: ListRuns :many
 SELECT workspace_id, id, source_id, sequence, trigger, actor, state, requested_scope, coverage, created_at, started_at, finished_at, statistics, override_deletion_threshold, retry_at, client_address, client_agent, reported_host, reported_ci_job_url, scan_request_id FROM scan_runs
 WHERE (created_at, id) < ($1::timestamptz, $2::uuid)
+  AND ($3::uuid IS NULL
+       OR actor IN (SELECT 'api_token:' || t.id::text FROM api_tokens t
+                    WHERE t.scanner_id = $3))
 ORDER BY created_at DESC, id DESC
-LIMIT $3
+LIMIT $4
 `
 
 type ListRunsParams struct {
-	Before   time.Time
-	BeforeID uuid.UUID
-	PageSize int32
+	Before    time.Time
+	BeforeID  uuid.UUID
+	ScannerID pgtype.UUID
+	PageSize  int32
 }
 
 // Newest first. The cursor uses the time and ID, so that runs created at the same
-// moment are not skipped or repeated.
+// moment are not skipped or repeated. With a scanner, only the runs that one of
+// its tokens uploaded, also a revoked or expired one.
 func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ScanRun, error) {
-	rows, err := q.db.Query(ctx, listRuns, arg.Before, arg.BeforeID, arg.PageSize)
+	rows, err := q.db.Query(ctx, listRuns,
+		arg.Before,
+		arg.BeforeID,
+		arg.ScannerID,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -536,15 +546,19 @@ const listSourceRuns = `-- name: ListSourceRuns :many
 SELECT workspace_id, id, source_id, sequence, trigger, actor, state, requested_scope, coverage, created_at, started_at, finished_at, statistics, override_deletion_threshold, retry_at, client_address, client_agent, reported_host, reported_ci_job_url, scan_request_id FROM scan_runs
 WHERE source_id = $1
   AND (created_at, id) < ($2::timestamptz, $3::uuid)
+  AND ($4::uuid IS NULL
+       OR actor IN (SELECT 'api_token:' || t.id::text FROM api_tokens t
+                    WHERE t.scanner_id = $4))
 ORDER BY created_at DESC, id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListSourceRunsParams struct {
-	SourceID uuid.UUID
-	Before   time.Time
-	BeforeID uuid.UUID
-	PageSize int32
+	SourceID  uuid.UUID
+	Before    time.Time
+	BeforeID  uuid.UUID
+	ScannerID pgtype.UUID
+	PageSize  int32
 }
 
 // ListRuns for one source. It is a separate query because an optional filter
@@ -554,6 +568,7 @@ func (q *Queries) ListSourceRuns(ctx context.Context, arg ListSourceRunsParams) 
 		arg.SourceID,
 		arg.Before,
 		arg.BeforeID,
+		arg.ScannerID,
 		arg.PageSize,
 	)
 	if err != nil {
