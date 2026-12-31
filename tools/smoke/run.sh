@@ -7,9 +7,14 @@
 # On a failure it prints every service's log. It always removes the stack, its volumes and the
 # images it built.
 #
-# Usage: tools/smoke/run.sh, from anywhere in the repository. It needs Docker with Compose and
-# buildx, Go, curl, jq, openssl and timeout. It runs as its own Compose project (SMOKE_PROJECT,
-# ilune-smoke by default) on its own ports, so a development stack keeps running beside it.
+# Usage: tools/smoke/run.sh [--browser], from anywhere in the repository. It needs Docker with
+# Compose and buildx, Go, curl, jq, openssl and timeout. It runs as its own Compose project
+# (SMOKE_PROJECT, ilune-smoke by default) on its own ports, so a development stack keeps running
+# beside it.
+#
+# With --browser, it then runs the browser test in web/browser. That also needs Node, Corepack,
+# unzip, the packages of web/ and Playwright's Chromium (docs/contribute/development.md). After a
+# failure, the screenshots and traces are under web/browser/results.
 set -euo pipefail
 
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
@@ -27,6 +32,7 @@ vault_address="https://127.0.0.1:$SMOKE_VAULT_PORT"
 marker=SECRET-VALUE-MUST-NEVER-APPEAR
 work=""
 passed=false
+browser=false
 
 # Compose prefers the shell's variables to the env file's, so the shell's copies of the variables
 # the env file sets are removed. So are two that would change the stack the test needs: a required
@@ -80,6 +86,17 @@ need() {
   docker compose version >/dev/null 2>&1 || fail "docker compose is needed"
   docker buildx version >/dev/null 2>&1 ||
     fail "docker buildx is needed: the Dockerfile's cache mounts need BuildKit"
+  [[ "$browser" != true ]] || need_browser
+}
+
+# need_browser checks for the browser test's tools before the stack, which takes minutes to start.
+need_browser() {
+  local tool
+  for tool in node corepack unzip; do
+    command -v "$tool" >/dev/null || fail "$tool is needed and is not on PATH"
+  done
+  (cd "$root/web" && corepack pnpm exec playwright --version) >/dev/null 2>&1 ||
+    fail "Playwright is not installed: run corepack pnpm install in web/"
 }
 
 # write_env makes the Compose settings for this run only: generated passwords, and the smaller
@@ -232,14 +249,14 @@ check_password_grant() {
 # signs it in with Dex's password grant, as the install guide does. The ID token must last the 8
 # hours of expiry.idTokens: without that setting, Dex issues it for 24.
 sign_in() {
-  local email=smoke@example.test password bootstrap
+  local bootstrap
   step "create the administrator"
-  password=$(compose exec -T ilune-server /ilune-server create-account \
-    --email "$email" --username smoke)
+  admin_password=$(compose exec -T ilune-server /ilune-server create-account \
+    --email "$admin_email" --username smoke)
   bootstrap=$(compose exec -T ilune-server /ilune-server bootstrap-token)
-  token=$(printf '%s' "$password" | curl -sSf "$dex_url/dex/token" \
+  token=$(printf '%s' "$admin_password" | curl -sSf "$dex_url/dex/token" \
     -d grant_type=password -d client_id=ilune-web -d 'scope=openid email profile' \
-    --data-urlencode "username=$email" --data-urlencode password@- | jq -er .id_token)
+    --data-urlencode "username=$admin_email" --data-urlencode password@- | jq -er .id_token)
   local lifetime
   lifetime=$(jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson
     | .exp - .iat' <<<"$token")
@@ -330,13 +347,66 @@ check_record() {
     <<<"$records" >/dev/null || fail "no $kind record named $name: $records"
 }
 
+# check_browser runs the browser test: the Administrator and a new Viewer sign in on Dex's page and
+# open the web UI's pages.
+check_browser() {
+  step "check the web UI in a browser"
+  local viewer_email=smoke-viewer@example.test viewer_password
+  viewer_password=$(jq -n --arg email "$viewer_email" \
+    '{email: $email, username: "smoke viewer", role: "viewer"}' |
+    call POST /users --data @- | jq -er .password)
+  # The settings are exported, so that no password is on a command line. DEBUG would make
+  # Playwright print what it types. The sed removes an ID token that an error quotes in an address.
+  if (
+    unset DEBUG
+    export ILUNE_BROWSER_URL=$web_url ILUNE_BROWSER_RESULTS=$work/results
+    export ILUNE_BROWSER_ADMIN_EMAIL=$admin_email ILUNE_BROWSER_ADMIN_PASSWORD=$admin_password
+    export ILUNE_BROWSER_VIEWER_EMAIL=$viewer_email
+    export ILUNE_BROWSER_VIEWER_PASSWORD=$viewer_password
+    cd "$root/web"
+    corepack pnpm exec playwright test -c browser/playwright.config.ts \
+      --output "$work/playwright" 2>&1 | sed -E 's/eyJ[A-Za-z0-9_.-]+/[token]/g'
+  ); then
+    return
+  fi
+  keep_results "$admin_password" "$viewer_password"
+  fail "the browser test failed"
+}
+
+# keep_results moves what the failed browser test left to a folder of its own under
+# web/browser/results. It first searches it, also inside the traces, for the passwords given and
+# for ID tokens, and keeps nothing if it finds one.
+keep_results() {
+  local zip number=0 passwords=0 tokens=0 destination
+  [[ -d "$work/results" ]] || return 0
+  mkdir "$work/unpacked"
+  while IFS= read -r -d '' zip; do
+    unzip -q "$zip" -d "$work/unpacked/$((number += 1))" || fail "could not unpack $zip"
+  done < <(find "$work/results" -name '*.zip' -print0)
+  # grep exits 1 for no match. Any other status keeps nothing.
+  grep -rqF -f <(printf '%s\n' "$@") "$work/results" "$work/unpacked" || passwords=$?
+  grep -rqE 'eyJ[A-Za-z0-9_-]{8,}\.eyJ' "$work/results" "$work/unpacked" || tokens=$?
+  [[ $passwords == 1 && $tokens == 1 ]] ||
+    fail "the browser test's files may hold a password or a token, so none are kept"
+  destination=$root/web/browser/results/$(date +%Y%m%d-%H%M%S)
+  mkdir -p "${destination%/*}"
+  mv "$work/results" "$destination"
+  echo "smoke: the browser test's screenshots and traces are in $destination" >&2
+}
+
 main() {
+  case "$*" in
+  '') ;;
+  --browser) browser=true ;;
+  *) fail "usage: tools/smoke/run.sh [--browser]" ;;
+  esac
   need
   trap finish EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
   work=$(mktemp -d)
   write_env
+  admin_email=smoke@example.test
   vault_root=$(sed -n 's/^SMOKE_VAULT_ROOT_TOKEN=//p' "$work/env")
   start_stack
   seed_vault
@@ -347,6 +417,7 @@ main() {
   configure_scanner
   scan
   check_run
+  [[ "$browser" != true ]] || check_browser
   passed=true
   echo "smoke: passed"
 }

@@ -96,6 +96,11 @@ const rows = async () => {
 };
 
 describe("the Entra ID setup page", () => {
+  it("says which clouds are not supported before the person starts", async () => {
+    renderApp(PATH, { controlPlane: plane() });
+    expect(await screen.findByText(/not Azure Government or Azure China/)).toBeVisible();
+  });
+
   it("lists the roles that the person needs", async () => {
     renderApp(PATH, { controlPlane: plane() });
     const roles = await screen.findByRole("region", { name: "Required roles" });
