@@ -457,14 +457,14 @@ function Incomplete(props: StatusProps & { run: Run }) {
   );
 }
 
-/** The sign-in worked. The scan is running, or starts when Ilune asks for it. */
+/** The sign-in worked. The scan is running, or starts when the scanner picks up Ilune's request. */
 function SignedIn(props: StatusProps) {
   const { source, scanner, shared } = props;
-  const asked = scanner.scan_requests.some(
-    (request) => request.source_id === source.id && request.state === "pending",
+  const pickedUp = scanner.scan_requests.some(
+    (request) => request.source_id === source.id && request.in_progress === true,
   );
   const running = props.outcome.kind === "signed_in" && props.outcome.running === true;
-  const next = running || (!shared && asked) ? "The first scan is running." : afterSignIn(props);
+  const next = running || (!shared && pickedUp) ? "The first scan is running." : afterSignIn(props);
   return (
     <Notice title={`Signed in to ${source.name}`} tone="good">
       <p>{shared ? next : `${next} You can leave this page.`}</p>

@@ -235,8 +235,16 @@ describe("a failed sign-in", () => {
 });
 
 describe("a sign-in that worked", () => {
-  it("says that the first scan is running once Ilune has asked for it", async () => {
-    open(signedIn({ scan_requests: [{ source_id: SOURCE, state: "pending", id: "q1" }] }));
+  const request = { source_id: SOURCE, state: "pending", id: "q1" };
+
+  it("does not claim a running scan before the scanner has picked it up", async () => {
+    open(signedIn({ scan_requests: [request] }));
+    expect(await screen.findByText(/The first scan then starts by itself/)).toBeVisible();
+    expect(screen.queryByText(/first scan is running/)).toBeNull();
+  });
+
+  it("says that the first scan is running once the scanner has picked it up", async () => {
+    open(signedIn({ scan_requests: [{ ...request, in_progress: true }] }));
     expect(await title("Signed in to contoso")).toBeVisible();
     expect(screen.getByText("The first scan is running. You can leave this page.")).toBeVisible();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
