@@ -39,7 +39,9 @@ export interface Seen {
 
 /** This scanner's sign-in result, if it says more than a run would. */
 function fromSignIn({ scanner, source, pipeline, shared }: Seen): Outcome | undefined {
-  const signIn = scanner.sources.find((one) => one.id === source)?.sign_in;
+  const entry = scanner.sources.find((one) => one.id === source);
+  // Ilune keeps the result when the scanner's file no longer has the source.
+  const signIn = entry?.state === "configured" ? entry.sign_in : undefined;
   if (signIn === undefined || !notBefore(signIn.checked_at, scanner.created_at)) return undefined;
   if (signIn.result !== "signed_in") return { kind: "failed", result: signIn.result };
   // A pipeline's sign-in arrives with its upload, so its run says more.

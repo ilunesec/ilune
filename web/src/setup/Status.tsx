@@ -258,10 +258,10 @@ function NoResult({ place }: { place: Place }) {
 
 /** What follows a sign-in that works: a source may be read already, or have no schedule. */
 function afterSignIn({ source, shared }: Watched): string {
-  if (shared) return "The scanner then takes part in the source's next scheduled scan.";
   if (source.schedule?.enabled === false) {
     return "This source has no scheduled scans. You can request one on its page.";
   }
+  if (shared) return "The scanner then takes part in the source's next scheduled scan.";
   return "The first scan then starts by itself.";
 }
 

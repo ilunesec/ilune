@@ -64,9 +64,22 @@ function choiceOf(picked: string | undefined, active: Scanner[]): string {
   return (listed ? picked : active[0]?.id) ?? NEW;
 }
 
-/** Whether a scanner besides `own` reads the source already. */
-const readBesides = (active: Scanner[], source: string, own: string | undefined) =>
-  active.some((one) => one.id !== own && one.sources.some((read) => read.id === source));
+/**
+ * Whether a scanner besides `own` reads the source, or still did at `since`. A run does not say
+ * whose it is, so it can also come from a scanner that has been retired since.
+ */
+const readBesides = (
+  scanners: Scanner[],
+  source: string,
+  own: string | undefined,
+  since: string | undefined,
+) =>
+  scanners
+    .filter((one) => one.id !== own && one.sources.some((read) => read.id === source))
+    .some(
+      ({ retired_at: retired }) =>
+        retired === undefined || (since !== undefined && Date.parse(retired) >= Date.parse(since)),
+    );
 
 /** What this page knows about the scanners: the one picked, and the one it created. */
 function useChoice(source: Source, scanners: Scanner[]) {
@@ -77,7 +90,7 @@ function useChoice(source: Source, scanners: Scanner[]) {
   const scanner = settled ? undefined : active.find((one) => one.id === choice);
   const own = add.data?.scanner.id ?? created?.id;
   const ranBefore = active.some((one) => one.id !== own);
-  const shared = readBesides(active, source.id, own);
+  const shared = readBesides(scanners, source.id, own, created?.created_at);
   return { active, add, created, settled, choice, scanner, ranBefore, shared, setPicked };
 }
 
