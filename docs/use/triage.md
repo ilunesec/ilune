@@ -87,7 +87,8 @@ Ilune never displays unread or unsupported telemetry as healthy, zero, or delete
 - **Checks not run (`Nothing flagged, some checks not run`):** an identity without findings reads
   this way when Ilune lacked the data for a check, such as whether it was used in the last 90 days
   or whether an owner's account is disabled. The **Findings** tab of its page lists each such check
-  under **Checks not run**, with the reason and what to do, such as the permission to grant. A record
+  under **Checks not run**, with the reason and, when there is something to do, what to do, such as
+  the permission to grant. A record
   that the last scan did not verify has one line: whether anything changed since the last complete
   scan. In the legend, these records still count as **Nothing flagged**.
 - **Unrecorded ownership (`Owner not recorded by the source`):** resources from systems without a

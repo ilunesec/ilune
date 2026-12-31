@@ -256,9 +256,13 @@ const PANELS: Record<TabId, (data: PanelData) => ReactNode> = {
       objectKey={detail.key}
     />
   ),
-  credentials: ({ detail, relationships, object }) =>
+  credentials: ({ detail, relationships, object, overview }) =>
     object.isSuccess ? (
-      <CredentialsTab credentials={detail.credentials} trusts={relationships.trusts} />
+      <CredentialsTab
+        credentials={detail.credentials}
+        trusts={relationships.trusts}
+        unverified={overview.summary.unverified}
+      />
     ) : (
       <Unavailable object={object} />
     ),
@@ -355,7 +359,9 @@ function accessCount(
     };
   }
   return {
-    effectiveAccess: detail.effective_access?.length,
+    // A grant known only from an earlier read may no longer hold, so it is not counted.
+    effectiveAccess: detail.effective_access?.filter((access) => access.earlier_read !== true)
+      .length,
     accessComplete: detail.inherited_access_unread !== true,
   };
 }

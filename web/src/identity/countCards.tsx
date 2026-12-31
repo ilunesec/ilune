@@ -18,6 +18,16 @@ export function CredentialsCard({ summary }: { summary: IdentitySummary }) {
   );
 }
 
+/** None among grants that were read is not none, so it reads as unknown unless all were. */
+function PrivilegedCount(props: { count: number; privileged: number; complete: boolean }) {
+  const { count, privileged, complete } = props;
+  if (privileged > 0) {
+    return <small className="owner-bad">{counted(privileged, complete)} privileged</small>;
+  }
+  // With no grant read at all, the count beside it already reads Unknown.
+  return complete || count === 0 ? null : <small>Privileged: unknown</small>;
+}
+
 export function GrantsCard(props: {
   grants: IdentitySummary["grants"];
   coverage: GrantsCoverage | undefined;
@@ -34,9 +44,7 @@ export function GrantsCard(props: {
         ) : (
           <>
             {counted(count, complete)}
-            {privileged > 0 ? (
-              <small className="owner-bad">{counted(privileged, complete)} privileged</small>
-            ) : null}
+            <PrivilegedCount count={count} privileged={privileged} complete={complete} />
           </>
         )
       }
