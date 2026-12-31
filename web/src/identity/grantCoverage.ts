@@ -29,6 +29,9 @@ function grantSources(sources: Source[], own: string[], grants: ApiRecord[], ten
 /** The integrations accept a tenant ID in either case and key records in lower case. */
 const tenantOf = (source: Source) => source.config["tenant_id"]?.toLowerCase();
 
+/** App registrations and blueprints hold no grants. Their service principals do. */
+export const KINDS_WITHOUT_GRANTS = new Set(["entra.application", "entra.agent_blueprint"]);
+
 /** The sources, their health and their integrations, once all three have loaded. */
 export interface Loaded {
   sources: Source[];
@@ -100,16 +103,18 @@ export function useLoaded(): Loaded | "failed" | undefined {
 }
 
 /**
- * Whether the areas that may hold the identity's grants were read completely. Undefined while
- * the sources, health and integrations load. A source missing from the health, or an integration
- * Ilune does not know, makes it unknown, never read.
+ * Whether the areas that may hold the grants of a record of this kind were read completely.
+ * Undefined while the sources, health and integrations load. A source missing from the health,
+ * or an integration Ilune does not know, makes it unknown, never read.
  */
 export function useGrantsCoverage(
   own: string[],
   grants: ApiRecord[],
-  tenantWide: boolean,
+  kind: string,
 ): GrantsCoverage | undefined {
   const loaded = useLoaded();
+  if (KINDS_WITHOUT_GRANTS.has(kind) && grants.length === 0) return { read: "all" };
   if (loaded === undefined) return undefined;
-  return loaded === "failed" ? { read: "unknown" } : coverageOf(loaded, own, grants, tenantWide);
+  if (loaded === "failed") return { read: "unknown" };
+  return coverageOf(loaded, own, grants, kind !== "azure.storage_account");
 }

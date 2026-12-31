@@ -2,7 +2,13 @@ import { useCallback } from "react";
 
 import type { IdentitySummary } from "@/identities/queries";
 import { layoutOf } from "@/identities/vocabulary";
-import { type GrantGap, type Loaded, grantGaps, useLoaded } from "@/identity/grantCoverage";
+import {
+  type GrantGap,
+  KINDS_WITHOUT_GRANTS,
+  type Loaded,
+  grantGaps,
+  useLoaded,
+} from "@/identity/grantCoverage";
 import { COVERAGE_NOT_LOADED, areaReason, readsUse, unknownUseReason } from "@/identity/lastUse";
 import { areasOf } from "@/sources/coverage";
 
@@ -16,9 +22,6 @@ const USE = "Whether it was used in the last 90 days";
 const PRIVILEGED = "Whether it is privileged and unused";
 const THIRD_PARTY = "Whether it is a third-party app with privileged access";
 const AIM = "To run this check";
-
-/** App registrations and blueprints hold no grants. Their service principals do. */
-const KINDS_WITHOUT_GRANTS = new Set(["entra.application", "entra.agent_blueprint"]);
 
 const UNKNOWN: CheckNotRun[] = [{ label: "Which checks could run", reason: COVERAGE_NOT_LOADED }];
 

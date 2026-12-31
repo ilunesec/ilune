@@ -1,6 +1,14 @@
 import type { ReactNode } from "react";
 
-import { type Ref, daysUntil, formatDate, inDays, nameOf, plural } from "@/identities/format";
+import {
+  type Ref,
+  counted,
+  daysUntil,
+  formatDate,
+  inDays,
+  nameOf,
+  plural,
+} from "@/identities/format";
 import type { IdentitySummary } from "@/identities/queries";
 import {
   CHECKS,
@@ -441,6 +449,9 @@ function keyNode(held: HeldCredential, n: number, findings: Finding[]): GraphNod
   };
 }
 
+const keyCount = (count: number, summary: IdentitySummary) =>
+  counted(count, !summary.unverified, plural(count, "key"));
+
 /** Keys, SAS tokens and roles all point into a resource. Nothing points out. */
 export function resourceGraph(data: GraphData): Graph {
   const keys = data.credentials.filter((held) => held.record.presence === "present");
@@ -506,7 +517,7 @@ export function resourceGraph(data: GraphData): Graph {
     ];
   return {
     self: selfNode(data),
-    facts: [{ label: "Shared keys", value: plural(keys.length, "key") }],
+    facts: [{ label: "Shared keys", value: keyCount(keys.length, data.summary) }],
     columns: [
       [
         ownerGroup(data.summary, data.owners),

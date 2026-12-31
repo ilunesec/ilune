@@ -371,7 +371,7 @@ function Detail(props: { id: string; detail: IdentityDetail; summary: IdentitySu
   const coverage = useGrantsCoverage(
     detail.summaries.map((each) => each.source_id),
     [...relationships.grantsOut, ...relationships.grantsIn],
-    layoutOf(summary.kind, summary.record_type) !== "resource",
+    summary.kind,
   );
   const checks = useChecksNotRun();
   const notRun = checks(

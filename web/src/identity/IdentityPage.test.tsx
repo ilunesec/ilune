@@ -186,6 +186,13 @@ const appRoutes = {
   },
 };
 
+// A service principal can hold grants. An app registration cannot.
+const principal = { ...appSummary, kind: "entra.service_principal" };
+const principalRoutes = {
+  ...appRoutes,
+  [`GET /identities/${APP}`]: { ...appRoutes[`GET /identities/${APP}`], summaries: [principal] },
+};
+
 const neverExpiring = (key: string, kind: string) => ({
   record: record({ type: "credential", key, kind, content: { kind, expiry: "none" } }),
   usage: { known: false },
@@ -1100,7 +1107,7 @@ const tenantHealth = (permissionsRead: boolean) => ({
 });
 const withGrants = (outgoing: unknown[], permissionsRead = false) =>
   controlPlane({
-    ...appRoutes,
+    ...principalRoutes,
     "GET /integrations": [entraWithGrants],
     "GET /health": tenantHealth(permissionsRead),
     [`GET /objects/${APP}`]: { ...appRoutes[`GET /objects/${APP}`], outgoing },
@@ -1136,7 +1143,7 @@ describe("an identity's access when its source's coverage cannot be loaded", () 
   it("says it cannot tell whether the list is complete", async () => {
     renderApp(`/identities/${APP}?tab=access`, {
       controlPlane: controlPlane({
-        ...appRoutes,
+        ...principalRoutes,
         "GET /integrations": [entraWithGrants],
         "GET /health": healthDown,
         [`GET /objects/${APP}`]: { ...appRoutes[`GET /objects/${APP}`], outgoing: [] },
@@ -1185,7 +1192,7 @@ describe("an identity whose grants another source of its tenant records", () => 
     };
     renderApp(`/identities/${APP}?tab=access`, {
       controlPlane: controlPlane({
-        ...appRoutes,
+        ...principalRoutes,
         "GET /sources": [
           sourceOf(TENANT, "contoso tenant", "entra", "t-contoso"),
           sourceOf(SUBSCRIPTIONS, "contoso subscriptions", "azure", "T-CONTOSO"),
@@ -1216,7 +1223,7 @@ describe("an identity whose source the source list no longer holds", () => {
   it("says it cannot tell whether the list is complete", async () => {
     renderApp(`/identities/${APP}?tab=access`, {
       controlPlane: controlPlane({
-        ...appRoutes,
+        ...principalRoutes,
         "GET /sources": [],
         "GET /integrations": [entraWithGrants],
         "GET /health": tenantHealth(true),
@@ -1372,7 +1379,7 @@ const card = async (label: string) =>
 
 const holding = (count: number, permissionsRead: boolean) => {
   const outgoing = count === 0 ? [] : appRoutes[`GET /objects/${APP}`].outgoing;
-  const summary = { ...appSummary, grants: { count, privileged: count } };
+  const summary = { ...principal, grants: { count, privileged: count } };
   renderApp(`/identities/${APP}`, {
     controlPlane: controlPlane({
       ...appRoutes,
@@ -1388,6 +1395,19 @@ const holding = (count: number, permissionsRead: boolean) => {
 };
 
 describe("numbers of an identity whose areas were not all read", () => {
+  it("shows none for an app registration, which holds no grants", async () => {
+    renderApp(`/identities/${APP}?tab=access`, {
+      controlPlane: controlPlane({
+        ...appRoutes,
+        "GET /integrations": [entraWithGrants],
+        "GET /health": tenantHealth(false),
+        [`GET /objects/${APP}`]: { ...appRoutes[`GET /objects/${APP}`], outgoing: [] },
+      }),
+    });
+    expect(await screen.findByText("No access recorded.")).toBeVisible();
+    expect(screen.queryByText(/may be incomplete/)).toBeNull();
+  });
+
   it("says at least how many grants it holds, and which areas were not read", async () => {
     holding(1, false);
     const grants = await card("Permissions and roles");
@@ -1469,5 +1489,21 @@ describe("the graph's empty boxes when access was not all read", () => {
       }),
     });
     expect(await screen.findByRole("button", { name: /^Has access: Unknown/ })).toBeVisible();
+  });
+});
+
+describe("the graph of an unverified storage account", () => {
+  it("does not count its shared keys as all of them", async () => {
+    const detail = accountRoutes[`GET /identities/${ACCOUNT}`];
+    renderApp(`/identities/${ACCOUNT}?tab=graph`, {
+      controlPlane: controlPlane({
+        ...accountRoutes,
+        [`GET /identities/${ACCOUNT}`]: {
+          ...detail,
+          summaries: [{ ...accountSummary, unverified: true }],
+        },
+      }),
+    });
+    expect(await screen.findByText("At least 1 key")).toBeVisible();
   });
 });
