@@ -131,7 +131,9 @@ const WHERE: Record<Platform, string> = {
 
 const RUN_IT: Record<Platform, string> = {
   github: "Under Actions, select Ilune scan, and then select Run workflow.",
-  gitlab: "Under Build > Pipeline schedules, create a daily schedule, and then run it.",
+  gitlab:
+    "Under Build > Pipeline schedules, create a daily schedule for a protected branch, and then " +
+    "run it. GitLab gives protected variables only to protected branches and tags.",
   other: "Run the pipeline once, and then schedule it to run every day.",
 };
 

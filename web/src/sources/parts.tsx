@@ -5,7 +5,7 @@ import { useMe } from "@/access/access";
 import type { components } from "@/api/schema";
 import { formatDate } from "@/identities/format";
 import { SeverityMark } from "@/shell/icons";
-import type { Area } from "@/sources/coverage";
+import { type Area, permissionFix } from "@/sources/coverage";
 import { type Scanner, type Source, useSetEndDate } from "@/sources/queries";
 import { REASONS, RUN_STATES, areaLabel } from "@/sources/vocabulary";
 
@@ -172,7 +172,20 @@ export function LatestScanCell({ health }: { health: SourceHealth | undefined })
 }
 
 /** Why an area is not read: each reason with its fix, or that no scan has covered it. */
-export function AreaGap({ area, integrationId }: { area: Area; integrationId: string }) {
+export function AreaGap(props: {
+  area: Area;
+  /** The source's areas, which show what is granted already. */
+  areas: Area[];
+  integrationId: string;
+  integration: components["schemas"]["Integration"] | undefined;
+}) {
+  const { area, integrationId, integration } = props;
+  const grant =
+    integration === undefined
+      ? undefined
+      : permissionFix(area, props.areas, integration, "To see this");
+  const fixOf = (code: string, fix: string) =>
+    code === "permission_missing" && grant !== undefined ? `${grant} Then scan again.` : fix;
   return (
     <div className="area-gap">
       <strong>{areaLabel(integrationId, area.id)}</strong>
@@ -184,7 +197,7 @@ export function AreaGap({ area, integrationId }: { area: Area; integrationId: st
         ) : (
           <div key={code}>
             {reason.why}
-            <div className="muted">{reason.fix}</div>
+            <div className="muted">{fixOf(code, reason.fix)}</div>
           </div>
         );
       })}

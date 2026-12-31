@@ -1,5 +1,5 @@
 import type { components } from "@/api/schema";
-import { RUN_STATES, areaList } from "@/sources/vocabulary";
+import { PERMISSION_NOTES, RUN_STATES, areaList } from "@/sources/vocabulary";
 
 type SourceHealth = components["schemas"]["SourceHealth"];
 type Integration = components["schemas"]["Integration"];
@@ -64,6 +64,78 @@ export function areasOf(
       ? { id, read: false, covered: false, reasons: [] }
       : { id, read: area.read, covered: true, reasons: area.reasons };
   });
+}
+
+/** The Azure areas with one unit for each key vault, such as "secrets/kv-payments". */
+const VAULT_AREAS = new Set(["secrets", "keys", "certificates"]);
+
+const isKeyVaultArea = (integration: string, area: string) =>
+  integration === "azure" && VAULT_AREAS.has(area);
+
+/**
+ * The permissions of an area that no read area needs too. A permission that one area was read
+ * with is granted, so it is not the missing one. If several are left, the scan does not say which
+ * of them is missing. A key vault area takes a role or an access policy, so reading one does not
+ * show which of the two is granted.
+ */
+function missingPermissions(area: string, integration: Integration, read: Set<string>): string[] {
+  const shown = integration.units.filter(
+    (unit) => read.has(unit.id) && !isKeyVaultArea(integration.id, unit.id),
+  );
+  const granted = new Set(shown.flatMap((unit) => unit.permissions));
+  const needed = integration.units.find((unit) => unit.id === area)?.permissions ?? [];
+  return needed.filter((permission) => !granted.has(permission));
+}
+
+/** What the reader wants: to see a fact, or to have a check run. Starts the advice. */
+export type Aim = "To see this" | "To run this check";
+
+function grant(permissions: string[], aim: Aim): string {
+  const notes = permissions.flatMap((permission) => PERMISSION_NOTES[permission] ?? []);
+  const names = permissions.join(" and ");
+  const ask =
+    permissions.length === 1
+      ? `${aim}, grant ${names}.`
+      : `${aim}, Ilune needs ${names}. Grant the ones that are missing.`;
+  return [ask, ...notes].join(" ");
+}
+
+/** What to grant to have an unread area read, if a missing permission left it unread. */
+export function permissionFix(
+  unread: Area,
+  areas: Area[],
+  integration: Integration,
+  aim: Aim,
+): string | undefined {
+  if (!unread.reasons.includes("permission_missing")) return undefined;
+  const read = new Set(areas.filter((area) => area.read).map((area) => area.id));
+  const missing = missingPermissions(unread.id, integration, read);
+  if (missing.length === 0) return undefined;
+  return isKeyVaultArea(integration.id, unread.id) ? either(missing, aim) : grant(missing, aim);
+}
+
+/** A key vault takes a role or an access policy, by how it is set up, and not both. */
+function either(permissions: string[], aim: Aim): string {
+  return `${aim}, Ilune needs ${permissions.join(" or ")}, depending on the key vault.`;
+}
+
+/** Reasons that a vault's role assignment or firewall can explain. */
+const ACCESS_REASONS = new Set(["permission_missing", "unreachable"]);
+
+/**
+ * The key vaults that the latest scan did not read completely, and whether access to one of them
+ * is worth checking.
+ */
+export function unreadVaults(health: SourceHealth): { names: string[]; checkAccess: boolean } {
+  const names = new Set<string>();
+  let checkAccess = false;
+  for (const { unit, reason = "" } of health.units_not_complete) {
+    const [area = "", vault] = unit.split("/");
+    if (!isKeyVaultArea(health.integration, area) || vault === undefined) continue;
+    names.add(vault);
+    checkAccess ||= ACCESS_REASONS.has(reason);
+  }
+  return { names: [...names], checkAccess };
 }
 
 /** The record types whose expiry the credential checks read. */

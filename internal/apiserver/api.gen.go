@@ -2143,6 +2143,9 @@ type ReportCoverage struct {
 		State      string             `json:"state"`
 	} `json:"latest_run,omitempty"`
 
+	// OwnerStatesUnread The same as owner_states_unread on GET /health.
+	OwnerStatesUnread *bool `json:"owner_states_unread,omitempty"`
+
 	// Source The source's name.
 	Source   string             `json:"source"`
 	SourceId openapi_types.UUID `json:"source_id"`
@@ -2638,6 +2641,9 @@ type SourceHealth struct {
 		State      string             `json:"state"`
 	} `json:"latest_run,omitempty"`
 	Name string `json:"name"`
+
+	// OwnerStatesUnread True if the latest scan that sent human owners read none of their account states, so Ilune cannot tell whether their accounts are disabled. Absent otherwise.
+	OwnerStatesUnread *bool `json:"owner_states_unread,omitempty"`
 
 	// Problem Why the latest run's last attempt failed, such as a credential the source refused.
 	Problem *string `json:"problem,omitempty"`

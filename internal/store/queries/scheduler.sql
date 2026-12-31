@@ -85,6 +85,18 @@ SELECT DISTINCT ON (r.source_id) r.source_id, r.id, r.state, r.coverage, r.finis
 FROM scan_runs r
 ORDER BY r.source_id, r.sequence DESC;
 
+-- name: OwnerStatesUnread :many
+-- The sources whose latest scan with human owners read none of their account states. A scan
+-- without human owners, such as one of other areas, does not change the answer.
+SELECT source_id FROM (
+    SELECT DISTINCT ON (source_id) source_id,
+           (statistics->>'owner_states_unread')::boolean AS unread
+    FROM scan_runs
+    WHERE statistics ? 'owner_states_unread'
+    ORDER BY source_id, sequence DESC
+) latest
+WHERE unread;
+
 -- name: AreaInstances :many
 -- Every area instance of every source, with its latest status, latest complete
 -- read and the reason it was not complete. Retired instances are left out. The

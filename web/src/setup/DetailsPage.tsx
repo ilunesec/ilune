@@ -58,24 +58,25 @@ function ApplicationChoice({ existing, onChange }: Application) {
 }
 
 function Roles({ azure, existing }: { azure: boolean; existing: boolean }) {
-  const roles: [string, string][] = azure
-    ? [
-        [
-          "Owner or User Access Administrator",
-          "on the management group or subscription: assign the roles",
-        ],
-      ]
-    : [["Privileged Role Administrator", "grant admin consent"]];
-  if (!existing) roles.unshift(["Application Administrator", "register the application"]);
   return (
     <section className="roles" aria-labelledby="roles">
       <h2 id="roles">Required roles</h2>
       <ul>
-        {roles.map(([role, use]) => (
-          <li key={role}>
-            <strong>{role}</strong>: {use}
+        {existing ? null : (
+          <li>
+            <strong>Application Administrator</strong>: register the application
           </li>
-        ))}
+        )}
+        {azure ? (
+          <li>
+            <strong>Owner</strong> or <strong>User Access Administrator</strong>, on the management
+            group or subscription: assign the roles
+          </li>
+        ) : (
+          <li>
+            <strong>Privileged Role Administrator</strong>: grant admin consent
+          </li>
+        )}
       </ul>
     </section>
   );

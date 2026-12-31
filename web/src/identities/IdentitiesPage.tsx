@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useSearchParams } from "react-router";
 
+import type { components } from "@/api/schema";
 import {
   type Filters,
   type ListKey,
@@ -28,10 +29,13 @@ import {
   kindInSentence,
   kindLabel,
 } from "@/identities/vocabulary";
+import { FlaggedNote, ownerStatesRead } from "@/overview/CoverageNote";
 import { useIdentityCounts } from "@/overview/queries";
 import { usePerson } from "@/people/queries";
 import { useDocumentTitle } from "@/screens/Screen";
 import { SearchIcon } from "@/shell/icons";
+
+type Health = components["schemas"]["Health"];
 
 const SEVERITY_WORDS: Record<string, string> = {
   high: "high",
@@ -202,8 +206,14 @@ function useSheetsData() {
         },
       ]),
     );
-    return { sheets, names };
+    return { sheets, names, health: health.data, integrations: integrations.data };
   }, [sources.data, integrations.data, health.data, counts]);
+}
+
+/** The health of the sources the list shows, which the source filter may narrow. */
+function healthOf(health: Health | undefined, selected: string[]): Health | undefined {
+  if (health === undefined || selected.length === 0) return health;
+  return { ...health, sources: health.sources.filter((source) => selected.includes(source.id)) };
 }
 
 function Empty(props: { loading: boolean; filtered: boolean }) {
@@ -257,6 +267,21 @@ function Pager(props: {
   );
 }
 
+/** A list of disabled owners may be short where their account states were not read. */
+function UnreadOwnersNote({ filters, health }: { filters: Filters; health: Health | undefined }) {
+  const unread = (health?.sources ?? []).filter((source) => source.owner_states_unread);
+  const listed =
+    filters.owner_state.includes("disabled") || filters.check.includes("owner_disabled");
+  if (!listed || unread.length === 0) return null;
+  const names = unread.map((source) => source.name).join(", ");
+  return (
+    <p className="note warn">
+      Ilune did not read whether owners' accounts are enabled in {names}, so this list may miss
+      identities. To see them all, grant User.Read.All.
+    </p>
+  );
+}
+
 /** Lists every non-human identity and stored secret, worst first. The legend filters the list. */
 export function IdentitiesPage() {
   useDocumentTitle("Identities");
@@ -269,7 +294,8 @@ export function IdentitiesPage() {
   const [legendOpen, setLegendOpen] = useState(false);
   const page = useIdentityPage(filters, ordering, cursors.at(-1));
   const facets = useIdentityFacets(filters);
-  const { sheets, names } = useSheetsData();
+  const { sheets, names, health, integrations } = useSheetsData();
+  const scoped = healthOf(health, filters.source_id);
   const kinds = useKinds(sheets);
   const ownerName = usePerson(filters.owner).data?.display_name;
 
@@ -293,6 +319,7 @@ export function IdentitiesPage() {
         <Legend
           facets={facets.data}
           sheets={sheets}
+          ownersRead={ownerStatesRead(scoped)}
           filters={filters}
           onToggle={(key: ListKey, value) => apply(toggle(filters, key, value as never))}
           onUnverified={() => apply({ ...filters, unverified: !filters.unverified })}
@@ -316,6 +343,8 @@ export function IdentitiesPage() {
             <LegendToggle open={legendOpen} onToggle={() => setLegendOpen(!legendOpen)} />
           </div>
           <Sentence total={total} words={describe(filters, names, ownerName)} />
+          <UnreadOwnersNote filters={filters} health={scoped} />
+          <FlaggedNote health={scoped} integrations={integrations} />
           {page.isError ? (
             <p className="problem" role="alert">
               Ilune could not load the identities: {page.error.message} Try again in a moment.

@@ -8,9 +8,14 @@ export const TOKEN_VARIABLE = "ILUNE_ENTRA_TOKEN";
 /** The control plane's address on Compose's own network. */
 const BESIDE_ILUNE = "http://ilune-server:8080";
 
-/** The certificate's file name: the source's name, without what a path may not have. */
-export const certificateName = (source: string) =>
-  `${source.replace(/[^A-Za-z0-9._-]+/g, "-")}.pem`;
+/**
+ * The certificate's file name: the source's name, without what a path may not have. It starts with
+ * no dash, which a command would read as an option.
+ */
+export function certificateName(source: string): string {
+  const name = source.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+/, "");
+  return `${name === "" ? "certificate" : name}.pem`;
+}
 
 /** Where the scanner reads the certificate. */
 export function certificatePath(place: Place, file: string): string {
@@ -21,7 +26,7 @@ export function certificatePath(place: Place, file: string): string {
 /** Whether only this computer can reach the address. */
 export function isLoopback(address: string): boolean {
   const { hostname } = new URL(address);
-  return /^(localhost\.?|\[::1\]|0\.0\.0\.0|127\..*)$/.test(hostname);
+  return /^(localhost\.?|\[::1?\]|0\.0\.0\.0|127\..*)$/.test(hostname);
 }
 
 /** A browser also takes quotes and ${...} in a host name, which would change the file. */

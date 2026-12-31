@@ -72,17 +72,30 @@ function choiceOf(picked: string | undefined, active: Scanner[]): string {
   return (listed ? picked : active[0]?.id) ?? NEW;
 }
 
+/**
+ * Whether a scanner still reads the source, or did at `since`. A run does not say whose it is, so
+ * it can also come from a scanner that has been retired since.
+ */
+const readSince = (scanner: Scanner, source: string, since: string | undefined) => {
+  const { retired_at: retired } = scanner;
+  const reads = scanner.sources.some((read) => read.id === source);
+  if (retired === undefined) return reads;
+  return reads && since !== undefined && Date.parse(retired) >= Date.parse(since);
+};
+
 /** What the scanners besides this page's own mean for it. */
 function besides(
-  active: Scanner[],
+  scanners: Scanner[],
   source: string,
-  own: Scanner | undefined,
-  created: string | undefined,
+  { created, added }: { created: Scanner | undefined; added: Scanner | undefined },
+  createdId: string | undefined,
 ) {
-  const others = active.filter((one) => one.id !== (created ?? own?.id));
+  const own = createdId ?? (created ?? added)?.id;
+  const others = scanners.filter((one) => one.id !== own);
   return {
-    ranBefore: others.length > 0,
-    shared: others.some((one) => one.sources.some((read) => read.id === source)),
+    ranBefore: others.some((one) => one.retired_at === undefined),
+    // A scanner that existed already is told apart by the runs after it took the source.
+    shared: others.some((one) => readSince(one, source, created?.created_at)),
   };
 }
 
@@ -96,7 +109,7 @@ function useChoice(source: Source, scanners: Scanner[], another: boolean) {
   const choice = another ? NEW : choiceOf(picked, active);
   const scanner = isNew ? undefined : (added ?? active.find((one) => one.id === choice));
   const known = { active, add, created, added, after, settled, choice, scanner, setPicked };
-  return { ...known, ...besides(active, source.id, created ?? added, add.data?.scanner.id) };
+  return { ...known, ...besides(scanners, source.id, known, add.data?.scanner.id) };
 }
 
 interface Flow {

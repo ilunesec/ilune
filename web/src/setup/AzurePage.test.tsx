@@ -116,7 +116,9 @@ describe("the Azure form", () => {
     await fillIn();
     await enter(subscriptions(), `${CLIENT}, ${TENANT}`);
     await userEvent.click(next());
-    expect(await screen.findByRole("heading", { name: "Connect a scanner" })).toBeVisible();
+    // The steps come last: until they load, the page has another heading with the same text.
+    await screen.findByRole("group", { name: "Where will the scanner run?" });
+    expect(screen.getByRole("heading", { name: "Connect a scanner" })).toBeVisible();
     const post = control.requests.find((request) => request.method === "POST");
     expect(await post?.json()).toEqual({
       name: "contoso-azure",

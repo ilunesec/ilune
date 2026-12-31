@@ -183,7 +183,8 @@ ingest verification on large uploads.
     ```
 
     Define `ILUNE_SERVER` as a CI/CD variable and `ILUNE_TOKEN` as a masked, protected variable,
-    then create a pipeline schedule.
+    then create a pipeline schedule for a protected branch. GitLab gives protected variables only
+    to protected branches and tags.
 
 ## What an upload reports
 

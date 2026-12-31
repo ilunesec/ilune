@@ -185,6 +185,11 @@ describe("a connected scanner without a result", () => {
     expect(await title("The scanner's file does not have this source")).toBeVisible();
     expect(screen.getByText(/does not name contoso/)).toBeVisible();
   });
+
+  it("says so too when an earlier file did, and the sign-in worked", async () => {
+    open({ scanner: connected, entry: { state: "not_detected", ...signIn("signed_in") } });
+    expect(await title("The scanner's file does not have this source")).toBeVisible();
+  });
 });
 
 describe("a failed sign-in", () => {
@@ -260,6 +265,21 @@ describe("a sign-in that worked", () => {
   });
 });
 
+const another = { ...scannerOf({}), id: "55555555-5555-4555-8555-555555555555" };
+
+describe("a scan that another scanner may have run", () => {
+  it("is not this scanner's, also when the other has been retired since", async () => {
+    open({ others: [{ ...another, retired_at: AFTER }], runs: [run("complete")] });
+    expect(await title("Waiting for the scanner to start")).toBeVisible();
+    expect(screen.queryByText("The first scan is complete")).toBeNull();
+  });
+
+  it("is this scanner's when the other was retired before", async () => {
+    open({ others: [{ ...another, retired_at: BEFORE }], runs: [run("complete")] });
+    expect(await title("The first scan is complete")).toBeVisible();
+  });
+});
+
 describe("a source that the first scan does not follow", () => {
   const off = { enabled: false, interval_hours: 24 };
 
@@ -269,9 +289,14 @@ describe("a source that the first scan does not follow", () => {
     expect(screen.queryByText(/first scan then starts/)).toBeNull();
   });
 
+  it("is not promised a scheduled one when another scanner reads it with no schedule", async () => {
+    open({ schedule: off, others: [another] });
+    expect(await screen.findByText(/This source has no scheduled scans/)).toBeVisible();
+    expect(screen.queryByText(/next scheduled scan/)).toBeNull();
+  });
+
   it("is not promised one when another scanner reads it", async () => {
-    const other = { ...scannerOf({}), id: "55555555-5555-4555-8555-555555555555" };
-    open({ others: [other] });
+    open({ others: [another] });
     expect(await screen.findByText(/takes part in the source's next scheduled/)).toBeVisible();
     expect(screen.queryByText(/first scan then starts/)).toBeNull();
   });

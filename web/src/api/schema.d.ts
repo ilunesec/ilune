@@ -1780,6 +1780,8 @@ export interface components {
             problem?: string;
             /** @description The latest run's units that were not complete, with their reason codes. */
             units_not_complete: components["schemas"]["UnitCoverage"][];
+            /** @description True if the latest scan that sent human owners read none of their account states, so Ilune cannot tell whether their accounts are disabled. Absent otherwise. */
+            owner_states_unread?: boolean;
             /**
              * Format: int64
              * @description Open credential_expired findings from this source's records.
@@ -2059,6 +2061,8 @@ export interface components {
                 /** Format: date-time */
                 finished_at?: string;
             };
+            /** @description The same as owner_states_unread on GET /health. */
+            owner_states_unread?: boolean;
             /** @description False when this control plane has no connector for the integration, so it cannot list the areas a scan should read. */
             areas_known: boolean;
             /** @description Areas of the integration, or that a scan covered, that were not read completely the last time a scan covered them, including areas no scan has covered. */

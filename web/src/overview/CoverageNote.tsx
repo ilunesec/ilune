@@ -12,6 +12,21 @@ type SourceHealth = Health["sources"][number];
 type Integration = components["schemas"]["Integration"];
 type IdentityCounts = components["schemas"]["IdentitySummaryCounts"];
 
+/** Added to a source's gaps when it does not say whether owners' accounts are enabled. */
+export function ownerGap(unread: boolean | undefined): string | undefined {
+  return unread === true
+    ? "did not read whether owners' accounts are enabled. To see this, grant User.Read.All."
+    : undefined;
+}
+
+/** False if a source did not read the states, or Ilune cannot tell because health is missing. */
+export function ownerStatesRead(health: Health | undefined): boolean {
+  return health?.sources.every((source) => source.owner_states_unread !== true) ?? false;
+}
+
+/** For the pages that total the identities with nothing flagged. */
+const FLAGGED_NOTE = "“Nothing flagged” includes identities on which some checks did not run.";
+
 /** Why the latest scan may not have read everything, or undefined when it read every area. */
 function readGap(source: SourceHealth, integration: Integration | undefined): string | undefined {
   const run = runGap(source.latest_run);
@@ -26,7 +41,30 @@ function readGap(source: SourceHealth, integration: Integration | undefined): st
 
 /** Says why a source's counts may be missing or out of date. Undefined if nothing is missing. */
 function gapOf(source: SourceHealth, integration: Integration | undefined): string | undefined {
-  return joinGaps([readGap(source, integration), heldGap(source.integration, source.held_units)]);
+  return joinGaps([
+    readGap(source, integration),
+    heldGap(source.integration, source.held_units),
+    ownerGap(source.owner_states_unread),
+  ]);
+}
+
+/** Each source with something the scans did not read. */
+function gapsOf(sources: SourceHealth[], integrations: Integration[]): Gap[] {
+  const byId = new Map(integrations.map((entry) => [entry.id, entry]));
+  return sources
+    .map((source) => ({ source, why: gapOf(source, byId.get(source.integration)) }))
+    .filter((gap) => gap.why !== undefined);
+}
+
+/** Says, where a source has a gap, that a "Nothing flagged" total counts unchecked identities. */
+export function FlaggedNote(props: {
+  health: Health | undefined;
+  integrations: Integration[] | undefined;
+}) {
+  const { health, integrations } = props;
+  if (health === undefined || integrations === undefined) return null;
+  if (gapsOf(health.sources, integrations).length === 0) return null;
+  return <p className="note warn">{FLAGGED_NOTE}</p>;
 }
 
 interface Gap {
@@ -57,7 +95,8 @@ function GapList({ gaps }: { gaps: Gap[] }) {
   );
 }
 
-function UnverifiedLine({ counts }: { counts: Loadable<IdentityCounts> }) {
+function UnverifiedLine({ counts }: { counts: Loadable<IdentityCounts> | undefined }) {
+  if (counts === undefined) return null;
   if (counts.data === undefined) {
     if (counts.error === null) return null;
     return (
@@ -76,7 +115,10 @@ function UnverifiedLine({ counts }: { counts: Loadable<IdentityCounts> }) {
 }
 
 /** Without the latest scans' coverage, Ilune cannot say whether the counts are complete. */
-function CoverageUnknown(props: { error: Error | null; counts: Loadable<IdentityCounts> }) {
+function CoverageUnknown(props: {
+  error: Error | null;
+  counts: Loadable<IdentityCounts> | undefined;
+}) {
   if (props.error === null) return null;
   return (
     <div className="note warn coverage-gaps">
@@ -93,7 +135,8 @@ function CoverageUnknown(props: { error: Error | null; counts: Loadable<Identity
  * True if there are unverified identities or if their count failed to load. A failed count is
  * never treated as zero.
  */
-function unverifiedToSay(counts: Loadable<IdentityCounts>): boolean {
+function unverifiedToSay(counts: Loadable<IdentityCounts> | undefined): boolean {
+  if (counts === undefined) return false;
   if (counts.data === undefined) return counts.error !== null;
   return counts.data.unverified > 0;
 }
@@ -106,20 +149,21 @@ function unverifiedToSay(counts: Loadable<IdentityCounts>): boolean {
 export function CoverageNote(props: {
   health: Loadable<Health>;
   integrations: Loadable<Integration[]>;
-  counts: Loadable<IdentityCounts>;
+  /** Left out by a page that shows no count of unverified identities. */
+  counts?: Loadable<IdentityCounts>;
+  /** True on a page that totals the identities with nothing flagged. */
+  totals?: boolean;
 }) {
   const { health, integrations } = props;
   if (health.data === undefined || integrations.data === undefined) {
     return <CoverageUnknown error={health.error ?? integrations.error} counts={props.counts} />;
   }
-  const byId = new Map(integrations.data.map((entry) => [entry.id, entry]));
-  const gaps = health.data.sources
-    .map((source) => ({ source, why: gapOf(source, byId.get(source.integration)) }))
-    .filter((gap) => gap.why !== undefined);
+  const gaps = gapsOf(health.data.sources, integrations.data);
   if (gaps.length === 0 && !unverifiedToSay(props.counts)) return null;
   return (
     <div className="note warn coverage-gaps">
       <GapList gaps={gaps} />
+      {props.totals === true && gaps.length > 0 ? <p>{FLAGGED_NOTE}</p> : null}
       <UnverifiedLine counts={props.counts} />
     </div>
   );

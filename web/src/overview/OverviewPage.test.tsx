@@ -1109,3 +1109,36 @@ describe("the overview while a scan is requested", () => {
     vi.useRealTimers();
   });
 });
+
+const OWNER_LINE =
+  "did not read whether owners' accounts are enabled. To see this, grant User.Read.All.";
+const FLAGGED = "“Nothing flagged” includes identities on which some checks did not run.";
+
+describe("a source whose owners' account states were not read", () => {
+  const unread = {
+    ...health,
+    sources: health.sources.map((each) =>
+      each.id === ENTRA ? { ...each, owner_states_unread: true } : each,
+    ),
+  };
+
+  it.each([
+    ["Unknown", {}],
+    ["At least 2", { disabled: 2 }],
+  ])("shows the disabled owners as %s, and says why", async (shown, owner_state) => {
+    renderApp("/", {
+      controlPlane: controlPlane({
+        "GET /health": { status: 200, body: unread },
+        "GET /identities/facets": {
+          status: 200,
+          body: { ...facets, owner_state: { ...owner_state, has: 3 } },
+        },
+      }),
+    });
+    const key = await screen.findByRole("link", { name: /^Owner disabled/ });
+    await waitFor(() => expect(key).toHaveTextContent(`Owner disabled ${shown}`));
+    const note = screen.getByText(/These counts may not match/).closest(".coverage-gaps");
+    expect(note).toHaveTextContent(`contoso: ${OWNER_LINE}`);
+    expect(note).toHaveTextContent(FLAGGED);
+  });
+});
