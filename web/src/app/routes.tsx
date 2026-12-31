@@ -17,6 +17,7 @@ import { PageCrash, ScreenCrash } from "@/screens/Crash";
 import { SignedOut } from "@/screens/SignedOut";
 import { SettingsPage } from "@/settings/SettingsPage";
 import { Shell } from "@/shell/Shell";
+import { SelectSource } from "@/setup/SelectSource";
 import { AddSource } from "@/sources/AddSource";
 import { Hub } from "@/sources/Hub";
 import { SourcePage } from "@/sources/SourcePage";
@@ -43,7 +44,8 @@ export const appRoutes: RouteObject[] = [
               { path: "scans", element: <Hub tab="scanners" /> },
               { path: "scanners/:id", element: <ScannerPage /> },
               { path: "sources", element: <Hub tab="sources" /> },
-              { path: "sources/new", element: <AddSource /> },
+              { path: "sources/new", element: <SelectSource /> },
+              { path: "sources/new/:integration", element: <AddSource /> },
               { path: "sources/:id", element: <SourcePage /> },
               { path: "history", element: <Hub tab="history" /> },
               { path: "runs/:id", element: <RunPage /> },

@@ -77,7 +77,7 @@ function EmptyInstall() {
       </p>
       {can("createSource") ? (
         <Link className="btn primary" to="/sources/new">
-          Add a source
+          Set up a new source
         </Link>
       ) : (
         <p className="muted">An Operator or Administrator can add one.</p>

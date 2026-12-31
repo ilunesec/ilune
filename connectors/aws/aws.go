@@ -61,7 +61,7 @@ func New() *Connector {
 func (c *Connector) Metadata() sdk.Metadata {
 	return sdk.Metadata{
 		ID:              "aws",
-		DisplayName:     "AWS",
+		DisplayName:     "Amazon Web Services",
 		Hosts:           c.hosts,
 		Version:         Version,
 		Namespaces:      []string{"aws-secret"},

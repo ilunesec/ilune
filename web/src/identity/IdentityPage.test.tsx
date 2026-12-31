@@ -1073,7 +1073,7 @@ describe("an identity whose grants another source of its tenant records", () => 
     const azure = {
       ...entraWithGrants,
       id: "azure",
-      display_name: "Azure",
+      display_name: "Microsoft Azure",
       units: [areaUnit("role_assignments", ["relationship"])],
     };
     const entraRead = {

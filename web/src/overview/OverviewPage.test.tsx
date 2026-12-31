@@ -77,7 +77,13 @@ const integrations = [
     settings: [],
     units: [{ id: "applications" }],
   },
-  { id: "azure", display_name: "Azure", version: "1", settings: [], units: [{ id: "vaults" }] },
+  {
+    id: "azure",
+    display_name: "Microsoft Azure",
+    version: "1",
+    settings: [],
+    units: [{ id: "vaults" }],
+  },
 ];
 
 const summary = {
@@ -414,10 +420,10 @@ describe("the lede", () => {
 });
 
 describe("an install with no sources", () => {
-  it("points to Add a source for a role that may add one", async () => {
+  it("points to Set up a new source for a role that may add one", async () => {
     renderApp("/", { controlPlane: controlPlane({ "GET /sources": { status: 200, body: [] } }) });
     expect(await screen.findByText("No sources yet.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Add a source" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Set up a new source" })).toHaveAttribute(
       "href",
       "/sources/new",
     );
@@ -448,7 +454,7 @@ describe("an install with no sources", () => {
       }),
     });
     expect(await screen.findByText("An Operator or Administrator can add one.")).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Add a source" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set up a new source" })).not.toBeInTheDocument();
   });
 });
 
