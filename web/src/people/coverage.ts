@@ -16,8 +16,10 @@ import { areasOf } from "@/sources/coverage";
  */
 function identitiesRead(loaded: Loaded | "failed", owned: IdentitySummary[]): boolean {
   if (loaded === "failed") return false;
-  return owned.every((identity) => {
-    const health = loaded.health.find((each) => each.id === identity.source_id);
+  // With nothing listed, any source may hold more.
+  const sources = owned.length > 0 ? owned.map((each) => each.source_id) : undefined;
+  return (sources ?? loaded.health.map((each) => each.id)).every((id) => {
+    const health = loaded.health.find((each) => each.id === id);
     const integration = loaded.integrations.find((each) => each.id === health?.integration);
     if (integration === undefined) return false;
     const listing = new Set(
@@ -41,33 +43,56 @@ export interface PersonCoverage {
   identities: boolean;
   findings: boolean;
   privileged: boolean;
-  /** Undefined if every grant area of what they own was read. */
-  grantGap: string | undefined;
+  /** Why they may reach more than the graph shows. Undefined if Ilune read it all. */
+  reachGap: string | undefined;
 }
 
-function grantGap(grants: GrantsCoverage): string | undefined {
-  if (grants.read === "all") return undefined;
-  return grants.read === "some" ? `Not read completely: ${grants.unread}.` : COVERAGE_NOT_LOADED;
+/** For what they own that did not load: every number may be short. */
+const NOT_LOADED: PersonCoverage = {
+  identities: false,
+  findings: false,
+  privileged: false,
+  reachGap: undefined,
+};
+
+function reachGap(grants: GrantsCoverage, identities: boolean): string | undefined {
+  if (grants.read === "some") return `Not read completely: ${grants.unread}.`;
+  if (grants.read === "unknown") return COVERAGE_NOT_LOADED;
+  return identities ? undefined : "Not every area that lists identities was read completely.";
 }
 
-/**
- * Undefined while what they own or the coverage loads. `total` counts every identity they own,
- * which may be more than `owned` holds.
- */
-export function usePersonCoverage(
-  owned: IdentitySummary[] | undefined,
-  total: number | undefined,
-): PersonCoverage | undefined {
+/** What `GET /identities` answers about what a person owns. */
+interface Owned {
+  identities: IdentitySummary[];
+  /** Every identity they own, which may be more than `identities` holds. */
+  total?: number | undefined;
+}
+
+function coverageOfOwned(
+  { identities: listed, total = listed.length }: Owned,
+  loaded: Loaded | "failed",
+  grants: GrantsCoverage,
+  checks: ReturnType<typeof useChecksNotRun>,
+): PersonCoverage {
+  const read = identitiesRead(loaded, listed);
+  const all = read && total <= listed.length;
+  return {
+    identities: all,
+    findings: all && allRun(listed, checks),
+    privileged: all && grants.read === "all",
+    reachGap: reachGap(grants, read),
+  };
+}
+
+/** Undefined while what they own or the coverage loads. */
+export function usePersonCoverage(owned: {
+  data: Owned | undefined;
+  isError: boolean;
+}): PersonCoverage | undefined {
   const loaded = useLoaded();
   const checks = useChecksNotRun();
-  const grants = useGrantsCoverage(grantSourceIds(owned), [], "");
-  if (owned === undefined || loaded === undefined || grants === undefined) return undefined;
-  const identities = identitiesRead(loaded, owned);
-  const allListed = (total ?? owned.length) <= owned.length;
-  return {
-    identities,
-    findings: identities && allListed && allRun(owned, checks),
-    privileged: identities && grants.read === "all",
-    grantGap: grantGap(grants),
-  };
+  const grants = useGrantsCoverage(grantSourceIds(owned.data?.identities), [], "");
+  if (owned.isError) return NOT_LOADED;
+  if (owned.data === undefined || loaded === undefined || grants === undefined) return undefined;
+  return coverageOfOwned(owned.data, loaded, grants, checks);
 }

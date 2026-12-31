@@ -153,20 +153,20 @@ const REACH_STATE: Record<"loading" | "error", GraphNode> = {
 
 type ReachState = "ready" | "loading" | "error";
 
-const REACH_UNKNOWN: GraphNode = {
+const reachUnknown = (why: string): GraphNode => ({
   ...NOTHING_REACHED,
   value: "Unknown",
-  details: <p>Some areas that hold grants were not read, so there may be access.</p>,
-};
+  details: <p>{why} There may be access.</p>,
+});
 
 function reachNodes(
   targets: Target[],
   owned: IdentitySummary[],
   state: ReachState,
-  complete: boolean,
+  gap: string | undefined,
 ): GraphNode[] {
   if (state !== "ready") return [REACH_STATE[state]];
-  if (targets.length === 0) return [complete ? NOTHING_REACHED : REACH_UNKNOWN];
+  if (targets.length === 0) return [gap === undefined ? NOTHING_REACHED : reachUnknown(gap)];
   return targets.map((target, n) => targetNode(target, n, owned));
 }
 
@@ -176,7 +176,7 @@ const accountGone = ({ account_state: state }: Person) =>
 function personGraph(
   person: Person,
   owned: IdentitySummary[],
-  reach: { targets: Target[]; state: ReachState; complete: boolean },
+  reach: { targets: Target[]; state: ReachState; gap: string | undefined },
   checks: ReturnType<typeof useChecksNotRun>,
 ): Graph {
   const { targets, state: reachState } = reach;
@@ -190,7 +190,7 @@ function personGraph(
     id: "reach",
     title: "Can reach",
     direction: "none",
-    nodes: reachNodes(targets, owned, reachState, reach.complete),
+    nodes: reachNodes(targets, owned, reachState, reach.gap),
   };
   const ready = reachState === "ready";
   const links: GraphLink[] = (ready ? targets : []).flatMap((target, n) =>
@@ -250,10 +250,7 @@ function PersonCards(props: {
       />
       <Card
         icon={<GrantIcon />}
-        value={shownAs(
-          owns.high + owns.medium,
-          coverage && coverage.findings && coverage.identities,
-        )}
+        value={shownAs(owns.high + owns.medium, coverage?.findings)}
         label="With high or medium findings"
         tone={issueTone(owns)}
       />
@@ -307,9 +304,9 @@ function OwnedGraph(props: {
   person: Person;
   owned: ReturnType<typeof useOwnedIdentities>;
   shown: IdentitySummary[];
-  complete: boolean;
+  coverage: PersonCoverage | undefined;
 }) {
-  const { person, owned, shown, complete } = props;
+  const { person, owned, shown, coverage } = props;
   const reach = useReach(shown);
   const checks = useChecksNotRun();
   if (owned.isError) {
@@ -320,7 +317,10 @@ function OwnedGraph(props: {
     );
   }
   if (owned.isPending) return <p className="nogap">Loading what they own…</p>;
-  return <Lineage graph={personGraph(person, shown, { ...reach, complete }, checks)} />;
+  // Without the coverage, no box can say that nothing is reached.
+  const state = coverage === undefined && reach.targets.length === 0 ? "loading" : reach.state;
+  const shownReach = { targets: reach.targets, state, gap: coverage?.reachGap };
+  return <Lineage graph={personGraph(person, shown, shownReach, checks)} />;
 }
 
 /** Says that the graph leaves some identities out, and links to all of them. */
@@ -342,8 +342,7 @@ function PersonView({ person }: { person: Person }) {
   const identities = useMemo(() => owned.data?.identities ?? [], [owned.data]);
   const shown = identities.slice(0, REACH_THROUGH);
   const { owns } = person;
-  const coverage = usePersonCoverage(owned.data?.identities, owned.data?.total);
-  const complete = coverage !== undefined && coverage.grantGap === undefined;
+  const coverage = usePersonCoverage(owned);
   const gone = accountGone(person);
   useDocumentTitle(person.display_name);
   return (
@@ -362,8 +361,8 @@ function PersonView({ person }: { person: Person }) {
       <div className="d-sub">{person.contact}</div>
       <PersonCards owns={owns} gone={gone} coverage={coverage} />
       {gone ? <GoneNote person={person} complete={coverage?.identities} /> : null}
-      <ReachGap gap={coverage?.grantGap} />
-      <OwnedGraph person={person} owned={owned} shown={shown} complete={complete} />
+      <ReachGap gap={coverage?.reachGap} />
+      <OwnedGraph person={person} owned={owned} shown={shown} coverage={coverage} />
       <Shortened person={person} held={identities.length} complete={coverage?.identities} />
     </div>
   );

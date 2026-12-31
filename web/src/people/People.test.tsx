@@ -351,3 +351,54 @@ describe("the people list when not every area was read", () => {
     );
   });
 });
+
+describe("a person's page when it cannot tell", () => {
+  it("shows the counts as short, not as loading, when what they own fails to load", async () => {
+    renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, {
+      controlPlane: controlPlane({
+        ...coverage([]),
+        "GET /identities": { status: 503, body: { title: "Unavailable", status: 503 } },
+      }),
+    });
+    await waitFor(async () =>
+      expect(await cardOf("Identities owned")).toHaveTextContent("At least 2"),
+    );
+  });
+
+  it("counts what it did not list as unknown", async () => {
+    renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, {
+      controlPlane: controlPlane({
+        ...coverage([]),
+        "GET /identities": {
+          status: 200,
+          body: { identities: [principal("none")], total: 101 },
+        },
+        [`GET /objects/${SP}`]: noGrants,
+      }),
+    });
+    await waitFor(async () =>
+      expect(await cardOf("With privileged access")).toHaveTextContent("At least 1"),
+    );
+  });
+
+  it("does not say nothing is reached when a list of identities was not read", async () => {
+    personPage(["agent_identities"]);
+    expect(await screen.findByRole("button", { name: /^Access: Unknown/ })).toBeVisible();
+  });
+
+  it("says the coverage could not be loaded, not that areas were not read", async () => {
+    renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, {
+      controlPlane: controlPlane({
+        ...coverage([]),
+        "GET /health": { status: 503, body: { title: "Unavailable", status: 503 } },
+        "GET /identities": { status: 200, body: { identities: [principal("none")], total: 1 } },
+        [`GET /objects/${SP}`]: noGrants,
+      }),
+    });
+    const box = await screen.findByRole("button", { name: /^Access: Unknown/ });
+    await userEvent.click(box);
+    expect(screen.getByRole("complementary", { name: /Details of Unknown/ })).toHaveTextContent(
+      "Ilune could not load which areas were read.",
+    );
+  });
+});
