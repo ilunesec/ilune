@@ -92,6 +92,18 @@ describe("Connect a scanner", () => {
     expect(screen.getByRole("button", { name: "Add to the scanner's list" })).toBeDisabled();
   });
 
+  it("holds the choice of scanner while the list is changed", async () => {
+    renderApp(PATH, {
+      controlPlane: plane({
+        [`PUT /scanners/${SCANNER}`]: () => new Promise<never>(() => undefined),
+      }),
+    });
+    const choice = await screen.findByLabelText(/^Scanner/);
+    await userEvent.selectOptions(choice, "ci-runner");
+    await userEvent.click(screen.getByRole("button", { name: "Add to the scanner's list" }));
+    expect(choice).toBeDisabled();
+  });
+
   it("says why the list was not changed", async () => {
     renderApp(PATH, {
       controlPlane: plane({

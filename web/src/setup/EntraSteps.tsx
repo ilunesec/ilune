@@ -63,7 +63,7 @@ export function Methods(props: { method: Method; onChange: (method: Method) => v
 
 function CertificateSteps({ name }: { name: string }) {
   const commands =
-    `openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj "/CN=${name}" \\\n` +
+    `openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj "/CN=${name.slice(0, 64)}" \\\n` +
     `  -keyout ${name}.pem -out upload-to-entra.pem\n` +
     `cat upload-to-entra.pem >> ${name}.pem\n` +
     `chmod 600 ${name}.pem`;

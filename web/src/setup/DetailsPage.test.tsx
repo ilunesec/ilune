@@ -133,6 +133,15 @@ describe("the Entra ID setup page", () => {
     expect(screen.queryByText(/-keyout/)).toBeNull();
   });
 
+  it("keeps the certificate's subject within its 64 characters", async () => {
+    const long = "a".repeat(70);
+    renderApp(PATH, { controlPlane: plane() });
+    await userEvent.type(await screen.findByLabelText("Source name"), long);
+    const commands = screen.getByText(/-keyout/);
+    expect(commands).toHaveTextContent(`/CN=${"a".repeat(64)}"`);
+    expect(commands).toHaveTextContent(`-keyout ${long}.pem`);
+  });
+
   it("never puts a name that the rule refuses into a command", async () => {
     renderApp(PATH, { controlPlane: plane() });
     await userEvent.type(await screen.findByLabelText("Source name"), "a; rm x");

@@ -36,6 +36,7 @@ function Picker({ source, scanners }: { source: Source; scanners: Scanner[] }) {
         </small>
         <select
           value={picked}
+          disabled={update.isPending}
           onChange={(event) => {
             update.reset();
             setPicked(event.currentTarget.value);
