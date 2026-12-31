@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
-import { parseAddress, releaseTag } from "@/setup/file";
+import { certificateName, parseAddress, releaseTag } from "@/setup/file";
 import { fakeControlPlane, renderApp } from "@/test/render";
 
 const SOURCE = "11111111-1111-4111-8111-111111111111";
@@ -70,6 +70,17 @@ const commands = async () => {
 };
 const command = async (start: RegExp) => (await commands()).find((text) => start.test(text)) ?? "";
 
+describe("the certificate's file name", () => {
+  it.each([
+    ["contoso-entra", "contoso-entra.pem"],
+    ["(Contoso) Entra", "Contoso-Entra.pem"],
+    ["-prod", "prod.pem"],
+    ["本番", "certificate.pem"],
+  ])("for %s is safe to pass to a command", (source, file) => {
+    expect(certificateName(source)).toBe(file);
+  });
+});
+
 describe("the address for a scanner elsewhere", () => {
   it("is asked for when the browser's works only on this computer", async () => {
     open("client_certificate");
@@ -108,17 +119,20 @@ describe("the address for a scanner elsewhere", () => {
     expect(parseAddress(value)).toBeUndefined();
   });
 
-  it.each(["http://localhost:8080", "https://127.1", "http://[::1]:8080", "http://0.0.0.0"])(
-    "writes no file for %s, which works only on Ilune's own computer",
-    async (address) => {
-      open("client_certificate");
-      await userEvent.click(await screen.findByRole("radio", { name: "On another server" }));
-      await userEvent.click(screen.getByLabelText(/^Address of Ilune/));
-      await userEvent.paste(address);
-      expect(screen.getByText(/work only on the computer that runs Ilune/)).toBeVisible();
-      expect(screen.queryByText(/^server:/, { selector: "pre" })).toBeNull();
-    },
-  );
+  it.each([
+    "http://localhost:8080",
+    "https://127.1",
+    "http://[::1]:8080",
+    "http://0.0.0.0",
+    "https://[::]",
+  ])("writes no file for %s, which works only on Ilune's own computer", async (address) => {
+    open("client_certificate");
+    await userEvent.click(await screen.findByRole("radio", { name: "On another server" }));
+    await userEvent.click(screen.getByLabelText(/^Address of Ilune/));
+    await userEvent.paste(address);
+    expect(screen.getByText(/work only on the computer that runs Ilune/)).toBeVisible();
+    expect(screen.queryByText(/^server:/, { selector: "pre" })).toBeNull();
+  });
 
   it("says why an address without https is refused", async () => {
     open("client_certificate");
