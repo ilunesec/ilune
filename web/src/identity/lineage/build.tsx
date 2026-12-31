@@ -302,7 +302,10 @@ export function identityGraph(data: GraphData): Graph {
     id: "grants",
     title: "Can access",
     direction: "out",
-    nodes: withMore(data.grantsOut.map(grantNode), data.accessComplete),
+    nodes: withMore(
+      data.grantsOut.map((grant, n) => grantNode(grant, n)),
+      data.accessComplete,
+    ),
   };
   if (reach.nodes.length === 0) reach.nodes = [noGrantNode(data.accessComplete)];
   return {
