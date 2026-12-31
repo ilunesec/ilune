@@ -108,6 +108,9 @@ function Details(props: { integration: Integration; application?: Application })
       mark={integration.id}
       lede={ledeOf(azure, existing)}
     >
+      <p className="note">
+        Ilune supports only the global Microsoft cloud, not Azure Government or Azure China.
+      </p>
       <Roles azure={azure} existing={existing} />
       {application === undefined ? null : <ApplicationChoice {...application} />}
       <Methods
