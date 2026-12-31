@@ -100,7 +100,11 @@ function Credential(props: {
 }
 
 /** The address that a scanner elsewhere can reach Ilune at. */
-function AddressField(props: { value: string; local: boolean; onChange: (value: string) => void }) {
+function AddressField(props: {
+  value: string;
+  problem: string | undefined;
+  onChange: (value: string) => void;
+}) {
   return (
     <div className="form">
       <label>
@@ -117,11 +121,7 @@ function AddressField(props: { value: string; local: boolean; onChange: (value: 
           onChange={(event) => props.onChange(event.currentTarget.value)}
         />
       </label>
-      {props.local ? (
-        <p className="form-error">
-          localhost and 127.0.0.1 work only on the computer that runs Ilune.
-        </p>
-      ) : null}
+      {props.problem === undefined ? null : <p className="form-error">{props.problem}</p>}
     </div>
   );
 }
@@ -194,6 +194,13 @@ function Steps(props: {
   );
 }
 
+/** Why no file is written for the address that was typed. */
+function problemWith(typed: string, parsed: string | undefined, local: boolean) {
+  if (local) return "localhost and 127.0.0.1 work only on the computer that runs Ilune.";
+  if (typed === "" || parsed !== undefined) return undefined;
+  return "Start the address with https:// or http://, with no user name or query.";
+}
+
 /** The address as the browser has it, unless only this computer can reach that one. */
 function useAddress() {
   const { apiBase } = useServices().config;
@@ -201,7 +208,8 @@ function useAddress() {
   const [typed, setTyped] = useState(isLoopback(own) ? "" : own);
   const parsed = parseAddress(typed.trim());
   const local = parsed !== undefined && isLoopback(parsed);
-  return { typed, setTyped, local, address: local ? undefined : parsed };
+  const address = local ? undefined : parsed;
+  return { typed, setTyped, address, problem: problemWith(typed.trim(), parsed, local) };
 }
 
 /** What the setup form handed over, or else what the person gives here. */
@@ -225,7 +233,7 @@ export function NewScanner(props: {
   const { source } = props;
   const { asked, method, setMethod, clientId, setClientId } = useCredential();
   const [picked, setPicked] = useState<Place>("docker");
-  const { typed, setTyped, local, address } = useAddress();
+  const { typed, setTyped, problem, address } = useAddress();
   const federated = method === "workload_identity";
   const place = federated ? "ci" : picked;
   const id = clientId.trim();
@@ -253,7 +261,9 @@ export function NewScanner(props: {
         </p>
       ) : null}
       <TokenBox source={source} add={props.add} existing={props.existing} />
-      {place === "docker" ? null : <AddressField value={typed} local={local} onChange={setTyped} />}
+      {place === "docker" ? null : (
+        <AddressField value={typed} problem={problem} onChange={setTyped} />
+      )}
       {isGuid(id) ? (
         <Steps
           source={source}

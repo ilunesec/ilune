@@ -111,6 +111,21 @@ describe("the address for a scanner elsewhere", () => {
     },
   );
 
+  it("says why an address without https is refused", async () => {
+    open("client_certificate");
+    await userEvent.click(await screen.findByRole("radio", { name: "On another server" }));
+    await userEvent.click(screen.getByLabelText(/^Address of Ilune/));
+    await userEvent.paste("ilune.example.test");
+    expect(screen.getByText(/^Start the address with https:/)).toBeVisible();
+  });
+
+  it.each(["https://ilune.example.test/?", "https://ilune.example.test/#"])(
+    "drops the empty end of %s",
+    (value) => {
+      expect(parseAddress(value)).toBe("https://ilune.example.test");
+    },
+  );
+
   it("cannot add a line or a variable to the file", () => {
     expect(parseAddress('https://ilune.example.test/"\n${X}')).toBe(
       "https://ilune.example.test/%22$%7BX%7D",

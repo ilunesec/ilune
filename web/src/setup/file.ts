@@ -64,7 +64,7 @@ export function parseAddress(value: string): string | undefined {
   const extra = url.username + url.password + url.search + url.hash;
   const usable = ["http:", "https:"].includes(url.protocol) && HOST.test(url.hostname);
   if (!usable || extra !== "") return undefined;
-  return url.href.replace(/\/+$/, "");
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
 }
 
 /** The pipeline secret that holds a certificate. Each source gets its own. */
