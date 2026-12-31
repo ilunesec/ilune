@@ -1,9 +1,9 @@
 # Ilune for small self-hosted installs and local development. Ports are bound to this machine only.
 # The database passwords come from deploy/.env, and Compose refuses to start without them. The
 # install guide (docs/get-started/install.md) shows how to create the file. Dex starts with no
-# accounts, and the guide creates the first one. For development, add compose.dev.yaml with a second
-# -f. It adds a development user with a password that is public, and lets the web UI's development
-# server call the API.
+# accounts, and the guide creates the first one. For development, add compose.build.yaml and
+# compose.dev.yaml, each with its own -f. The second adds a development user with a password that is
+# public, and lets the web UI's development server call the API.
 #
 # deploy/.env also sets the addresses people reach the stack at and the ports it publishes
 # (deploy/.env.example lists them). COMPOSE_PROJECT_NAME there replaces the name below. Every

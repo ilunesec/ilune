@@ -291,10 +291,12 @@ not set a role-wide `statement_timeout` on the `ilune` PostgreSQL role.
           - ./database-ca.pem:/etc/ilune/database-ca.pem:ro
     ```
 
-4. Start the stack with both files, and use both in later `docker compose` commands:
+4. Start the stack, and use `compose.database.yaml` in later `docker compose` commands too.
+    `compose.build.yaml` builds the images if this host does not have them yet:
 
     ```sh
-    docker compose -f deploy/compose.yaml -f deploy/compose.database.yaml up -d --wait
+    docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml \
+      -f deploy/compose.database.yaml up -d --wait
     ```
 
 `sslmode=verify-full` encrypts the connection and checks the server's certificate and host name.

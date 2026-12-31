@@ -71,8 +71,8 @@ Do not use `deploy/compose.dev.yaml` for this, because it adds a user with a pub
 
 ## Name the version
 
-Container builds do not copy `.git` into the build context, so `deploy/compose.yaml` stamps build
-provenance from three environment variables exported after each `git pull` or `git checkout`:
+Container builds do not copy `.git` into the build context, so `deploy/compose.build.yaml` stamps
+build provenance from three environment variables exported after each `git pull` or `git checkout`:
 
 ```sh
 export ILUNE_VERSION="$(git describe --tags --always --dirty)" \
