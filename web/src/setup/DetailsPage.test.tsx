@@ -68,10 +68,16 @@ const clientField = () => screen.getByLabelText("Application (client) ID");
 const tenantField = () => screen.getByLabelText("Directory (tenant) ID");
 const next = () => screen.getByRole("button", { name: "Next: connect a scanner" });
 
+/** Pasted, because typing two IDs one key at a time takes most of a test's time. */
+async function enter(field: HTMLElement, value: string) {
+  await userEvent.click(field);
+  await userEvent.paste(value);
+}
+
 async function fillIn(name = "contoso", client = CLIENT, tenant = TENANT) {
-  await userEvent.type(await screen.findByLabelText("Source name"), name);
-  await userEvent.type(clientField(), client);
-  await userEvent.type(tenantField(), tenant);
+  await enter(await screen.findByLabelText("Source name"), name);
+  await enter(clientField(), client);
+  await enter(tenantField(), tenant);
 }
 
 const posts = (control: ReturnType<typeof plane>) =>
@@ -160,6 +166,16 @@ describe("the Entra ID setup page", () => {
 });
 
 describe("the Entra ID form", () => {
+  it("creates one source however fast Next is clicked, and holds the fields", async () => {
+    const control = plane({ "POST /sources": () => new Promise<never>(() => undefined) });
+    renderApp(PATH, { controlPlane: control });
+    await fillIn();
+    await userEvent.dblClick(next());
+    expect(await screen.findByRole("button", { name: "Creating…" })).toBeDisabled();
+    expect(nameField()).toBeDisabled();
+    expect(posts(control)).toHaveLength(1);
+  });
+
   it("shows each empty field's problem below it, and sends nothing", async () => {
     const control = plane();
     renderApp(PATH, { controlPlane: control });

@@ -20,7 +20,6 @@ import { Shell } from "@/shell/Shell";
 import { ConnectPage } from "@/setup/ConnectPage";
 import { DetailsPage } from "@/setup/DetailsPage";
 import { SelectSource } from "@/setup/SelectSource";
-import { AddSource } from "@/sources/AddSource";
 import { Hub } from "@/sources/Hub";
 import { SourcePage } from "@/sources/SourcePage";
 
@@ -47,8 +46,7 @@ export const appRoutes: RouteObject[] = [
               { path: "scanners/:id", element: <ScannerPage /> },
               { path: "sources", element: <Hub tab="sources" /> },
               { path: "sources/new", element: <SelectSource /> },
-              { path: "sources/new/entra", element: <DetailsPage /> },
-              { path: "sources/new/:integration", element: <AddSource /> },
+              { path: "sources/new/:integration", element: <DetailsPage /> },
               { path: "sources/:id", element: <SourcePage /> },
               { path: "sources/:id/connect", element: <ConnectPage /> },
               { path: "history", element: <Hub tab="history" /> },

@@ -87,13 +87,16 @@ function missingPermissions(area: string, integration: Integration, read: Set<st
   return needed.filter((permission) => !granted.has(permission));
 }
 
-function grant(permissions: string[]): string {
+/** What the reader wants: to see a fact, or to have a check run. Starts the advice. */
+export type Aim = "To see this" | "To run this check";
+
+function grant(permissions: string[], aim: Aim): string {
   const notes = permissions.flatMap((permission) => PERMISSION_NOTES[permission] ?? []);
   const names = permissions.join(" and ");
   const ask =
     permissions.length === 1
-      ? `To see this, grant ${names}.`
-      : `To see this, Ilune needs ${names}. Grant the ones that are missing.`;
+      ? `${aim}, grant ${names}.`
+      : `${aim}, Ilune needs ${names}. Grant the ones that are missing.`;
   return [ask, ...notes].join(" ");
 }
 
@@ -102,17 +105,18 @@ export function permissionFix(
   unread: Area,
   areas: Area[],
   integration: Integration,
+  aim: Aim,
 ): string | undefined {
   if (!unread.reasons.includes("permission_missing")) return undefined;
   const read = new Set(areas.filter((area) => area.read).map((area) => area.id));
   const missing = missingPermissions(unread.id, integration, read);
   if (missing.length === 0) return undefined;
-  return isKeyVaultArea(integration.id, unread.id) ? either(missing) : grant(missing);
+  return isKeyVaultArea(integration.id, unread.id) ? either(missing, aim) : grant(missing, aim);
 }
 
 /** A key vault takes a role or an access policy, by how it is set up, and not both. */
-function either(permissions: string[]): string {
-  return `To see this, Ilune needs ${permissions.join(" or ")}, depending on the key vault.`;
+function either(permissions: string[], aim: Aim): string {
+  return `${aim}, Ilune needs ${permissions.join(" or ")}, depending on the key vault.`;
 }
 
 /** Reasons that a vault's role assignment or firewall can explain. */

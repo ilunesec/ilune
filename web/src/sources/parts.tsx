@@ -181,7 +181,9 @@ export function AreaGap(props: {
 }) {
   const { area, integrationId, integration } = props;
   const grant =
-    integration === undefined ? undefined : permissionFix(area, props.areas, integration);
+    integration === undefined
+      ? undefined
+      : permissionFix(area, props.areas, integration, "To see this");
   const fixOf = (code: string, fix: string) =>
     code === "permission_missing" && grant !== undefined ? `${grant} Then scan again.` : fix;
   return (

@@ -2171,7 +2171,7 @@ export interface components {
             /** Format: date-time */
             last_seen_at: string;
             /** @description The targets of the identity's present owned_by relationships. */
-            owners: components["schemas"]["Ref"][];
+            owners: components["schemas"]["OwnerRef"][];
             owner_state: components["schemas"]["IdentityOwnerState"];
             credentials: {
                 /** @description Present credentials the identity holds. */
@@ -2214,6 +2214,13 @@ export interface components {
             display_name?: string;
             /** @description What the source names: human, group or identity. */
             ref_kind?: string;
+        };
+        OwnerRef: components["schemas"]["Ref"] & {
+            /**
+             * @description A human owner's account state. Absent when the source did not give it, so whether the owner is disabled is unknown.
+             * @enum {string}
+             */
+            account_state?: "enabled" | "disabled" | "deleted";
         };
         IdentityPage: {
             identities: components["schemas"]["IdentitySummary"][];

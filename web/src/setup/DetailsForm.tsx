@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router";
 import { ApiError } from "@/api/client";
 import type { components } from "@/api/schema";
 import type { ConnectState } from "@/setup/ConnectPage";
-import { type Method, REPLACE_CREDENTIAL } from "@/setup/EntraSteps";
+import { type Method, docsOf } from "@/setup/credential";
 import { type Field, type Values, checkFields } from "@/setup/rules";
 import { useCreateSource } from "@/sources/queries";
 import { ENVIRONMENTS } from "@/sources/vocabulary";
@@ -36,6 +36,7 @@ const NONE: Problems = { fields: {}, rest: [] };
 const FIELDS = new Map<string, Field>([
   ["name", "name"],
   ["tenant_id", "tenantId"],
+  ["subscriptions", "subscriptions"],
 ]);
 
 /** The text for one refused field, in the page's words for a conflict. */
@@ -59,7 +60,7 @@ function refusal(error: Error, product: string): Problems {
   return found;
 }
 
-function Choices({ other }: { other: Other }) {
+function Choices({ other, integration }: { other: Other; integration: string }) {
   return (
     <div className="conflict">
       <p>What do you want to do?</p>
@@ -68,7 +69,11 @@ function Choices({ other }: { other: Other }) {
           <Link to={`/sources/${other.id}`}>Change or fix the existing source</Link>
         </li>
         <li>
-          <a href={REPLACE_CREDENTIAL} target="_blank" rel="noopener noreferrer">
+          <a
+            href={`${docsOf(integration)}#replace-the-credential`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             Use a different application or credential for it
           </a>
         </li>
@@ -79,6 +84,10 @@ function Choices({ other }: { other: Other }) {
 }
 
 function TextField(props: {
+  integration: string;
+  optional?: boolean;
+  /** A list of IDs has no limit of its own. */
+  maxLength?: number;
   id: Field;
   label: string;
   hint: ReactNode;
@@ -98,10 +107,10 @@ function TextField(props: {
         id={id}
         value={props.value}
         placeholder={props.placeholder}
-        maxLength={200}
+        maxLength={props.maxLength}
         autoComplete="off"
         spellCheck={false}
-        aria-required
+        aria-required={props.optional !== true}
         aria-invalid={problem !== undefined}
         aria-describedby={described}
         disabled={props.disabled}
@@ -112,13 +121,40 @@ function TextField(props: {
           {problem.text}
         </p>
       )}
-      {problem?.other === undefined ? null : <Choices other={problem.other} />}
+      {problem?.other === undefined ? null : (
+        <Choices other={problem.other} integration={props.integration} />
+      )}
     </div>
   );
 }
 
-/** What the person must keep from the Entra steps for the scanner. */
-function keepNote(method: Method): string | undefined {
+function SubscriptionsField(
+  props: Omit<Parameters<typeof TextField>[0], "label" | "hint" | "placeholder" | "optional">,
+) {
+  return (
+    <TextField
+      {...props}
+      optional
+      label="Subscription IDs (optional)"
+      placeholder=""
+      hint={
+        "Separate IDs with commas. If empty, Ilune reads every subscription that the " +
+        "application can access."
+      }
+    />
+  );
+}
+
+function nameHint(existing: boolean): string {
+  const use = existing
+    ? "A name for this source in Ilune."
+    : "Use the same name as the application.";
+  return `${use} Letters, numbers, hyphens, dots and underscores only.`;
+}
+
+/** What the person must keep from the steps for the scanner. An existing application has it. */
+function keepNote(method: Method, existing: boolean): string | undefined {
+  if (existing) return undefined;
   if (method === "client_certificate") {
     // It names no file: the commands may have been copied before the name was typed.
     return "Keep the .pem file with the private key. The scanner needs it next.";
@@ -144,6 +180,7 @@ function useSubmit(integration: Integration, draft: Draft, method: Method) {
       name: draft.name.trim(),
       clientId: draft.clientId.trim(),
       tenantId: draft.tenantId.trim(),
+      subscriptions: draft.subscriptions.trim(),
     };
     const found = checkFields(values);
     // Rendered before the focus moves, so that the field's problem is read with it.
@@ -161,7 +198,10 @@ function useSubmit(integration: Integration, draft: Draft, method: Method) {
     const body = {
       name: values.name,
       integration: integration.id,
-      config: { tenant_id: values.tenantId },
+      config: {
+        tenant_id: values.tenantId,
+        ...(values.subscriptions === "" ? {} : { subscriptions: values.subscriptions }),
+      },
       environment: draft.environment,
     };
     create.mutate(body, {
@@ -179,16 +219,20 @@ function useSubmit(integration: Integration, draft: Draft, method: Method) {
 export function DetailsForm(props: {
   integration: Integration;
   method: Method;
+  /** An application that exists has its credential already. */
+  existing: boolean;
   draft: Draft;
   onChange: (draft: Draft) => void;
 }) {
-  const { draft, method } = props;
+  const { draft, method, existing } = props;
+  const azure = props.integration.id === "azure";
   const { problems, edited, submit, pending, failed } = useSubmit(props.integration, draft, method);
   const change = (field: Field, value: string) => {
     edited(field);
     props.onChange({ ...draft, [field]: value });
   };
   const field = (id: Field) => ({
+    integration: props.integration.id,
     id,
     value: draft[id],
     problem: problems.fields[id],
@@ -207,12 +251,10 @@ export function DetailsForm(props: {
       <form className="form" noValidate onSubmit={submit}>
         <TextField
           {...field("name")}
+          maxLength={200}
           label="Source name"
-          placeholder="ilune-contoso-prod"
-          hint={
-            "Use the same name as the application. Letters, numbers, hyphens, dots and " +
-            "underscores only."
-          }
+          placeholder={azure ? "ilune-contoso-azure" : "ilune-contoso-prod"}
+          hint={nameHint(existing)}
         />
         <TextField
           {...field("clientId")}
@@ -226,9 +268,10 @@ export function DetailsForm(props: {
           placeholder={example}
           hint={overview}
         />
+        {azure ? <SubscriptionsField {...field("subscriptions")} /> : null}
         <label>
           Environment
-          <small>The environment that this tenant belongs to.</small>
+          <small>The environment that this {azure ? "source" : "tenant"} belongs to.</small>
           <select
             value={draft.environment}
             disabled={pending}
@@ -247,7 +290,7 @@ export function DetailsForm(props: {
           <button type="submit" className="btn primary" disabled={pending}>
             {pending ? "Creating…" : "Next: connect a scanner"}
           </button>
-          <span className="muted">{keepNote(method)}</span>
+          <span className="muted">{keepNote(method, existing)}</span>
         </span>
         {failed ? (
           <p className="form-error" role="alert">

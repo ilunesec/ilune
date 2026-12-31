@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -20,6 +20,26 @@ const scanner = {
   scan_requests: [],
 };
 
+const ENTRY = `GET /sources/${SOURCE}/scanner-entry`;
+
+const entryOf = (type: string) => ({
+  status: 200,
+  body: {
+    credential_type: type,
+    credential_types: ["azure_cli", "client_secret"],
+    entry: `entry of ${type}`,
+  },
+});
+
+/** A reply that the test sends when it wants to. */
+function held<T>() {
+  let send: ((value: T) => void) | undefined;
+  const promise = new Promise<T>((done) => {
+    send = done;
+  });
+  return { promise, resolve: (value: T) => send?.(value) };
+}
+
 type Overrides = Record<string, Parameters<typeof fakeControlPlane>[0][string]>;
 
 function plane(overrides: Overrides = {}) {
@@ -28,16 +48,27 @@ function plane(overrides: Overrides = {}) {
     "GET /scanners": { status: 200, body: [scanner] },
     [`GET /sources/${SOURCE}`]: {
       status: 200,
-      body: { id: SOURCE, name: "contoso", integration: "entra", config: {}, enabled: true },
-    },
-    [`GET /sources/${SOURCE}/scanner-entry`]: (request) => ({
-      status: 200,
       body: {
-        credential_type: new URL(request.url).searchParams.get("credential_type") ?? "azure_cli",
-        credential_types: ["azure_cli", "client_secret"],
-        entry: `entry for ${new URL(request.url).search}\n`,
+        id: SOURCE,
+        name: "contoso",
+        integration: "entra",
+        environment: "production",
+        config: {},
+        enabled: true,
       },
-    }),
+    },
+    [ENTRY]: (request) => {
+      const query = new URL(request.url).searchParams;
+      const type = query.get("credential_type") ?? "azure_cli";
+      return {
+        status: 200,
+        body: {
+          credential_type: type,
+          credential_types: ["azure_cli", "client_secret"],
+          entry: `entry for ${new URL(request.url).search}\n`,
+        },
+      };
+    },
     [`PUT /scanners/${SCANNER}`]: { status: 200, body: scanner },
     ...overrides,
   });
@@ -48,13 +79,22 @@ const fromSetup = {
   pathname: PATH,
   state: { method: "client_secret", clientId: CLIENT },
 };
+const add = () => screen.findByRole("button", { name: "Add to the scanner's list" });
 
-describe("Connect a scanner", () => {
-  it("adds the source to the chosen scanner's list, keeping its other settings", async () => {
+describe("Connect a scanner with one that exists", () => {
+  it("offers it first, before a new one", async () => {
+    renderApp(PATH, { controlPlane: plane() });
+    expect(await screen.findByRole("radio", { name: "ci-runner" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "A new scanner" })).not.toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "A new scanner" }));
+    expect(screen.getByRole("button", { name: "Create token" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Add to the scanner's list" })).toBeNull();
+  });
+
+  it("adds the source to its list, keeping its other settings", async () => {
     const control = plane();
     renderApp(PATH, { controlPlane: control });
-    await userEvent.selectOptions(await screen.findByLabelText(/^Scanner/), "ci-runner");
-    await userEvent.click(screen.getByRole("button", { name: "Add to the scanner's list" }));
+    await userEvent.click(await add());
     expect(await screen.findByText(/is on ci-runner's list/)).toBeVisible();
     const put = control.requests.find((request) => request.method === "PUT");
     expect(await put?.json()).toEqual({
@@ -65,7 +105,47 @@ describe("Connect a scanner", () => {
     });
   });
 
-  it("asks for the entry of the chosen method, with the application's ID", async () => {
+  it("asks for the environment of a scanner that has none, and changes nothing", async () => {
+    renderApp(PATH, {
+      controlPlane: plane({
+        "GET /scanners": { status: 200, body: [{ ...scanner, environment: "" }] },
+      }),
+    });
+    expect(await screen.findByRole("link", { name: "its page" })).toHaveAttribute(
+      "href",
+      `/scanners/${SCANNER}`,
+    );
+    expect(await add()).toBeDisabled();
+  });
+});
+
+describe("the choice of scanner", () => {
+  it("is held while a new one is created", async () => {
+    renderApp(fromSetup, {
+      controlPlane: plane({ "POST /scanners": () => new Promise<never>(() => undefined) }),
+    });
+    await userEvent.click(await screen.findByRole("radio", { name: "A new scanner" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create token" }));
+    expect(screen.getByRole("radio", { name: "ci-runner" })).toBeDisabled();
+  });
+
+  it("goes back to the first one when the chosen scanner is gone", async () => {
+    const other = { ...scanner, id: OLD, name: "nightly" };
+    let listed = [scanner, other];
+    const { client } = renderApp(PATH, {
+      controlPlane: plane({ "GET /scanners": () => ({ status: 200, body: listed }) }),
+    });
+    await userEvent.click(await screen.findByRole("radio", { name: "nightly" }));
+    listed = [scanner];
+    await client.invalidateQueries({ queryKey: ["scanners"] });
+    await waitFor(() => expect(screen.queryByRole("radio", { name: "nightly" })).toBeNull());
+    expect(screen.getByRole("radio", { name: "ci-runner" })).toBeChecked();
+    expect(await add()).toBeVisible();
+  });
+});
+
+describe("the entry for a scanner that exists", () => {
+  it("is of the chosen method, with the application's ID", async () => {
     renderApp(fromSetup, { controlPlane: plane() });
     expect(
       await screen.findByText(`entry for ?credential_type=client_secret&client_id=${CLIENT}`),
@@ -74,36 +154,49 @@ describe("Connect a scanner", () => {
     expect(await screen.findByText("entry for ?credential_type=azure_cli")).toBeVisible();
   });
 
-  it("asks for the recommended entry when the page is opened directly", async () => {
+  it("is of the recommended type when the page is opened directly", async () => {
     renderApp(PATH, { controlPlane: plane() });
     expect(await screen.findByText("entry for")).toBeVisible();
   });
 
-  it("asks for the environment of a scanner that has none, and changes nothing", async () => {
-    const control = plane({
-      "GET /scanners": { status: 200, body: [{ ...scanner, environment: "" }] },
-    });
-    renderApp(PATH, { controlPlane: control });
-    await userEvent.selectOptions(await screen.findByLabelText(/^Scanner/), "ci-runner");
-    expect(screen.getByRole("link", { name: "its page" })).toHaveAttribute(
-      "href",
-      `/scanners/${SCANNER}`,
-    );
-    expect(screen.getByRole("button", { name: "Add to the scanner's list" })).toBeDisabled();
-  });
-
-  it("holds the choice of scanner while the list is changed", async () => {
+  it("keeps the type picker and the last entry when another type fails", async () => {
     renderApp(PATH, {
       controlPlane: plane({
-        [`PUT /scanners/${SCANNER}`]: () => new Promise<never>(() => undefined),
+        [ENTRY]: (request) =>
+          new URL(request.url).searchParams.has("credential_type")
+            ? { status: 400, body: { title: "Bad request", status: 400, detail: "no such type" } }
+            : entryOf("azure_cli"),
       }),
     });
-    const choice = await screen.findByLabelText(/^Scanner/);
-    await userEvent.selectOptions(choice, "ci-runner");
-    await userEvent.click(screen.getByRole("button", { name: "Add to the scanner's list" }));
-    expect(choice).toBeDisabled();
+    await userEvent.selectOptions(
+      await screen.findByLabelText(/^Credential type/),
+      "client_secret",
+    );
+    expect(await screen.findByText(/could not write the entry for client_secret/)).toBeVisible();
+    expect(screen.getByLabelText(/^Credential type/)).toBeVisible();
+    expect(screen.getByText("entry of azure_cli")).toBeVisible();
   });
 
+  it("has no Copy while the one shown is the previous type's", async () => {
+    const { promise: slow, resolve: answer } = held<ReturnType<typeof entryOf>>();
+    renderApp(PATH, {
+      controlPlane: plane({
+        [ENTRY]: (request) =>
+          new URL(request.url).searchParams.has("credential_type") ? slow : entryOf("azure_cli"),
+      }),
+    });
+    await userEvent.selectOptions(
+      await screen.findByLabelText(/^Credential type/),
+      "client_secret",
+    );
+    expect(await screen.findByText(/Writing the entry for client_secret/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+    answer(entryOf("client_secret"));
+    expect(await screen.findByRole("button", { name: "Copy" })).toBeVisible();
+  });
+});
+
+describe("Connect a scanner when something is wrong", () => {
   it("says why the list was not changed", async () => {
     renderApp(PATH, {
       controlPlane: plane({
@@ -113,27 +206,17 @@ describe("Connect a scanner", () => {
         },
       }),
     });
-    await userEvent.selectOptions(await screen.findByLabelText(/^Scanner/), "ci-runner");
-    await userEvent.click(screen.getByRole("button", { name: "Add to the scanner's list" }));
+    await userEvent.click(await add());
     expect(await screen.findByRole("alert")).toHaveTextContent("Not added: the name is taken");
   });
 
-  it("points to adding a scanner when there is none", async () => {
+  it.each([
+    ["source", `GET /sources/${SOURCE}`],
+    ["scanners", "GET /scanners"],
+  ])("says when the %s cannot be loaded", async (what, request) => {
     renderApp(PATH, {
-      controlPlane: plane({ "GET /scanners": { status: 200, body: [] } }),
+      controlPlane: plane({ [request]: { status: 404, body: { title: "No", status: 404 } } }),
     });
-    expect(await screen.findByRole("link", { name: "Add a scanner" })).toHaveAttribute(
-      "href",
-      "/scans?add=scanner",
-    );
-  });
-
-  it("says when the source cannot be loaded", async () => {
-    renderApp(PATH, {
-      controlPlane: plane({
-        [`GET /sources/${SOURCE}`]: { status: 404, body: { title: "Not found", status: 404 } },
-      }),
-    });
-    expect(await screen.findByRole("alert")).toHaveTextContent("could not load the source");
+    expect(await screen.findByRole("alert")).toHaveTextContent(`could not load the ${what}`);
   });
 });
