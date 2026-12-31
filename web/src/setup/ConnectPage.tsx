@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router";
 
+import { useCan } from "@/access/access";
 import type { components } from "@/api/schema";
 import { useAddScanner } from "@/scans/queries";
 import { AddToScanner } from "@/setup/AddToScanner";
@@ -172,5 +173,9 @@ function Connect({ id }: { id: string }) {
 /** Connects a scanner to a source that was just set up. */
 export function ConnectPage() {
   const { id = "" } = useParams();
+  const can = useCan();
+  // The heading changes with the result, so the pages below set it. A role that may not add
+  // sources must not reach them, because they read.
+  if (!can("createSource")) return <SetupPage title={TITLE}>{null}</SetupPage>;
   return <Connect key={id} id={id} />;
 }

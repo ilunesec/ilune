@@ -10,7 +10,7 @@ export type Outcome =
   | { kind: "testing" }
   | { kind: "missing" }
   | { kind: "failed"; result: Exclude<SignInResult, "signed_in"> }
-  | { kind: "signed_in" }
+  | { kind: "signed_in"; running?: boolean }
   | { kind: "done"; run: Run }
   | { kind: "incomplete"; run: Run };
 
@@ -62,7 +62,9 @@ export function outcomeOf(seen: Seen): Outcome {
   const own = fromScanner(seen);
   // The reason it could not sign in says more than the scan that failed for it.
   if (own.kind === "failed" || run === undefined) return own;
-  return run.state === "running" ? { kind: "signed_in" } : { kind: "incomplete", run };
+  return run.state === "running"
+    ? { kind: "signed_in", running: true }
+    : { kind: "incomplete", run };
 }
 
 /** The areas a run did not read completely, with the key vaults or subscriptions of each. */

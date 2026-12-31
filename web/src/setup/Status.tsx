@@ -35,27 +35,34 @@ export interface Watched {
   shared: boolean;
 }
 
-/** Watches what the scanner shows. Undefined until there is a scanner and its runs are read. */
-export function useOutcome({ source, scanner, place, shared }: Watched) {
-  const since = scanner?.created_at;
+/**
+ * The runs that can be this scanner's result, or undefined until they are read. Another
+ * scanner's runs say nothing about this one, so those of a shared source are not read.
+ */
+function useOwnRuns({ source, scanner, shared }: Watched) {
   const done = (runs: Run[]) => {
-    const run = runSince(runs, since);
+    const run = runSince(runs, scanner?.created_at);
     return run !== undefined && isComplete(run);
   };
-  const runs = useLatestRuns(source.id, (list) => shared || done(list));
-  const finished = !shared && done(runs.data ?? []);
+  const wanted = scanner !== undefined && !shared;
+  const runs = useLatestRuns(source.id, wanted, done);
+  return {
+    list: wanted ? runs.data : [],
+    finished: wanted && done(runs.data ?? []),
+    error: wanted && runs.data === undefined ? runs.error : null,
+  };
+}
+
+/** Watches what the scanner shows. Undefined until there is a scanner and its runs are read. */
+export function useOutcome(watched: Watched) {
+  const { source, scanner, place, shared } = watched;
+  const { list, finished, error } = useOwnRuns(watched);
   useScanners({ watching: scanner !== undefined && !finished });
   const outcome =
-    scanner === undefined || runs.data === undefined
+    scanner === undefined || list === undefined
       ? undefined
-      : outcomeOf({
-          scanner,
-          source: source.id,
-          runs: runs.data,
-          pipeline: place === "ci",
-          shared,
-        });
-  return { outcome, error: runs.data === undefined ? runs.error : null };
+      : outcomeOf({ scanner, source: source.id, runs: list, pipeline: place === "ci", shared });
+  return { outcome, error };
 }
 
 /** Whether the sign-in worked or a scan ran, so that the steps are no longer needed. */
@@ -392,7 +399,8 @@ function SignedIn(props: StatusProps) {
   const asked = scanner.scan_requests.some(
     (request) => request.source_id === source.id && request.state === "pending",
   );
-  const next = !shared && asked ? "The first scan is running." : afterSignIn(props);
+  const running = props.outcome.kind === "signed_in" && props.outcome.running === true;
+  const next = running || (!shared && asked) ? "The first scan is running." : afterSignIn(props);
   return (
     <Notice title={`Signed in to ${source.name}`}>
       <p>{shared ? next : `${next} You can leave this page.`}</p>

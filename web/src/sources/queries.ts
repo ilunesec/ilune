@@ -241,8 +241,11 @@ export function useIdentityCount(id: string) {
 
 const RUNS_PAGE = 20;
 
-/** The source's latest runs, newest first. It asks again until `settled` says they will not change. */
-export function useLatestRuns(id: string, settled: (runs: Run[]) => boolean) {
+/**
+ * The source's latest runs, newest first. While `enabled`, it asks again until `settled` says they
+ * will not change.
+ */
+export function useLatestRuns(id: string, enabled: boolean, settled: (runs: Run[]) => boolean) {
   const { api } = useServices();
   return useQuery({
     queryKey: ["runs", id, "latest"],
@@ -250,6 +253,7 @@ export function useLatestRuns(id: string, settled: (runs: Run[]) => boolean) {
       unwrap(await api.GET("/runs", { params: { query: { source_id: id, limit: RUNS_PAGE } } }))
         .runs,
     refetchInterval: (query) => (settled(query.state.data ?? []) ? false : POLL_MS),
+    enabled,
   });
 }
 

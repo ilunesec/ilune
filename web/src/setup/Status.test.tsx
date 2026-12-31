@@ -22,6 +22,7 @@ interface World {
   runs?: object[];
   schedule?: object;
   runsError?: string;
+  role?: string;
 }
 
 const listed = (entry: object = {}) => ({
@@ -64,7 +65,10 @@ function scannerOf(world: World) {
 function plane(world: World) {
   const integration = world.integration ?? "entra";
   return fakeControlPlane({
-    "GET /me": { status: 200, body: { kind: "user", name: "Priya Nair", role: "operator" } },
+    "GET /me": () => ({
+      status: 200,
+      body: { kind: "user", name: "Priya Nair", role: world.role ?? "operator" },
+    }),
     "GET /scanners": () => ({ status: 200, body: [scannerOf(world), ...(world.others ?? [])] }),
     "GET /runs": () =>
       world.runsError === undefined
@@ -105,14 +109,16 @@ function plane(world: World) {
 }
 
 function open(world: World, place = "docker", method = "client_secret") {
-  return renderApp(
+  const control = plane(world);
+  const page = renderApp(
     {
       pathname: PATH,
       search: `?scanner=${SCANNER}&place=${place}`,
       state: { method, clientId: CLIENT },
     },
-    { controlPlane: plane(world) },
+    { controlPlane: control },
   );
+  return { ...page, requests: control.requests };
 }
 
 const title = (text: string) => screen.findByText(text, { selector: "strong" });
@@ -320,6 +326,31 @@ describe("the first scan", () => {
   it("is still running while the control plane takes it in", async () => {
     open({ runs: [run("running")] });
     expect(await title("Signed in to contoso")).toBeVisible();
+  });
+});
+
+const asked = (requests: Request[], path: string) =>
+  requests.filter((request) => new URL(request.url).pathname.endsWith(path)).length;
+
+describe("what the page reads", () => {
+  it("is nothing for a role that cannot add a source", async () => {
+    const { requests } = open({ role: "viewer", runs: [run("complete")] });
+    expect(await screen.findByText(/needs the Operator role/)).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Connect a scanner");
+    expect(asked(requests, "/scanners") + asked(requests, "/runs")).toBe(0);
+  });
+
+  it("is no scans, when another scanner reads the source", async () => {
+    const other = { ...scannerOf({}), id: "55555555-5555-4555-8555-555555555555" };
+    const { requests } = open({ others: [other], runsError: "database down" });
+    expect(await title("Waiting for the scanner to start")).toBeVisible();
+    expect(asked(requests, "/runs")).toBe(0);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says that a scan is running while the control plane takes it in", async () => {
+    open({ runs: [run("running")] }, "ci");
+    expect(await screen.findByText(/^The first scan is running\./)).toBeVisible();
   });
 });
 
