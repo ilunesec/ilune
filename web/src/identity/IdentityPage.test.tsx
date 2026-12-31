@@ -684,65 +684,89 @@ describe("a stored entry's validity and details", () => {
   });
 });
 
-describe("a storage account's page", () => {
-  const accountSummary = {
-    ...base,
+const accountSummary = {
+  ...base,
+  object_id: ACCOUNT,
+  record_type: "identity",
+  key: "azure-resource:/storageaccounts/stpay",
+  kind: "azure.storage_account",
+  display_name: "stpay",
+  owner_state: "not_recorded",
+  credentials: { count: 1 },
+};
+const accountRoutes = {
+  [`GET /identities/${ACCOUNT}`]: {
     object_id: ACCOUNT,
-    record_type: "identity",
-    key: "azure-resource:/storageaccounts/stpay",
-    kind: "azure.storage_account",
-    display_name: "stpay",
-    owner_state: "not_recorded",
-    credentials: { count: 1 },
-  };
-  const routes = {
-    [`GET /identities/${ACCOUNT}`]: {
-      object_id: ACCOUNT,
-      key: accountSummary.key,
-      summaries: [accountSummary],
-      credentials: [
-        {
-          record: record({
-            type: "credential",
-            key: "azure-storage-key:stpay/key1",
+    key: accountSummary.key,
+    summaries: [accountSummary],
+    credentials: [
+      {
+        record: record({
+          type: "credential",
+          key: "azure-storage-key:stpay/key1",
+          kind: "key",
+          content: {
             kind: "key",
-            content: {
-              kind: "key",
-              expiry: "none",
-              created_at: "2025-03-02T00:00:00Z",
-              identifiers: { key_name: "key1" },
-            },
-          }),
-          usage: { known: false },
-        },
-      ],
-      findings: [],
-    },
-    [`GET /objects/${ACCOUNT}`]: {
-      object_id: ACCOUNT,
-      key: accountSummary.key,
-      records: [
-        record({
-          type: "identity",
-          key: accountSummary.key,
-          kind: "azure.storage_account",
-          content: { attributes: { allow_shared_key_access: true } },
+            expiry: "none",
+            created_at: "2025-03-02T00:00:00Z",
+            identifiers: { key_name: "key1" },
+          },
         }),
-      ],
-      outgoing: [],
-      incoming: [],
-    },
-    [`GET /objects/${ACCOUNT}/owners`]: [],
-    "GET /events": { events: [] },
-  };
+        usage: { known: false },
+      },
+    ],
+    findings: [],
+  },
+  [`GET /objects/${ACCOUNT}`]: {
+    object_id: ACCOUNT,
+    key: accountSummary.key,
+    records: [
+      record({
+        type: "identity",
+        key: accountSummary.key,
+        kind: "azure.storage_account",
+        content: { attributes: { allow_shared_key_access: true } },
+      }),
+    ],
+    outgoing: [],
+    incoming: [],
+  },
+  [`GET /objects/${ACCOUNT}/owners`]: [],
+  "GET /events": { events: [] },
+};
 
+describe("a storage account's page", () => {
   it("lists the ways in rather than what it signs in with", async () => {
-    renderApp(`/identities/${ACCOUNT}`, { controlPlane: controlPlane(routes) });
+    renderApp(`/identities/${ACCOUNT}`, { controlPlane: controlPlane(accountRoutes) });
     const ways = await screen.findByRole("region", { name: "Ways in" });
     expect(within(ways).getByText("key1")).toBeVisible();
     expect(within(ways).getByText(/either key gives full access/)).toBeVisible();
     expect(within(ways).getByText("No lifetime limit set")).toBeVisible();
     expect(screen.queryByRole("tab", { name: /Credentials/ })).toBeNull();
+  });
+});
+
+describe("a storage account's page when not everything was read", () => {
+  it("does not say that nothing lets anyone in while the coverage loads", async () => {
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    renderApp(`/identities/${ACCOUNT}?tab=access`, {
+      controlPlane: controlPlane({
+        "GET /integrations": [entraWithGrants],
+        ...accountRoutes,
+        "GET /health": async () => {
+          await held;
+          return { status: 200, body: tenantHealth(true) };
+        },
+      }),
+    });
+    expect(await screen.findByRole("tab", { name: /Access/ })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("tabpanel")).toHaveTextContent("Loading…"));
+    expect(screen.queryByText(/no grant that lets anyone in/)).toBeNull();
+    release?.();
+    expect(await screen.findByText("Ilune found no grant that lets anyone in.")).toBeVisible();
   });
 
   it("says its access list may be short when a grant area was not read", async () => {
@@ -750,7 +774,7 @@ describe("a storage account's page", () => {
       controlPlane: controlPlane({
         "GET /integrations": [entraWithGrants],
         "GET /health": tenantHealth(false),
-        ...routes,
+        ...accountRoutes,
       }),
     });
     expect(await screen.findByText(/This list may be incomplete/)).toBeVisible();
@@ -762,7 +786,7 @@ describe("a storage account's page", () => {
       controlPlane: controlPlane({
         "GET /integrations": [entraWithGrants],
         "GET /health": tenantHealth(true),
-        ...routes,
+        ...accountRoutes,
         [`GET /objects/${ACCOUNT}`]: () => ({
           status: 503,
           body: { title: "Unavailable", status: 503 },

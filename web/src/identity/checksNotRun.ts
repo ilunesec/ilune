@@ -52,15 +52,15 @@ function privilegedSettled({ summary, checks, usageKnown, grantReasons }: Identi
 function privilegedCheck(identity: Identity): CheckNotRun[] {
   if (privilegedSettled(identity)) return [];
   const { summary, useGap, grantReasons } = identity;
-  const reasons = [
-    ...(summary.grants.privileged > 0 ? [] : grantReasons),
-    ...(useGap === undefined ? [] : [useGap]),
-  ];
+  // A counted grant makes the use the open half. With the use known, no finding came of the
+  // count, so it may be from an area never read completely, which the checks leave out.
+  const counted = summary.grants.privileged > 0 && useGap !== undefined;
+  const reasons = [...(counted ? [] : grantReasons), ...(useGap === undefined ? [] : [useGap])];
   return reasons.length === 0 ? [] : [{ label: PRIVILEGED, reason: join(reasons) }];
 }
 
-function thirdPartyCheck({ summary, grantReasons }: Identity): CheckNotRun[] {
-  const open = summary.origin === "third_party" && summary.grants.privileged === 0;
+function thirdPartyCheck({ summary, checks, grantReasons }: Identity): CheckNotRun[] {
+  const open = summary.origin === "third_party" && !checks.has("external_privileged");
   if (!open || grantReasons.length === 0) return [];
   return [{ label: THIRD_PARTY, reason: join(grantReasons) }];
 }
@@ -136,16 +136,22 @@ function unverifiedChecks(
  * The checks that did not run on an identity. The first summary is the one shown. `unit` is its
  * record's coverage unit, where the page knows it. An absent record is not checked at all.
  */
-export function checksNotRun(
+function checksNotRun(
   summaries: IdentitySummary[],
-  loaded: Loaded,
+  loaded: Loaded | "failed",
   unit?: string,
 ): CheckNotRun[] {
   const [summary] = summaries;
-  if (summary === undefined || summary.presence === "absent") return [];
+  if (summary === undefined || !dependsOnCoverage(summary)) return [];
+  if (loaded === "failed") return UNKNOWN;
   if (summary.unverified) return unverifiedChecks(summary, loaded, unit);
-  if (layoutOf(summary.kind, summary.record_type) !== "identity") return [];
   return identityChecks(summaries, loaded);
+}
+
+/** A verified stored entry or resource has no check that the coverage decides. */
+function dependsOnCoverage(summary: IdentitySummary): boolean {
+  if (summary.presence === "absent") return false;
+  return summary.unverified || layoutOf(summary.kind, summary.record_type) === "identity";
 }
 
 /** Undefined while the coverage loads. */
@@ -153,9 +159,9 @@ export function useChecksNotRun() {
   const loaded = useLoaded();
   return useCallback(
     (summaries: IdentitySummary[], unit?: string): CheckNotRun[] | undefined => {
-      if (loaded === undefined) return undefined;
-      if (loaded !== "failed") return checksNotRun(summaries, loaded, unit);
-      return summaries[0]?.presence === "absent" ? [] : UNKNOWN;
+      if (loaded !== undefined) return checksNotRun(summaries, loaded, unit);
+      const [summary] = summaries;
+      return summary !== undefined && dependsOnCoverage(summary) ? undefined : [];
     },
     [loaded],
   );

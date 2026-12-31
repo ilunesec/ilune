@@ -348,3 +348,37 @@ describe("the owner check when Ilune did not read an owner's account state", () 
     expect(screen.queryByText(OWNER)).toBeNull();
   });
 });
+
+// The server counts a privileged grant for a finding only once its area was read completely, so
+// a count from a partly read area settles nothing.
+describe("a privileged grant that no finding counts yet", () => {
+  const privileged = { grants: { count: 1, privileged: 1 } };
+
+  it("leaves the third-party app check open", async () => {
+    page({
+      summary: { ...usedToday, ...privileged, origin: "third_party" },
+      areas: rolesUnread,
+      tab: "issues",
+    });
+    await waitFor(async () =>
+      expect(await lines()).toEqual([expect.stringContaining(THIRD_PARTY)]),
+    );
+  });
+
+  it("leaves privileged and unused open for a stale identity", async () => {
+    page({ summary: { ...stale, ...privileged }, areas: rolesUnread, tab: "issues" });
+    await waitFor(async () => expect(await lines()).toEqual([expect.stringContaining(PRIVILEGED)]));
+  });
+});
+
+describe("a stored entry when the coverage cannot be loaded", () => {
+  it("has no check that needs it", async () => {
+    page({
+      summary: { record_type: "secret_entry", kind: "azure.key_vault_secret" },
+      health: { status: 503 },
+      tab: "issues",
+    });
+    expect(await screen.findByText("Nothing flagged in the last scan.")).toBeVisible();
+    expect(screen.queryByText(NOT_RUN)).toBeNull();
+  });
+});

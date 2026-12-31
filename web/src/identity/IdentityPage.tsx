@@ -203,6 +203,10 @@ function AccessPanel(data: PanelData) {
   if (layout === "identity") {
     return <GrantsTab grants={relationships.grantsOut} coverage={coverage} />;
   }
+  // Until the coverage loads, no grant does not mean that nothing lets anyone in.
+  if (coverage === undefined && relationships.grantsIn.length === 0) {
+    return <p className="nogap">Loading…</p>;
+  }
   return (
     <EffectiveAccessTab
       effectiveAccess={resourceAccess(relationships.grantsIn)}
