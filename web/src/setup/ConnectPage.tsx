@@ -133,7 +133,7 @@ export function ConnectPage() {
   const { id = "" } = useParams();
   return (
     <SetupPage title="Connect a scanner">
-      <Connect id={id} />
+      <Connect key={id} id={id} />
     </SetupPage>
   );
 }

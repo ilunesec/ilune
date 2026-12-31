@@ -30,6 +30,8 @@ interface Problems {
   rest: string[];
 }
 
+const NONE: Problems = { fields: {}, rest: [] };
+
 /** The API's names of the fields. */
 const FIELDS = new Map<string, Field>([
   ["name", "name"],
@@ -129,22 +131,13 @@ function keepNote(method: Method): string | undefined {
 function useSubmit(integration: Integration, draft: Draft, method: Method) {
   const create = useCreateSource();
   const navigate = useNavigate();
-  const [checked, setChecked] = useState<Partial<Values>>({});
-  const problems: Problems =
-    create.isError && Object.keys(checked).length === 0
-      ? refusal(create.error, integration.display_name)
-      : {
-          fields: Object.fromEntries(
-            Object.entries(checked).map(([field, text]) => [field, { text }]),
-          ),
-          rest: [],
-        };
-  const edited = (field: Field) => {
-    if (create.isError) create.reset();
-    setChecked((found) =>
-      Object.fromEntries(Object.entries(found).filter(([key]) => key !== field)),
-    );
-  };
+  const [problems, setProblems] = useState<Problems>(NONE);
+  // An edit answers its own field's problem. The other fields keep theirs.
+  const edited = (field: Field) =>
+    setProblems(({ fields }) => ({
+      fields: Object.fromEntries(Object.entries(fields).filter(([key]) => key !== field)),
+      rest: [],
+    }));
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const values = {
@@ -154,7 +147,12 @@ function useSubmit(integration: Integration, draft: Draft, method: Method) {
     };
     const found = checkFields(values);
     // Rendered before the focus moves, so that the field's problem is read with it.
-    flushSync(() => setChecked(found));
+    flushSync(() =>
+      setProblems({
+        fields: Object.fromEntries(Object.entries(found).map(([key, text]) => [key, { text }])),
+        rest: [],
+      }),
+    );
     const first = Object.keys(found)[0];
     if (first !== undefined) {
       document.getElementById(first)?.focus();
@@ -167,13 +165,15 @@ function useSubmit(integration: Integration, draft: Draft, method: Method) {
       environment: draft.environment,
     };
     create.mutate(body, {
+      onError: (error) => setProblems(refusal(error, integration.display_name)),
       onSuccess: (source) => {
         const state: ConnectState = { method, clientId: values.clientId };
         void navigate(`/sources/${source.id}/connect`, { state });
       },
     });
   };
-  return { problems, edited, submit, pending: create.isPending, failed: create.isError };
+  const shown = Object.keys(problems.fields).length > 0 || problems.rest.length > 0;
+  return { problems, edited, submit, pending: create.isPending, failed: create.isError && shown };
 }
 
 export function DetailsForm(props: {

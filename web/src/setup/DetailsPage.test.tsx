@@ -196,7 +196,9 @@ describe("the Entra ID form", () => {
       environment: "production",
     });
   });
+});
 
+describe("the Entra ID form when the source is refused", () => {
   it("shows a taken name and a tenant that is set up already on their fields", async () => {
     const other = { id: OTHER, name: "contoso-old" };
     renderApp(PATH, {
@@ -225,6 +227,26 @@ describe("the Entra ID form", () => {
       screen.getByRole("link", { name: "Use a different application or credential for it" }),
     ).toHaveAttribute("href", expect.stringContaining("entra.md#replace-the-credential"));
     expect(screen.getByText(/Set up a different tenant/)).toBeVisible();
+  });
+
+  it("keeps the other field's refusal while one field is edited", async () => {
+    renderApp(PATH, {
+      controlPlane: plane(
+        refused([
+          { field: "tenant_id", detail: "covered", source: { id: OTHER, name: "contoso-old" } },
+          { field: "name", detail: "taken", source: { id: OTHER, name: "contoso" } },
+        ]),
+      ),
+    });
+    await fillIn();
+    await userEvent.click(next());
+    await screen.findByRole("alert");
+    await userEvent.type(nameField(), "-2");
+    expect(nameField()).toHaveAttribute("aria-invalid", "false");
+    expect(tenantField()).toHaveAccessibleDescription(/already set up for this tenant/);
+    await userEvent.type(tenantField(), "0");
+    expect(tenantField()).toHaveAttribute("aria-invalid", "false");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows the control plane's own words when it names no other source", async () => {
