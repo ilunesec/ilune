@@ -85,9 +85,9 @@ private key or client secret is stored on disk:
 
 ## Prepare Microsoft Entra ID
 
-You need a **Privileged Role Administrator** or **Global Administrator** to register the
-application and grant admin consent for Microsoft Graph permissions, plus the
-[Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) (`az`).
+You need **Application Administrator** to register the application, and **Privileged Role
+Administrator** or **Global Administrator** only to grant the Microsoft Graph permissions. You also
+need the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) (`az`).
 
 Sign in to the target `<tenant_id>` (passing `--allow-no-subscriptions` for Microsoft 365 tenants
 without Azure subscriptions):

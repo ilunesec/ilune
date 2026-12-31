@@ -177,7 +177,9 @@ Skip this step if you already created an app registration or managed identity on
 ### 2. Assign read-only Azure roles
 
 Assign `Reader` and `Key Vault Reader` to Ilune's `<app_or_client_id>` at a management group or a
-subscription. Set `scope` to
+subscription. If the Azure portal shows an **Assignment type** tab, choose **Active** and
+**Permanent**: an eligible assignment gives the application no access until it is activated. Set
+`scope` to
 `/providers/Microsoft.Management/managementGroups/<group_id>` for a management group, or to
 `/subscriptions/<subscription_id>` for a subscription. Note the scope you use, because removing
 Ilune's access later needs the same one.
