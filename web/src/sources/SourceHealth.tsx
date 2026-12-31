@@ -2,7 +2,13 @@ import type { ReactNode } from "react";
 
 import type { components } from "@/api/schema";
 import { formatDate } from "@/identities/format";
-import { areasOf, hasFinished, heldAreas, unreadCredentialAreas } from "@/sources/coverage";
+import {
+  areasOf,
+  hasFinished,
+  heldAreas,
+  unreadCredentialAreas,
+  unreadVaults,
+} from "@/sources/coverage";
 import { AreaGap, type Load, StateLabel } from "@/sources/parts";
 import { type Source, useRequestScan } from "@/sources/queries";
 import { RUN_STATES, areaList, areaLabel, reasonParts } from "@/sources/vocabulary";
@@ -319,6 +325,23 @@ function AreaState({
   return <StateLabel tone="bad">Not read</StateLabel>;
 }
 
+/** An area covers every key vault, so the vaults that were not read are named beside it. */
+function UnreadVaults({ health }: { health: SourceHealth }) {
+  const { names, checkAccess } = unreadVaults(health);
+  if (names.length === 0) return null;
+  return (
+    <>
+      <p>Key vaults that were not read: {names.join(", ")}.</p>
+      {checkAccess ? (
+        <p className="muted">
+          Verify that the application has access to these key vaults and that their firewalls allow
+          the scanner.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 function AreasList(props: {
   source: Source;
   health: SourceHealth;
@@ -341,10 +364,17 @@ function AreasList(props: {
       {gaps.length > 0 ? (
         <div className="area-gaps">
           {gaps.map((area) => (
-            <AreaGap key={area.id} area={area} integrationId={props.source.integration} />
+            <AreaGap
+              key={area.id}
+              area={area}
+              areas={areas}
+              integrationId={props.source.integration}
+              integration={props.integration}
+            />
           ))}
         </div>
       ) : null}
+      <UnreadVaults health={props.health} />
     </>
   );
 }

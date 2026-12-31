@@ -10,7 +10,6 @@ import {
   useLoaded,
 } from "@/identity/grantCoverage";
 import {
-  type Aim,
   COVERAGE_NOT_LOADED,
   areaReason,
   readsUse,
@@ -18,7 +17,7 @@ import {
   usageReadCompletely,
 } from "@/identity/lastUse";
 import type { Owner } from "@/identity/queries";
-import { areasOf } from "@/sources/coverage";
+import { type Aim, areasOf } from "@/sources/coverage";
 
 /** A check that no finding can come from, because Ilune lacks what it looks at. */
 export interface CheckNotRun {
