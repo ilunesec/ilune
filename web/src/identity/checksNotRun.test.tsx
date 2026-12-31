@@ -9,7 +9,7 @@ const NOT_RUN = "Nothing flagged, some checks not run";
 const USE = "Whether it was used in the last 90 days";
 const PRIVILEGED = "Whether it is privileged and unused";
 const THIRD_PARTY = "Whether it is a third-party app with privileged access";
-const EVERY = "All checks on this record";
+const EVERY = "Whether anything changed since the last complete scan";
 
 const identity = {
   object_id: ID,
@@ -24,7 +24,7 @@ const identity = {
   presence: "present",
   unverified: false,
   last_seen_at: "2026-11-03T08:00:00Z",
-  owners: [],
+  owners: [] as object[],
   owner_state: "not_recorded",
   credentials: { count: 0 },
   grants: { count: 0, privileged: 0 },
@@ -300,5 +300,51 @@ describe("the graph of an identity with checks not run", () => {
     const self = await screen.findByRole("button", { name: /billing-api/ });
     self.click();
     expect(await screen.findByText(NOT_RUN, { selector: "dd" })).toBeVisible();
+  });
+});
+
+const owner = (account_state?: string, ref_kind = "human") => ({
+  key: `entra-object:${ref_kind}-${account_state ?? "unstated"}`,
+  ref_kind,
+  ...(account_state === undefined ? {} : { account_state }),
+});
+const OWNER = "Whether an owner's account is disabled";
+
+describe("the owner check when Ilune did not read an owner's account state", () => {
+  it.each(["entra.service_principal", "entra.application"])(
+    "is listed for a %s with the permission to grant",
+    async (kind) => {
+      page({ summary: { ...usedToday, kind, owners: [owner()] }, tab: "issues" });
+      await waitFor(async () =>
+        expect(await lines()).toEqual([
+          `${OWNER}Ilune did not read whether the owner's account is enabled. ` +
+            "To run this check, grant User.Read.All.",
+        ]),
+      );
+      expect(screen.getByText(NOT_RUN)).toBeVisible();
+    },
+  );
+
+  it("is listed when the other owner is disabled", async () => {
+    page({ summary: { ...usedToday, owners: [owner("disabled"), owner()] }, tab: "issues" });
+    await waitFor(async () => expect(await lines()).toEqual([expect.stringContaining(OWNER)]));
+  });
+
+  it.each([
+    ["another owner is enabled", { owners: [owner("enabled"), owner()] }],
+    ["the owner is a group", { owners: [owner(undefined, "group")] }],
+    ["the state was read", { owners: [owner("disabled")] }],
+    [
+      "it is already flagged",
+      {
+        owners: [owner()],
+        issues: { severity: "high", count: 1, new: 0, checks: ["owner_disabled"] },
+      },
+    ],
+  ])("is not listed when %s", async (_, changes) => {
+    page({ summary: { ...usedToday, ...changes }, tab: "issues" });
+    expect(await screen.findByRole("tab", { name: /Findings/ })).toBeVisible();
+    await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
+    expect(screen.queryByText(OWNER)).toBeNull();
   });
 });

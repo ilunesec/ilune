@@ -450,6 +450,27 @@ func (e OwnerMethod) Valid() bool {
 	}
 }
 
+// Defines values for OwnerRefAccountState.
+const (
+	OwnerRefAccountStateDeleted  OwnerRefAccountState = "deleted"
+	OwnerRefAccountStateDisabled OwnerRefAccountState = "disabled"
+	OwnerRefAccountStateEnabled  OwnerRefAccountState = "enabled"
+)
+
+// Valid indicates whether the value is a known member of the OwnerRefAccountState enum.
+func (e OwnerRefAccountState) Valid() bool {
+	switch e {
+	case OwnerRefAccountStateDeleted:
+		return true
+	case OwnerRefAccountStateDisabled:
+		return true
+	case OwnerRefAccountStateEnabled:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PersonAccountState.
 const (
 	PersonAccountStateDeleted  PersonAccountState = "deleted"
@@ -1695,7 +1716,7 @@ type IdentitySummary struct {
 	OwnerState IdentityOwnerState `json:"owner_state"`
 
 	// Owners The targets of the identity's present owned_by relationships.
-	Owners     []Ref                   `json:"owners"`
+	Owners     []OwnerRef              `json:"owners"`
 	Presence   IdentitySummaryPresence `json:"presence"`
 	RecordType IdentityRecordType      `json:"record_type"`
 	SourceId   openapi_types.UUID      `json:"source_id"`
@@ -1909,6 +1930,20 @@ type OwnerAccountState string
 
 // OwnerMethod Whether a source records the owner or an Operator assigned them.
 type OwnerMethod string
+
+// OwnerRef defines model for OwnerRef.
+type OwnerRef struct {
+	// AccountState A human owner's account state. Absent when the source did not give it, so whether the owner is disabled is unknown.
+	AccountState *OwnerRefAccountState `json:"account_state,omitempty"`
+	DisplayName  *string               `json:"display_name,omitempty"`
+	Key          string                `json:"key"`
+
+	// RefKind What the source names: human, group or identity.
+	RefKind *string `json:"ref_kind,omitempty"`
+}
+
+// OwnerRefAccountState A human owner's account state. Absent when the source did not give it, so whether the owner is disabled is unknown.
+type OwnerRefAccountState string
 
 // OwnerRequest defines model for OwnerRequest.
 type OwnerRequest struct {

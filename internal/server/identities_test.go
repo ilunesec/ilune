@@ -187,3 +187,28 @@ func TestIdentitiesStayInTheirWorkspace(t *testing.T) {
 		t.Errorf("another workspace counts %v identities", total)
 	}
 }
+
+// The list says whether each human owner's account is enabled, so that a client
+// can tell whether the owner check could run.
+func TestIdentityOwnersSayTheirAccountState(t *testing.T) {
+	f := newInventoryFixture(t)
+	f.upload(f.stream([]record.Line{
+		app(1, "Billing"), app(2, "payroll"),
+		humanOwner(1, "fake:alice", record.AccountDisabled),
+		humanOwner(2, "fake:bob", ""),
+	}, record.StatusComplete, "tenant-1"), http.StatusCreated)
+	page := f.get("/api/v1/identities")
+	state := func(key string) any {
+		owners, _ := identityByKey(t, page, key)["owners"].([]any)
+		if len(owners) != 1 {
+			t.Fatalf("%s owners = %v, want one", key, owners)
+		}
+		return owners[0].(map[string]any)["account_state"]
+	}
+	if got := state("fake:1"); got != "disabled" {
+		t.Errorf("account_state = %v, want disabled", got)
+	}
+	if got := state("fake:2"); got != nil {
+		t.Errorf("account_state = %v, want none where the source gave none", got)
+	}
+}

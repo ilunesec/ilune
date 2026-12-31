@@ -86,14 +86,33 @@ function describe(summaries: IdentitySummary[], loaded: Loaded) {
   return { identity, reads };
 }
 
+/**
+ * The owner check flags an identity whose human owners are all disabled or deleted. One enabled
+ * owner settles it. Otherwise an owner without a state leaves it open. Only Entra ID says who is
+ * a human owner and whether the account is enabled.
+ */
+function ownerCheck(summaries: IdentitySummary[]): CheckNotRun[] {
+  const [summary] = summaries as [IdentitySummary];
+  const flagged = summaries.some((each) => each.issues.checks.includes("owner_disabled"));
+  if (flagged || !summary.kind.startsWith("entra.")) return [];
+  const humans = summaries
+    .flatMap((each) => each.owners)
+    .filter((owner) => owner.ref_kind === "human");
+  const enabled = humans.some((owner) => owner.account_state === "enabled");
+  if (enabled || humans.every((owner) => owner.account_state !== undefined)) return [];
+  const reason = `Ilune did not read whether the owner's account is enabled. ${AIM}, grant User.Read.All.`;
+  return [{ label: "Whether an owner's account is disabled", reason }];
+}
+
 function identityChecks(summaries: IdentitySummary[], loaded: Loaded): CheckNotRun[] {
   const described = describe(summaries, loaded);
   if (described === undefined) return UNKNOWN;
   const { identity, reads } = described;
   const { summary, useGap } = identity;
   const use = useGap === undefined ? [] : [{ label: USE, reason: useGap }];
-  if (KINDS_WITHOUT_GRANTS.has(summary.kind)) return use;
-  return [...use, ...(reads ? privilegedCheck(identity) : []), ...thirdPartyCheck(identity)];
+  const own = [...use, ...ownerCheck(summaries)];
+  if (KINDS_WITHOUT_GRANTS.has(summary.kind)) return own;
+  return [...own, ...(reads ? privilegedCheck(identity) : []), ...thirdPartyCheck(identity)];
 }
 
 /** A record the latest scan did not verify had none of its checks run again. */
@@ -110,7 +129,7 @@ function unverifiedChecks(
     area === undefined || integration === undefined
       ? "The last scan did not verify this record."
       : areaReason(area, areas, integration, AIM);
-  return [{ label: "All checks on this record", reason }];
+  return [{ label: "Whether anything changed since the last complete scan", reason }];
 }
 
 /**

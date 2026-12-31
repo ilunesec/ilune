@@ -3222,7 +3222,7 @@ components:
         owners:
           type: array
           description: The targets of the identity's present owned_by relationships.
-          items: { $ref: "#/components/schemas/Ref" }
+          items: { $ref: "#/components/schemas/OwnerRef" }
         owner_state: { $ref: "#/components/schemas/IdentityOwnerState" }
         credentials:
           type: object
@@ -3283,6 +3283,18 @@ components:
         key: { type: string }
         display_name: { type: string }
         ref_kind: { type: string, description: "What the source names: human, group or identity." }
+
+    OwnerRef:
+      allOf:
+        - { $ref: "#/components/schemas/Ref" }
+        - type: object
+          properties:
+            account_state:
+              type: string
+              enum: [enabled, disabled, deleted]
+              description: >-
+                A human owner's account state. Absent when the source did not give it, so
+                whether the owner is disabled is unknown.
 
     IdentityPage:
       type: object

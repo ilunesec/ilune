@@ -10,7 +10,7 @@ import {
 } from "@/identities/queries";
 import { integrationOfKind, kindInSentence } from "@/identities/vocabulary";
 import { type Area, areasOf } from "@/sources/coverage";
-import { PERMISSION_NOTES, areaLabel, reasonText } from "@/sources/vocabulary";
+import { PERMISSION_NOTES, SIGN_IN_LICENCE, areaLabel, reasonText } from "@/sources/vocabulary";
 
 export const COVERAGE_NOT_LOADED = "Ilune could not load which areas were read.";
 
@@ -66,7 +66,7 @@ function fixFor(
     if (missing.length > 0) return grant(missing, aim);
   }
   if (!unread.reasons.includes("licence_required")) return undefined;
-  return `${aim}, the tenant needs Microsoft Entra ID P1 or P2.`;
+  return `${aim}, the tenant needs ${SIGN_IN_LICENCE}.`;
 }
 
 function notRead(name: string, reason: string | undefined): string {
