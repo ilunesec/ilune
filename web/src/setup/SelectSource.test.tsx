@@ -20,6 +20,11 @@ const INTEGRATIONS = [
   integration("entra", "Microsoft Entra ID"),
 ];
 
+/** The API of an experimental build, which lists connectors that nobody can set up yet. */
+const EXPERIMENTAL = {
+  "GET /integrations": { status: 200, body: [...INTEGRATIONS, integration("gitlab", "GitLab")] },
+};
+
 function plane(overrides: Record<string, Parameters<typeof fakeControlPlane>[0][string]> = {}) {
   return fakeControlPlane({
     "GET /me": { status: 200, body: operator },
@@ -59,10 +64,7 @@ describe("Select a source", () => {
   });
 
   it("leaves out an experimental connector, which nobody can set up here", async () => {
-    const listed = [...INTEGRATIONS, integration("gitlab", "GitLab")];
-    renderApp("/sources/new", {
-      controlPlane: plane({ "GET /integrations": { status: 200, body: listed } }),
-    });
+    renderApp("/sources/new", { controlPlane: plane(EXPERIMENTAL) });
     await group("Available now");
     expect(screen.queryByText("GitLab")).toBeNull();
   });
@@ -101,8 +103,8 @@ describe("Select a source", () => {
     expect(screen.getByLabelText(/^Tenant ID/)).toBeVisible();
   });
 
-  it.each(["github", "nothing-here"])("sends a setup address for %s back here", async (id) => {
-    renderApp(`/sources/new/${id}`, { controlPlane: plane() });
+  it.each(["gitlab", "nothing-here"])("sends a setup address for %s back here", async (id) => {
+    renderApp(`/sources/new/${id}`, { controlPlane: plane(EXPERIMENTAL) });
     expect(await screen.findByRole("heading", { name: "Select a source" })).toBeVisible();
   });
 
