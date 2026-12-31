@@ -43,6 +43,9 @@ type fakeAzure struct {
 
 	mu       sync.Mutex
 	failures map[string]int
+	// innerCodes is the inner error code of a vault's failure, as Key Vault
+	// sends it beside the message.
+	innerCodes map[string]string
 	// foreignNext makes every data-plane next link point at the attacker
 	// server, which counts the requests it receives.
 	foreignNext    bool
@@ -63,7 +66,8 @@ func newFakeAzure(t *testing.T) *fakeAzure {
 	t.Helper()
 	f := &fakeAzure{
 		t: t, vaults: map[string]*httptest.Server{}, failures: map[string]int{},
-		loopPaths: map[string]bool{}, served: map[string]int{}, definitionReads: map[string]int{},
+		innerCodes: map[string]string{},
+		loopPaths:  map[string]bool{}, served: map[string]int{}, definitionReads: map[string]int{},
 	}
 	f.arm = f.start(f.serveARM)
 	f.attacker = f.start(func(w http.ResponseWriter, _ *http.Request) {
@@ -78,14 +82,19 @@ func newFakeAzure(t *testing.T) *fakeAzure {
 	}
 	text := string(raw)
 	for _, name := range []string{"billing-kv", "shared-kv"} {
-		server := f.start(func(w http.ResponseWriter, r *http.Request) { f.serveVault(name, w, r) })
-		f.vaults[name] = server
-		text = strings.ReplaceAll(text, "{"+name+"}", server.URL+"/")
+		text = strings.ReplaceAll(text, "{"+name+"}", f.startVault(name).URL+"/")
 	}
 	if err := json.Unmarshal([]byte(text), &f.fixture); err != nil {
 		t.Fatalf("parse fixture: %v", err)
 	}
 	return f
+}
+
+// startVault serves one vault on its own host, as Azure does.
+func (f *fakeAzure) startVault(name string) *httptest.Server {
+	server := f.start(func(w http.ResponseWriter, r *http.Request) { f.serveVault(name, w, r) })
+	f.vaults[name] = server
+	return server
 }
 
 func (f *fakeAzure) start(handler http.HandlerFunc) *httptest.Server {
@@ -107,6 +116,15 @@ func (f *fakeAzure) fail(target string, status int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failures[target] = status
+}
+
+// refuse makes a vault object fail with 403 and an inner error code, with a
+// message that no output may repeat.
+func (f *fakeAzure) refuse(target, innerCode string) {
+	f.fail(target, http.StatusForbidden)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.innerCodes[target] = innerCode
 }
 
 func (f *fakeAzure) recover(target string) {
@@ -311,7 +329,13 @@ func (f *fakeAzure) serveVault(name string, w http.ResponseWriter, r *http.Reque
 	}
 	object := strings.Trim(r.URL.Path, "/")
 	if status, ok := f.failure(name + "/" + object); ok {
-		writeJSON(w, status, map[string]any{"error": map[string]any{"code": "Forbidden"}})
+		f.mu.Lock()
+		inner := f.innerCodes[name+"/"+object]
+		f.mu.Unlock()
+		writeJSON(w, status, map[string]any{"error": map[string]any{
+			"code": "Forbidden", "message": "SECRET-VALUE-MUST-NEVER-APPEAR",
+			"innererror": map[string]any{"code": inner},
+		}})
 		return
 	}
 	if r.URL.Query().Get("api-version") == vaultAPIVersion {

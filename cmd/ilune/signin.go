@@ -13,6 +13,7 @@ import (
 	"github.com/ilunesec/ilune/internal/cli"
 	"github.com/ilunesec/ilune/internal/noresponse"
 	"github.com/ilunesec/ilune/internal/scanconfig"
+	"github.com/ilunesec/ilune/sdk"
 	"github.com/ilunesec/ilune/sdk/fetch"
 )
 
@@ -26,8 +27,8 @@ const (
 )
 
 const (
-	// How long ilune run waits for the test of one source. A check of a large tenant reads many
-	// subscriptions and vaults, and the tests run beside the scans.
+	// How long ilune run waits for the test of one source. A check of a large source can take
+	// long, and the tests run beside the scans.
 	signInTestLimit = 5 * time.Minute
 	// The control plane refuses a result older than this.
 	maxSignInAge = 24 * time.Hour
@@ -216,10 +217,25 @@ func refused(err error) bool {
 		answer.status < http.StatusInternalServerError && !busy(answer.status)
 }
 
+// signInChecker is a connector whose full check takes long in a large source, and
+// that can test the sign-in alone.
+type signInChecker interface {
+	CheckSignIn(context.Context, sdk.Request) ([]sdk.Prediction, error)
+}
+
+// signInCheck is the check that ilune run uses to test a sign-in. It is the
+// connector's full check, unless it has a shorter one.
+func signInCheck(connector sdk.Connector) checkFunc {
+	if checker, ok := connector.(signInChecker); ok {
+		return checker.CheckSignIn
+	}
+	return connector.Check
+}
+
 // testSignIn checks one source for ilune run, for at most signInTestLimit.
 func testSignIn(ctx context.Context, source scanconfig.Source) signInTest {
 	ctx, cancel := context.WithTimeoutCause(ctx, signInTestLimit,
 		errors.New("the sign-in test took too long"))
 	defer cancel()
-	return checkSource(ctx, source).signIn
+	return checkSource(ctx, source, signInCheck).signIn
 }

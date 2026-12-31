@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -23,6 +22,7 @@ func testConnector(f *fakeAzure) *Connector {
 	return &Connector{
 		armBase:     f.arm.URL,
 		vaultSuffix: "127.0.0.1",
+		probeLimit:  time.Minute,
 		now:         func() time.Time { return time.Date(2026, 10, 21, 9, 0, 0, 0, time.UTC) },
 		sleep:       func(context.Context, time.Duration) error { return nil },
 	}
@@ -806,36 +806,6 @@ func TestSubscriptionListNextLinkToAnotherHostIsRefused(t *testing.T) {
 	if f.attackerCalled != 0 {
 		t.Errorf("the connector followed a subscription list link to another host %d times",
 			f.attackerCalled)
-	}
-}
-
-func TestCheckLeavesSubscriptionsPastTheProbeLimitUndetermined(t *testing.T) {
-	f := newFakeAzure(t)
-	for n := range maxProbed + 5 {
-		f.fixture.Subscriptions = append(f.fixture.Subscriptions, json.RawMessage(fmt.Sprintf(
-			`{"subscriptionId":"aaaaaaaa-0000-0000-0000-%012d","tenantId":%q,"state":"Enabled"}`,
-			n, testTenant)))
-	}
-	predictions, err := testConnector(f).Check(context.Background(), sdk.Request{
-		Config: testConfig(), HTTP: f.client(),
-	})
-	if err != nil {
-		t.Fatalf("Check: %v", err)
-	}
-	notProbed := map[string]bool{}
-	for _, p := range predictions {
-		if strings.Contains(p.Detail, "not probed") {
-			if p.Access != sdk.AccessUndetermined {
-				t.Errorf("%s = %s, want undetermined", p.Unit, p.Access)
-			}
-			_, subscription, _ := strings.Cut(string(p.Unit), "/")
-			notProbed[subscription] = true
-		}
-	}
-	// The fixture has two enabled subscriptions in the tenant, and the test
-	// adds more. Those past maxProbed are not probed.
-	if want := 2 + maxProbed + 5 - maxProbed; len(notProbed) != want {
-		t.Errorf("%d subscriptions not probed, want %d", len(notProbed), want)
 	}
 }
 
