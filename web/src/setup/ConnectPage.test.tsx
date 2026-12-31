@@ -267,6 +267,20 @@ describe("the result of a scanner that exists", () => {
     expect(await screen.findByText("The first scan is complete")).toBeVisible();
   });
 
+  it("replaces a wrong secret where the scanner keeps it, and restarts either way", async () => {
+    const failed = listed({ sign_in: { result: "sign_in_failed", checked_at: "2026-12-31Z" } });
+    open(world({ listed: failed, runs: [run("r1")] }), {
+      search: `${added}&place=server`,
+      method: "client_secret",
+    });
+    await screen.findByText(/could not sign in/);
+    await waitFor(() => expect(commands().join("\n")).toContain("sed -i"));
+    const replace = commands().find((text) => text.startsWith("sed -i")) ?? "";
+    expect(replace).toContain("ILUNE_CONTOSO_SECRET=");
+    expect(replace).not.toContain("cd ~/ilune-scanner");
+    expect(commands()).toContain("sudo systemctl restart ilune-scanner");
+  });
+
   it("remembers the newest run when it adds the source", async () => {
     const { router } = open(world({ runs: [run("r7")] }));
     await userEvent.click(await add());

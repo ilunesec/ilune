@@ -39,7 +39,8 @@ Ilune tracks each automated pipeline as a named scanner with its own scoped toke
    Microsoft Entra ID or Azure source that the pipeline scans. Select **Connect a scanner**, or
    **Connect another scanner** if a scanner reads it already. For an experimental integration,
    register the scanner through the API, as shown below.
-2. Choose **In a CI/CD pipeline**, enter a **Scanner name** (such as `ci-scan`), and select
+2. If the page asks which scanner reads the source, choose **A new scanner**. Then choose
+   **In a CI/CD pipeline**, enter a **Scanner name** (such as `ci-scan`), and select
    **Create token**.
 3. Copy the token shown once on screen and save it in your CI platform's secret store as
    `ILUNE_TOKEN`.

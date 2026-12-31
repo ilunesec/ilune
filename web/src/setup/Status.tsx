@@ -140,7 +140,8 @@ function FullError({ source, place }: { source: Source; place: Place }) {
 }
 
 /** Asks again for a client secret that was wrong, and restarts the scanner. */
-function NewSecret({ place, variable }: { place: Place; variable: string }) {
+function NewSecret(props: { place: Place; variable: string; existing: boolean }) {
+  const { place, variable, existing } = props;
   if (place === "docker") {
     return (
       <>
@@ -152,13 +153,17 @@ function NewSecret({ place, variable }: { place: Place; variable: string }) {
       </>
     );
   }
-  const forget = `cd ~/ilune-scanner\nsed -i '/^${variable}=/d' scanner.env`;
+  const replace = `sed -i '/^${variable}=/d' scanner.env\n${save("Client secret", variable)}`;
   return (
     <>
-      <p>To enter a new client secret, run these commands:</p>
-      <Command text={`${forget}\n${save("Client secret", variable)}`} />
-      <p>Then restart the scanner:</p>
-      <Command text={RUN} />
+      <p>
+        {existing
+          ? "To enter a new client secret, run these commands in the folder of its scanner.env. " +
+            "As a service, that is /etc/ilune, and you need administrator rights."
+          : "To enter a new client secret, run these commands:"}
+      </p>
+      <Command text={existing ? replace : `cd ~/ilune-scanner\n${replace}`} />
+      <Restart place={place} existing={existing} />
     </>
   );
 }
@@ -243,7 +248,7 @@ function Failure(props: StatusProps & { result: string }) {
         <p>{text}</p>
       </Notice>
       {variable ? (
-        <NewSecret place={place} variable={variable} />
+        <NewSecret place={place} variable={variable} existing={props.after !== undefined} />
       ) : (
         <Restart place={place} existing={props.after !== undefined} />
       )}
