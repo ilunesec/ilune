@@ -28,6 +28,8 @@ export function SetupPage(props: {
   /** The integration whose logo stands before the title. */
   mark?: string;
   lede?: string;
+  /** Where the page stands, if the source exists already. */
+  crumb?: ReactNode;
   children: ReactNode;
 }) {
   const can = useCan();
@@ -40,7 +42,7 @@ export function SetupPage(props: {
   return (
     <div className="page add-source">
       <div className="crumbs">
-        <Link to="/sources">Source configurations</Link> / Set up a new source
+        <Link to="/sources">Source configurations</Link> / {props.crumb ?? "Set up a new source"}
       </div>
       <div className="page-head">
         <div>

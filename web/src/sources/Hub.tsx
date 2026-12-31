@@ -1,4 +1,4 @@
-import { Link, NavLink, useSearchParams } from "react-router";
+import { Link, NavLink } from "react-router";
 
 import { useCan } from "@/access/access";
 import { useSources } from "@/identities/queries";
@@ -53,38 +53,10 @@ function SetUpAction() {
   );
 }
 
-/** The open tab's action in the heading, for a role that may use it. */
-function TabAction(props: { tab: Tab; adding: boolean; onAdd: () => void }) {
-  const can = useCan();
-  if (props.tab === "sources" && can("createSource")) return <SetUpAction />;
-  if (props.tab === "scanners" && can("addScanner") && !props.adding) {
-    return (
-      <button type="button" className="btn primary" onClick={props.onAdd}>
-        Add a scanner
-      </button>
-    );
-  }
-  return null;
-}
-
 /** The Scanner & Sources section. Each of its three tabs has its own address. */
 export function Hub({ tab }: { tab: Tab }) {
   const current = BY_TAB[tab];
-  // The Add a scanner panel on the Scanners tab has its own address: /scans?add=scanner.
-  const [params, setParams] = useSearchParams();
   const can = useCan();
-  // A role that cannot add scanners never sees the panel, even at its address.
-  const adding = tab === "scanners" && can("addScanner") && params.get("add") === "scanner";
-  const setAdding = (open: boolean) =>
-    setParams(
-      (before) => {
-        const next = new URLSearchParams(before);
-        if (open) next.set("add", "scanner");
-        else next.delete("add");
-        return next;
-      },
-      { replace: !open },
-    );
   useDocumentTitle(current.label);
   return (
     <div className="page hub">
@@ -95,7 +67,7 @@ export function Hub({ tab }: { tab: Tab }) {
             Manage the scanners, configure the sources they read and follow the scan results.
           </p>
         </div>
-        <TabAction tab={tab} adding={adding} onAdd={() => setAdding(true)} />
+        {tab === "sources" && can("createSource") ? <SetUpAction /> : null}
       </div>
       <nav className="subtabs" aria-label="Scanner and sources">
         {TABS.map((entry) => (
@@ -106,9 +78,7 @@ export function Hub({ tab }: { tab: Tab }) {
       </nav>
       <p className="tab-what">{current.what}</p>
       {tab === "sources" ? <SourcesTab /> : null}
-      {tab === "scanners" ? (
-        <ScannersTab adding={adding} onCloseAdd={() => setAdding(false)} />
-      ) : null}
+      {tab === "scanners" ? <ScannersTab /> : null}
       {tab === "history" ? <HistoryTab /> : null}
     </div>
   );

@@ -157,6 +157,23 @@ describe("the Scanners tab", () => {
     expect(screen.queryByText("Never scanned")).not.toBeInTheDocument();
   });
 
+  it("links a scanner's name to its page", async () => {
+    renderApp("/scans", { controlPlane: controlPlane(viewer) });
+    expect(await screen.findByRole("link", { name: "ci-runner" })).toHaveAttribute(
+      "href",
+      `/scanners/${SCANNER}`,
+    );
+  });
+
+  it("adds no scanner by itself: a scanner is connected from its source", async () => {
+    renderApp("/scans?add=scanner", {
+      controlPlane: controlPlane(operator, { "GET /scanners": { status: 200, body: [] } }),
+    });
+    expect(await screen.findByText(/open a source and connect a scanner to it/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Add a scanner" })).toBeNull();
+    expect(screen.queryByRole("form")).toBeNull();
+  });
+
   it("offers a Viewer no scan buttons", async () => {
     renderApp("/scans", { controlPlane: controlPlane(viewer) });
     await openSources("ci-runner");

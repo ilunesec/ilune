@@ -35,12 +35,19 @@ the source's latest stored run.
 
 Ilune tracks each automated pipeline as a named scanner with its own scoped token:
 
-1. In the web interface, open **Scanner & Sources** > **Scanners** and select **Add a scanner**.
-2. Enter a name (such as `ci-scan`), choose the environment, select the sources this pipeline is
-   allowed to upload, set the expected check-in interval (such as `24` hours), and select
-   **Create scanner and token**.
+1. In the web interface, open **Scanner & Sources** > **Source configurations** and open the
+   Microsoft Entra ID or Azure source that the pipeline scans. Select **Connect a scanner**, or
+   **Connect another scanner** if a scanner reads it already. For an experimental integration,
+   register the scanner through the API, as shown below.
+2. If the page asks which scanner reads the source, choose **A new scanner**. Then choose
+   **In a CI/CD pipeline**, enter a **Scanner name** (such as `ci-scan`), and select
+   **Create token**.
 3. Copy the token shown once on screen and save it in your CI platform's secret store as
    `ILUNE_TOKEN`.
+
+The page then shows the file and the workflow to use. To let the pipeline scan one more source, open
+that source, select **Connect a scanner**, and choose the pipeline's scanner. The new scanner
+expects to hear from the pipeline every 24 hours; you can change that on the scanner's page.
 
 ??? note "Register the scanner via the API"
 

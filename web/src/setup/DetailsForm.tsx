@@ -69,6 +69,9 @@ function Choices({ other, integration }: { other: Other; integration: string }) 
           <Link to={`/sources/${other.id}`}>Change or fix the existing source</Link>
         </li>
         <li>
+          <Link to={`/sources/${other.id}/connect?another`}>Connect another scanner to it</Link>
+        </li>
+        <li>
           <a
             href={`${docsOf(integration)}#replace-the-credential`}
             target="_blank"

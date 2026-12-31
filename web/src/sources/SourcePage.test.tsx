@@ -182,6 +182,29 @@ describe("a source's page", () => {
     expect(runs.getByText("3 new · 5 changed · 1 gone")).toBeVisible();
   });
 
+  it.each([
+    ["a scanner reads it", [scanner], "Connect another scanner", "/connect?another"],
+    ["no scanner reads it", [], "Connect a scanner", "/connect"],
+  ])("offers to connect a scanner when %s", async (_, listed, name, path) => {
+    renderApp(PAGE, {
+      controlPlane: controlPlane(operator, { "GET /scanners": { status: 200, body: listed } }),
+    });
+    expect(await screen.findByRole("link", { name })).toHaveAttribute("href", `${PAGE}${path}`);
+  });
+
+  it("offers no scanner for a source that the connect page cannot set up", async () => {
+    const vault = { status: 200, body: { ...source, integration: "vault" } };
+    renderApp(PAGE, { controlPlane: controlPlane(operator, { [`GET /sources/${ID}`]: vault }) });
+    expect(await screen.findByText("ci-runner")).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Connect .* scanner/ })).toBeNull();
+  });
+
+  it("offers a Viewer no scanner to connect", async () => {
+    renderApp(PAGE, { controlPlane: controlPlane(viewer) });
+    expect(await screen.findByText("ci-runner")).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Connect .* scanner/ })).toBeNull();
+  });
+
   it("is reached from the source's name in the Sources tab", async () => {
     renderApp("/sources", { controlPlane: controlPlane(viewer) });
     await userEvent.click(await screen.findByRole("link", { name: source.name }));

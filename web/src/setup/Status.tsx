@@ -8,8 +8,8 @@ import { Command } from "@/setup/Command";
 import { SCRIPT } from "@/setup/DockerSteps";
 import type { Method } from "@/setup/credential";
 import { type Place, certificateName, entryKey } from "@/setup/file";
-import { type Outcome, type Run, isComplete, outcomeOf, runSince, unread } from "@/setup/outcome";
-import { RUN, Service, save } from "@/setup/ServerSteps";
+import { type Outcome, type Run, isComplete, outcomeOf, ownRuns, unread } from "@/setup/outcome";
+import { RUN, RestartOnServer, Service, save } from "@/setup/ServerSteps";
 import { CheckIcon } from "@/shell/icons";
 import { type Scanner, useLatestRuns, useScannerEntry, useScanners } from "@/sources/queries";
 import { SIGN_IN_LICENCE, areaLabel, reasonText, scheduleLabel } from "@/sources/vocabulary";
@@ -35,21 +35,24 @@ export interface Watched {
   place: Place;
   /** Whether another scanner reads the source already. */
   shared: boolean;
+  /** For a scanner that exists: the source's newest run when it took the source. */
+  after: string | undefined;
 }
 
 /**
  * The runs that can be this scanner's result, or undefined until they are read. Another
  * scanner's runs say nothing about this one, so those of a shared source are not read.
  */
-function useOwnRuns({ source, scanner, shared }: Watched) {
+function useOwnRuns({ source, scanner, shared, after }: Watched) {
+  const own = (runs: Run[]) => ownRuns(runs, scanner, after);
   const done = (runs: Run[]) => {
-    const run = runSince(runs, scanner?.created_at);
+    const [run] = own(runs);
     return run !== undefined && isComplete(run);
   };
   const wanted = scanner !== undefined && !shared;
   const runs = useLatestRuns(source.id, wanted, done);
   return {
-    list: wanted ? runs.data : [],
+    list: wanted ? runs.data && own(runs.data) : [],
     finished: wanted && done(runs.data ?? []),
     error: wanted && runs.data === undefined ? runs.error : null,
   };
@@ -57,12 +60,19 @@ function useOwnRuns({ source, scanner, shared }: Watched) {
 
 /** Watches what the scanner shows. Undefined until there is a scanner and its runs are read. */
 export function useOutcome(watched: Watched) {
-  const { source, scanner, place, shared } = watched;
+  const { source, scanner, place, shared, after } = watched;
   const { list, finished, error } = useOwnRuns(watched);
   const outcome =
     scanner === undefined || list === undefined
       ? undefined
-      : outcomeOf({ scanner, source: source.id, runs: list, pipeline: place === "ci", shared });
+      : outcomeOf({
+          scanner,
+          source: source.id,
+          runs: list,
+          pipeline: place === "ci",
+          shared,
+          existing: after !== undefined,
+        });
   // The page says no more about a shared source than that the sign-in works.
   const settled = finished || (shared && outcome?.kind === "signed_in");
   useScanners({ watching: scanner !== undefined && !settled });
@@ -100,15 +110,26 @@ export function useProduct(integration: string): string {
   return found?.display_name ?? integrationLabel(integration);
 }
 
+function whereToCheck(place: Place, existing: boolean): string {
+  if (place === "docker") {
+    return "On the Ilune server, run this command in the folder that you installed Ilune from.";
+  }
+  return existing
+    ? "On the server that runs the scanner, run these commands in the folder of its scanner.env. " +
+        "As a service, that is /etc/ilune, and you need administrator rights."
+    : "On the server that runs the scanner, run these commands.";
+}
+
 /** How to read the whole error, which a scanner never sends to Ilune. */
-function FullError({ source, place }: { source: Source; place: Place }) {
+function FullError(props: { source: Source; place: Place; existing: boolean }) {
+  const { source, place, existing } = props;
   const entry = useScannerEntry(place === "ci" ? undefined : source.id, undefined);
   const key = entry.data === undefined ? "<source>" : entryKey(entry.data.entry);
   const check =
     place === "docker"
       ? `${COMPOSE} -f deploy/compose.build.yaml --profile scanner run --rm --no-deps ` +
         `ilune-scanner \\\n  check --config /etc/ilune/ilune.yaml --source ${key}`
-      : "cd ~/ilune-scanner\nset -a; . ./scanner.env; set +a\n" +
+      : `${existing ? "" : "cd ~/ilune-scanner\n"}set -a; . ./scanner.env; set +a\n` +
         `ilune check --config ilune.yaml --source ${key}`;
   return (
     <details>
@@ -117,11 +138,7 @@ function FullError({ source, place }: { source: Source; place: Place }) {
         <p>Check the pipeline job log for errors.</p>
       ) : (
         <>
-          <p>
-            {place === "docker"
-              ? "On the Ilune server, run this command in the folder that you installed Ilune from."
-              : "On the server that runs the scanner, run these commands."}
-          </p>
+          <p>{whereToCheck(place, existing)}</p>
           <Command text={check} />
         </>
       )}
@@ -130,7 +147,8 @@ function FullError({ source, place }: { source: Source; place: Place }) {
 }
 
 /** Asks again for a client secret that was wrong, and restarts the scanner. */
-function NewSecret({ place, variable }: { place: Place; variable: string }) {
+function NewSecret(props: { place: Place; variable: string; existing: boolean }) {
+  const { place, variable, existing } = props;
   if (place === "docker") {
     return (
       <>
@@ -142,25 +160,29 @@ function NewSecret({ place, variable }: { place: Place; variable: string }) {
       </>
     );
   }
-  const forget = `cd ~/ilune-scanner\nsed -i '/^${variable}=/d' scanner.env`;
+  const replace = `sed -i '/^${variable}=/d' scanner.env\n${save("Client secret", variable)}`;
   return (
     <>
-      <p>To enter a new client secret, run these commands:</p>
-      <Command text={`${forget}\n${save("Client secret", variable)}`} />
-      <p>Then restart the scanner:</p>
-      <Command text={RUN} />
+      <p>
+        {existing
+          ? "To enter a new client secret, run these commands in the folder of its scanner.env. " +
+            "As a service, that is /etc/ilune, and you need administrator rights."
+          : "To enter a new client secret, run these commands:"}
+      </p>
+      <Command text={existing ? replace : `cd ~/ilune-scanner\n${replace}`} />
+      <Restart place={place} existing={existing} />
     </>
   );
 }
 
 /** What to do after a fix. */
-function Restart({ place }: { place: Place }) {
+function Restart({ place, existing = false }: { place: Place; existing?: boolean }) {
   if (place === "ci") return <p>Then run the pipeline again.</p>;
   if (place === "server") {
     return (
       <>
-        <p>Then restart the scanner:</p>
-        <Command text={RUN} />
+        <p>Then restart the scanner{existing ? "." : ":"}</p>
+        {existing ? <RestartOnServer /> : <Command text={RUN} />}
       </>
     );
   }
@@ -226,8 +248,12 @@ function Failure(props: StatusProps & { result: string }) {
       <Notice title={title} tone="warn">
         <p>{text}</p>
       </Notice>
-      {variable ? <NewSecret place={place} variable={variable} /> : <Restart place={place} />}
-      <FullError source={source} place={place} />
+      {variable ? (
+        <NewSecret place={place} variable={variable} existing={props.after !== undefined} />
+      ) : (
+        <Restart place={place} existing={props.after !== undefined} />
+      )}
+      <FullError source={source} place={place} existing={props.after !== undefined} />
     </>
   );
 }
@@ -270,22 +296,35 @@ function afterSignIn({ source, shared }: Watched): string {
   return "The first scan then starts by itself.";
 }
 
+/** What to start so that a result can come, and what follows. */
+function waitingFor(props: StatusProps): { title: string; text: string } {
+  if (props.place === "ci") {
+    return {
+      title: "Waiting for the pipeline to run",
+      text:
+        "Run the pipeline to test the connection. The result appears here when the scan is " +
+        "uploaded.",
+    };
+  }
+  const existing = props.after !== undefined;
+  const start = existing ? "Restart" : "Start";
+  return {
+    title: existing
+      ? `Waiting for ${props.scanner.name} to restart`
+      : "Waiting for the scanner to start",
+    text:
+      `${start} the scanner to test the connection. The result appears here. ` + afterSignIn(props),
+  };
+}
+
 function Waiting(props: StatusProps) {
-  const { place } = props;
-  const pipeline = place === "ci";
+  const { title, text } = waitingFor(props);
   return (
     <>
-      <Notice
-        title={pipeline ? "Waiting for the pipeline to run" : "Waiting for the scanner to start"}
-      >
-        <p>
-          {pipeline
-            ? "Run the pipeline to test the connection. The result appears here when the scan " +
-              "is uploaded."
-            : `Start the scanner to test the connection. The result appears here. ${afterSignIn(props)}`}
-        </p>
+      <Notice title={title}>
+        <p>{text}</p>
       </Notice>
-      <NoResult place={place} />
+      <NoResult place={props.place} />
     </>
   );
 }
@@ -311,8 +350,8 @@ function Testing(props: StatusProps) {
           restart the scanner.
         </p>
       </Notice>
-      <Restart place={place} />
-      <FullError source={source} place={place} />
+      <Restart place={place} existing={props.after !== undefined} />
+      <FullError source={source} place={place} existing={props.after !== undefined} />
     </>
   );
 }
@@ -467,7 +506,9 @@ export function Status(props: StatusProps) {
   return (
     <>
       <Result {...props} />
-      {isPast(props.outcome) && props.place === "server" ? <KeepRunning {...props} /> : null}
+      {isPast(props.outcome) && props.place === "server" && props.after === undefined ? (
+        <KeepRunning {...props} />
+      ) : null}
     </>
   );
 }

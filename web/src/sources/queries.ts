@@ -1,6 +1,5 @@
 import {
   type QueryClient,
-  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -211,8 +210,6 @@ export function useScannerEntry(
         }),
       ),
     enabled: id !== undefined,
-    // Keep the last entry and the type picker on screen while another type loads.
-    placeholderData: keepPreviousData,
   });
 }
 

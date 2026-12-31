@@ -170,19 +170,18 @@ who gets into the Ilune server then does not get the credential. Such a scanner 
 Ilune that it can reach, over HTTPS. See
 [Run behind a reverse proxy](../operate/configure.md#run-behind-a-reverse-proxy).
 
-1. In the web interface, open **Scanner & Sources** > **Scanners**, select **Add a scanner**, enter
-   a name (such as `compose`), select any sources you have already created, and select
-   **Create scanner and token**. Keep the token at hand, because it is shown only once.
+1. In the web interface, open **Scanner & Sources** > **Source configurations** and set up a
+   source, or open one that you set up already and select **Connect a scanner**. On the page that
+   opens, choose **In Docker, with Ilune** and select **Create token**. Keep the token at hand,
+   because it is shown only once.
 
-2. Copy `deploy/scanner/ilune.example.yaml` to `deploy/scanner/ilune.yaml` and add a source entry
-   for each target system, following its guide in [Connect a source](../connect/index.md). Name the
-   variable that holds each secret in `secret_env`, and give each certificate or key file as
-   `/etc/ilune/secrets/<file>`, where `<file>` is its file name.
+2. Download the `ilune.yaml` that the page shows, and copy it to your home folder on the server.
+   For a certificate, copy its file there too.
 
 3. Start the scanner:
 
     ```sh
-    ./deploy/scanner/start.sh
+    ./deploy/scanner/start.sh ~/ilune.yaml
     ```
 
     The script asks for the scanner token, each secret, and the location of each certificate or key
@@ -191,9 +190,7 @@ Ilune that it can reach, over HTTPS. See
     the container. If your user ID is not `1000`, it also adds `ILUNE_SCANNER_USER` to
     `deploy/.env`.
 
-    To use an `ilune.yaml` from another folder, give its path, such as
-    `./deploy/scanner/start.sh ~/Downloads/ilune.yaml`. The script asks before it replaces a
-    different `deploy/scanner/ilune.yaml`.
+    The script asks before it replaces a different `deploy/scanner/ilune.yaml`.
 
 4. Inspect the logs. The scanner checks in with `http://ilune-server:8080` over the internal
    Compose network every 30 seconds:
@@ -208,7 +205,8 @@ asks only for what is missing, then restarts the scanner. To enter a secret agai
 
 ??? note "Set up the scanner by hand"
 
-    1. Save the scanner token in `deploy/scanner/token`:
+    1. Copy the downloaded `ilune.yaml` to `deploy/scanner/ilune.yaml`, and save the scanner token
+       in `deploy/scanner/token`:
 
         ```sh
         mkdir -p deploy/scanner/secrets

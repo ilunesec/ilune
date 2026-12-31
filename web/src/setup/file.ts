@@ -40,21 +40,25 @@ function serverLines(place: Place, address: string): string[] {
   return lines;
 }
 
+/** A source's entry as it stands under `sources:`. */
+export const indented = (entry: string) =>
+  entry
+    .trimEnd()
+    .split("\n")
+    .map((line) => `  ${line}`)
+    .join("\n");
+
 /**
  * The whole file for one source. The token is always a variable: it is never written into the
  * file. `entry` is the source's entry as the control plane writes it.
  */
 export function scannerFile(place: Place, address: string, entry: string): string {
-  const indented = entry
-    .trimEnd()
-    .split("\n")
-    .map((line) => `  ${line}`);
   return [
     "server:",
     ...serverLines(place, address),
     '  token: "${ILUNE_TOKEN}"',
     "sources:",
-    ...indented,
+    indented(entry),
     "",
   ].join("\n");
 }
