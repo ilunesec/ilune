@@ -1,4 +1,4 @@
-/* Scanner & Sources: the hub, the Sources tab and Add a source. */
+/* Scanner & Sources: the hub, the Sources tab and setting up a source. */
 
 .hub .subtabs {
   margin-top: 4px;
@@ -179,6 +179,35 @@
   margin-top: 10px;
 }
 
+/* The lists on "Select a source". */
+.pick-grid.sources {
+  list-style: none;
+  padding: 0;
+  max-width: 900px;
+}
+
+.sources a.pick {
+  height: 100%;
+  text-decoration: none;
+}
+
+.pick.soon {
+  color: var(--ink-2);
+  cursor: default;
+}
+
+.pick.soon .source-mark {
+  opacity: 0.55;
+}
+
+h2.group {
+  margin: 24px 0 0;
+}
+
+.missing {
+  margin-top: 20px;
+}
+
 .pick {
   display: flex;
   gap: 10px;
@@ -193,7 +222,7 @@
   cursor: pointer;
 }
 
-.pick:hover:not(:disabled) {
+.pick:hover:not(:disabled, .soon) {
   border-color: var(--structure);
 }
 
@@ -211,12 +240,6 @@
 .pick:disabled {
   cursor: default;
   opacity: 0.6;
-}
-
-.pick small {
-  display: block;
-  color: var(--ink-2);
-  font-size: 13px;
 }
 
 .credential-type {

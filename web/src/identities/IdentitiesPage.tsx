@@ -218,7 +218,7 @@ function Empty(props: { loading: boolean; filtered: boolean }) {
   }
   return (
     <>
-      <strong>Nothing scanned yet.</strong> Add a source and run its first scan.
+      <strong>Nothing scanned yet.</strong> Set up a source and run its first scan.
     </>
   );
 }

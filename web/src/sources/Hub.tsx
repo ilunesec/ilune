@@ -1,6 +1,7 @@
 import { Link, NavLink, useSearchParams } from "react-router";
 
 import { useCan } from "@/access/access";
+import { useSources } from "@/identities/queries";
 import { useDocumentTitle } from "@/screens/Screen";
 import { HistoryTab } from "@/scans/HistoryTab";
 import { ScannersTab } from "@/scans/ScannersTab";
@@ -25,9 +26,7 @@ const SOURCES: TabInfo = {
   tab: "sources",
   to: "/sources",
   label: "Source configurations",
-  what:
-    "Each source is one system that scanners read. Add a source here, then paste its entry " +
-    "into a scanner's ilune.yaml.",
+  what: "Each source is one system that scanners read.",
 };
 const HISTORY: TabInfo = {
   tab: "history",
@@ -43,10 +42,12 @@ const BY_TAB: Record<Tab, TabInfo> = { scanners: SCANNERS, sources: SOURCES, his
 /** The open tab's action in the heading, for a role that may use it. */
 function TabAction(props: { tab: Tab; adding: boolean; onAdd: () => void }) {
   const can = useCan();
-  if (props.tab === "sources" && can("createSource")) {
+  // With no sources, the tab itself offers the action.
+  const none = useSources().data?.length === 0;
+  if (props.tab === "sources" && can("createSource") && !none) {
     return (
       <Link className="btn primary" to="/sources/new">
-        Add a source
+        Set up a new source
       </Link>
     );
   }

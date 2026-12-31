@@ -428,15 +428,15 @@ describe("the identities list's source tiles", () => {
     expect(await screen.findByText("No records match these filters.")).toBeVisible();
   });
 
-  it("offers Add a source only to roles that may create one", async () => {
+  it("offers Set up a new source only to roles that may create one", async () => {
     renderApp("/identities", { controlPlane: controlPlane({ me: viewer }) });
     await screen.findByRole("link", { name: "billing-api" });
-    expect(screen.queryByRole("link", { name: "Add a source" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Set up a new source" })).toBeNull();
   });
 
-  it("links an Operator to Add a source", async () => {
+  it("links an Operator to Set up a new source", async () => {
     renderApp("/identities", { controlPlane: controlPlane({ me: operator }) });
-    expect(await screen.findByRole("link", { name: "Add a source" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Set up a new source" })).toHaveAttribute(
       "href",
       "/sources",
     );

@@ -39,7 +39,7 @@ export function areaList(integration: string, units: string[]): string {
 export const REASONS: Record<string, { why: string; fix: string }> = {
   permission_missing: {
     why: "The scanner's identity lacks a permission for this area.",
-    fix: "Grant the permission listed under Add a source, then scan again.",
+    fix: "Grant the permission that the source's setup page lists, then scan again.",
   },
   not_available: {
     why: "This cloud or edition of the source does not offer it.",
@@ -175,3 +175,16 @@ export const SETTING_HINTS: Record<string, { help: string }> = {
       "Tenant ID.",
   },
 };
+
+/** The sources that can be set up here so far, in the order the page lists them. */
+export const AVAILABLE_SOURCES: ReadonlySet<string> = new Set(["entra", "azure"]);
+
+/** Official names that are longer than the ones the API gives. */
+const OFFICIAL_NAMES: Partial<Record<string, string>> = {
+  aws: "Amazon Web Services",
+  azure: "Microsoft Azure",
+};
+
+export function officialName(integration: { id: string; display_name: string }): string {
+  return OFFICIAL_NAMES[integration.id] ?? integration.display_name;
+}
