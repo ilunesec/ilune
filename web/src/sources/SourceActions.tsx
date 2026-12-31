@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { plural } from "@/identities/format";
 import { type Source, useDeleteSource, useSetEnabled } from "@/sources/queries";
@@ -36,16 +36,32 @@ export function DisabledNote({ source, canEnable }: { source: Source; canEnable:
   );
 }
 
+/** A link to connect the source's first scanner, or one more. */
+function ConnectLink({ id, another }: { id: string; another: boolean }) {
+  return (
+    <Link className="btn" to={`/sources/${id}/connect${another ? "?another" : ""}`}>
+      {another ? "Connect another scanner" : "Connect a scanner"}
+    </Link>
+  );
+}
+
 export function HeadActions(props: {
   source: Source;
   canDisable: boolean;
   canDelete: boolean;
   onAsk: (asking: Asking) => void;
+  /** Undefined until the scanners are known, or for a role that cannot add one. */
+  scanned: boolean | undefined;
 }) {
   const disable = props.canDisable && props.source.enabled;
-  if (!disable && !props.canDelete) return null;
+  if ([disable, props.canDelete, props.scanned !== undefined].every((shown) => !shown)) {
+    return null;
+  }
   return (
     <div className="head-actions">
+      {props.scanned === undefined ? null : (
+        <ConnectLink id={props.source.id} another={props.scanned} />
+      )}
       {disable ? (
         <button type="button" className="btn" onClick={() => props.onAsk("disable")}>
           Disable

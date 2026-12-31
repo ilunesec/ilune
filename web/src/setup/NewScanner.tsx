@@ -5,7 +5,7 @@ import type { components } from "@/api/schema";
 import { useServices } from "@/app/context";
 import type { useAddScanner } from "@/scans/queries";
 import type { ConnectState } from "@/setup/ConnectPage";
-import { type Method, Methods, docsOf } from "@/setup/credential";
+import { CredentialSteps, type Method, Methods, docsOf } from "@/setup/credential";
 import { DockerSteps } from "@/setup/DockerSteps";
 import { PipelineSteps } from "@/setup/PipelineSteps";
 import { ServerSteps } from "@/setup/ServerSteps";
@@ -33,7 +33,8 @@ const PLACES: readonly { id: Place; title: string }[] = [
 ];
 
 /** Federation needs a platform that can vouch for the scanner, which only a pipeline has here. */
-function Places(props: {
+export function Places(props: {
+  legend: string;
   integration: string;
   federated: boolean;
   place: Place;
@@ -41,7 +42,7 @@ function Places(props: {
 }) {
   return (
     <fieldset className="choose">
-      <legend>Where will the scanner run?</legend>
+      <legend>{props.legend}</legend>
       {PLACES.map((one) => (
         <label key={one.id}>
           <input
@@ -69,7 +70,7 @@ function Places(props: {
 }
 
 /** Asked again when the setup form's answers are gone, as when the page is opened from a link. */
-function Credential(props: {
+export function Credential(props: {
   integration: string;
   method: Method;
   onMethod: (method: Method) => void;
@@ -223,10 +224,10 @@ function useCredential() {
 }
 
 /** Where the scanner runs. The address keeps it, so that a reload reads the results alike. */
-function usePlace() {
+function usePlace(preferred: Place) {
   const [params, setParams] = useSearchParams();
   const { state } = useLocation();
-  const picked = PLACES.find((one) => one.id === params.get("place"))?.id ?? "docker";
+  const picked = PLACES.find((one) => one.id === params.get("place"))?.id ?? preferred;
   const pick = (place: Place) => {
     const next = new URLSearchParams(params);
     next.set("place", place);
@@ -236,17 +237,37 @@ function usePlace() {
 }
 
 /** What the person chose for a new scanner. Federation works only from a pipeline here. */
-export function useSetup() {
+export function useSetup(preferred: Place) {
   const credential = useCredential();
-  const { picked, pick } = usePlace();
+  const { picked, pick } = usePlace(preferred);
   const federated = credential.method === "workload_identity";
   return { ...credential, federated, place: federated ? ("ci" as const) : picked, pick };
+}
+
+export type Setup = ReturnType<typeof useSetup>;
+
+/** Gives a second scanner a credential of its own, for the application that the source has. */
+function OwnCredential({ source, method }: { source: Source; method: Method }) {
+  return (
+    <>
+      <p className="note">
+        Use the application that the source uses already, so that every scanner has the same
+        permissions. Give this scanner its own credential.
+      </p>
+      <h2>In Microsoft Entra ID</h2>
+      <ol className="do">
+        <CredentialSteps method={method} name={certificateName(source.name).slice(0, -4)} />
+      </ol>
+    </>
+  );
 }
 
 /** A new scanner for the source: where it runs, its token, and what to run. */
 export function NewScanner(props: {
   source: Source;
-  setup: ReturnType<typeof useSetup>;
+  setup: Setup;
+  /** Whether the source has its scanners, and this is one more. */
+  another: boolean;
   add: ReturnType<typeof useAddScanner>;
   existing: Scanner | undefined;
   /** Whether the workspace has a scanner besides the one that this page creates. */
@@ -267,7 +288,9 @@ export function NewScanner(props: {
           onClientId={setClientId}
         />
       ) : null}
+      {props.another ? <OwnCredential source={source} method={method} /> : null}
       <Places
+        legend="Where will the scanner run?"
         integration={source.integration}
         federated={federated}
         place={place}

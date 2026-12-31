@@ -27,7 +27,7 @@ export function SetupPage(props: {
   title: string;
   /** The integration whose logo stands before the title. */
   mark?: string;
-  lede?: string;
+  lede?: string | undefined;
   children: ReactNode;
 }) {
   const can = useCan();

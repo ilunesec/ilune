@@ -4,6 +4,7 @@ import { SHOWN_ONCE } from "@/access/queries";
 import { unwrap } from "@/api/client";
 import type { components } from "@/api/schema";
 import { useServices } from "@/app/context";
+import { draftOf, settingsOf } from "@/scans/ScannerForm";
 import { pollWhilePending, reloadAfterScans } from "@/sources/queries";
 
 export type Run = components["schemas"]["Run"];
@@ -73,6 +74,34 @@ export function useAddScanner() {
   return useMutation({
     ...SHOWN_ONCE,
     mutationFn: async (body: NewScanner) => unwrap(await api.POST("/scanners", { body })),
+    onSuccess: () => {
+      void refreshScanners(client);
+    },
+  });
+}
+
+/**
+ * Adds one source to a scanner's list. The API replaces the whole list, so the other sources are
+ * read just before, not taken from a page that may be old. `after` is the source's newest run at
+ * that moment, or "none": only later runs can be this scanner's result.
+ */
+export function useAddSourceToScanner(id: string) {
+  const { api } = useServices();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (source: string) => {
+      const runs = unwrap(
+        await api.GET("/runs", { params: { query: { source_id: source, limit: 1 } } }),
+      );
+      const now = unwrap(await api.GET("/scanners/{id}", { params: { path: { id } } }));
+      const draft = draftOf(now);
+      const body = settingsOf({ ...draft, sources: [...new Set([...draft.sources, source])] });
+      if (body === undefined) throw new Error("Choose this scanner's environment first.");
+      unwrap(await api.PUT("/scanners/{id}", { params: { path: { id } }, body }));
+      return { after: runs.runs[0]?.id ?? "none" };
+    },
+    // Not awaited: the reload lists the source, which removes the button before its own
+    // callback could run.
     onSuccess: () => {
       void refreshScanners(client);
     },

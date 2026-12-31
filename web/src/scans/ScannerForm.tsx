@@ -161,7 +161,7 @@ function IntervalField(props: {
 }
 
 /**
- * The fields for Add a scanner and Edit. `listed` is the scanner's own list of sources, offered
+ * The fields for Edit. `listed` is the scanner's own list of sources, offered
  * even if the source list fails to load.
  */
 export function ScannerFields(props: {

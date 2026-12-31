@@ -3,7 +3,6 @@ import { Link } from "react-router";
 
 import { useCan } from "@/access/access";
 import { daysUntil, inDays, plural } from "@/identities/format";
-import { AddScanner } from "@/scans/AddScanner";
 import { HealthFacts } from "@/scans/HealthFacts";
 import { ScannerSources, type Scans } from "@/scans/ScannerSources";
 import { useHealth } from "@/identities/queries";
@@ -194,8 +193,8 @@ function ScannersTable(props: { scanners: Scanner[]; scans: Scans; canScan: bool
   );
 }
 
-/** The list of scanners, with Add a scanner open above it while `adding`. */
-export function ScannersTab(props: { adding: boolean; onCloseAdd: () => void }) {
+/** The list of scanners. */
+export function ScannersTab() {
   const can = useCan();
   const scanners = useScanners();
   const health = useHealth();
@@ -221,7 +220,6 @@ export function ScannersTab(props: { adding: boolean; onCloseAdd: () => void }) 
         </button>
       </div>
       <RefreshProblem stale={stale} />
-      {props.adding ? <AddScanner onClose={props.onCloseAdd} /> : null}
       <Scanners query={scanners} scans={scans} canScan={can("requestScannerScans")} />
     </>
   );
@@ -253,6 +251,7 @@ function ScannerList(props: { scanners: Scanner[]; scans: Scans; canScan: boolea
       <p className="note">
         No scanners yet. A scanner is an <code>ilune</code> command that runs where it can reach its
         sources, such as a CI job or a server in another network, with a scanner token of its own.
+        To add one, open a source and connect a scanner to it.
       </p>
     );
   }

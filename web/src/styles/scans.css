@@ -162,7 +162,7 @@
   }
 }
 
-/* Add a scanner, Edit and Replace token: a panel on the paper, below the heading or the tabs. */
+/* Edit and Replace token: a panel on the paper, below the heading or the tabs. */
 .add-scn {
   border: 1px solid var(--rule);
   background: var(--paper);
@@ -294,15 +294,6 @@
 
 .scanner-page h1 .chip {
   font-size: 13px;
-}
-
-.add-scn .once ~ .sub-h {
-  margin-top: 16px;
-}
-
-.add-scn .once ~ p {
-  margin: 12px 0 0;
-  max-width: 72ch;
 }
 
 /* History: the source filter beside Refresh, and the runs of every source. */

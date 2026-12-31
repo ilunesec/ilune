@@ -28,6 +28,7 @@ import {
   staleNames,
 } from "@/sources/parts";
 import { type Source, useIdentityCount, useScanners, useSource } from "@/sources/queries";
+import { AVAILABLE_SOURCES } from "@/sources/vocabulary";
 
 function NotFound() {
   useDocumentTitle("Source not found");
@@ -144,6 +145,14 @@ function useSourceHealth(id: string) {
   };
 }
 
+/**
+ * Whether a scanner reads the source. Undefined if unknown, or if the page offers none to connect:
+ * for a role that adds none, and for a source that the connect page cannot write a file for.
+ */
+function isScanned(mayAdd: boolean, scanners: unknown, listings: Listing[]): boolean | undefined {
+  return mayAdd && scanners !== undefined ? listings.length > 0 : undefined;
+}
+
 function SourceView({ source, sourceStale }: { source: Source; sourceStale: boolean }) {
   const can = useCan();
   const [asking, setAsking] = useState<Asking>(undefined);
@@ -178,6 +187,11 @@ function SourceView({ source, sourceStale }: { source: Source; sourceStale: bool
           canDisable={can("updateSource")}
           canDelete={can("deleteSource")}
           onAsk={setAsking}
+          scanned={isScanned(
+            can("addScanner") && AVAILABLE_SOURCES.has(source.integration),
+            scanners.data,
+            listings,
+          )}
         />
       </div>
       <ConfirmPanel

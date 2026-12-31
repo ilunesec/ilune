@@ -5,7 +5,8 @@ import { useCan } from "@/access/access";
 import type { components } from "@/api/schema";
 import { useAddScanner } from "@/scans/queries";
 import { AddToScanner } from "@/setup/AddToScanner";
-import { NewScanner, useSetup } from "@/setup/NewScanner";
+import type { Outcome } from "@/setup/outcome";
+import { NewScanner, type Setup, useSetup } from "@/setup/NewScanner";
 import { SetupPage } from "@/setup/SetupPage";
 import { Status, isPast, useOutcome, useProduct } from "@/setup/Status";
 import { type Scanner, useScanners, useSource } from "@/sources/queries";
@@ -58,38 +59,59 @@ function useNewScanner(active: Scanner[]) {
   return { add, created, settled: add.data !== undefined || created !== undefined };
 }
 
+/** A scanner that exists and that this page has given the source to, as the address says. */
+function useAdded(active: Scanner[]) {
+  const [params] = useSearchParams();
+  const added = active.find((scanner) => scanner.id === params.get("existing"));
+  return { added, after: added === undefined ? undefined : (params.get("after") ?? "none") };
+}
+
 /** A scanner that exists is offered first, also when the picked one has been retired since. */
 function choiceOf(picked: string | undefined, active: Scanner[]): string {
   const listed = picked === NEW || active.some((one) => one.id === picked);
   return (listed ? picked : active[0]?.id) ?? NEW;
 }
 
-/** Whether a scanner besides `own` reads the source already. */
-const readBesides = (active: Scanner[], source: string, own: string | undefined) =>
-  active.some((one) => one.id !== own && one.sources.some((read) => read.id === source));
-
-/** What this page knows about the scanners: the one picked, and the one it created. */
-function useChoice(source: Source, scanners: Scanner[]) {
-  const [picked, setPicked] = useState<string | undefined>(undefined);
-  const active = scanners.filter((scanner) => scanner.retired_at === undefined);
-  const { add, created, settled } = useNewScanner(active);
-  const choice = choiceOf(picked, active);
-  const scanner = settled ? undefined : active.find((one) => one.id === choice);
-  const own = add.data?.scanner.id ?? created?.id;
-  const ranBefore = active.some((one) => one.id !== own);
-  const shared = readBesides(active, source.id, own);
-  return { active, add, created, settled, choice, scanner, ranBefore, shared, setPicked };
+/** What the scanners besides this page's own mean for it. */
+function besides(
+  active: Scanner[],
+  source: string,
+  own: Scanner | undefined,
+  created: string | undefined,
+) {
+  const others = active.filter((one) => one.id !== (created ?? own?.id));
+  return {
+    ranBefore: others.length > 0,
+    shared: others.some((one) => one.sources.some((read) => read.id === source)),
+  };
 }
 
-type Setup = ReturnType<typeof useSetup>;
+/** What this page knows about the scanners: the one picked, created or given the source. */
+function useChoice(source: Source, scanners: Scanner[], another: boolean) {
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const active = scanners.filter((scanner) => scanner.retired_at === undefined);
+  const { add, created, settled: isNew } = useNewScanner(active);
+  const { added, after } = useAdded(active);
+  const settled = isNew || added !== undefined;
+  const choice = another ? NEW : choiceOf(picked, active);
+  const scanner = isNew ? undefined : (added ?? active.find((one) => one.id === choice));
+  const known = { active, add, created, added, after, settled, choice, scanner, setPicked };
+  return { ...known, ...besides(active, source.id, created ?? added, add.data?.scanner.id) };
+}
+
+interface Flow {
+  source: Source;
+  choice: ReturnType<typeof useChoice>;
+  setup: Setup;
+  another: boolean;
+}
 
 /** The choice of a scanner and its steps. */
-function Steps(props: { source: Source; choice: ReturnType<typeof useChoice>; setup: Setup }) {
-  const { source, choice, setup } = props;
+function Steps({ source, choice, setup, another }: Flow) {
   const { add, created, scanner } = choice;
   return (
     <>
-      {choice.settled || choice.active.length === 0 ? null : (
+      {another || choice.settled || choice.active.length === 0 ? null : (
         <Which
           scanners={choice.active}
           picked={choice.choice}
@@ -101,12 +123,19 @@ function Steps(props: { source: Source; choice: ReturnType<typeof useChoice>; se
         <NewScanner
           source={source}
           setup={setup}
+          another={another}
           add={add}
           existing={created}
           ranBefore={choice.ranBefore}
         />
       ) : (
-        <AddToScanner key={scanner.id} source={source} scanner={scanner} />
+        <AddToScanner
+          key={scanner.id}
+          source={source}
+          scanner={scanner}
+          setup={setup}
+          added={choice.added !== undefined}
+        />
       )}
     </>
   );
@@ -115,35 +144,44 @@ function Steps(props: { source: Source; choice: ReturnType<typeof useChoice>; se
 /** A failure goes above the steps that it is about, and waiting below them. */
 const ABOVE = new Set<string | undefined>(["failed", "missing"]);
 
-/** What the new scanner has shown, with the page's title for it. */
-function useStatus(source: Source, choice: ReturnType<typeof useChoice>, setup: Setup) {
-  const { created: scanner, shared } = choice;
+/** What the scanner that reads the source has shown, with the page's title for it. */
+function useStatus({ source, choice, setup, another }: Flow) {
+  const { created, added, after, shared } = choice;
+  const scanner = created ?? added;
   const { place, method } = setup;
   const product = useProduct(source.integration);
-  const { outcome, error } = useOutcome({ source, scanner, place, shared });
+  const { outcome, error } = useOutcome({ source, scanner, place, shared, after });
   const status =
     scanner === undefined || outcome === undefined ? null : (
-      <Status {...{ source, scanner, place, method, shared, outcome }} />
+      <Status {...{ source, scanner, place, method, shared, after, outcome }} />
     );
-  const setUp = outcome?.kind === "signed_in" || outcome?.kind === "done";
-  return { outcome, error, status, title: setUp ? `${product} is set up` : TITLE };
+  return { outcome, error, status, title: titleOf(outcome, product, another) };
 }
 
-/** The steps, with what the new scanner has shown. The steps go once it has signed in. */
+function titleOf(outcome: Outcome | undefined, product: string, another: boolean): string {
+  if (outcome?.kind === "signed_in" || outcome?.kind === "done") return `${product} is set up`;
+  return another ? "Connect another scanner" : TITLE;
+}
+
+/** The steps, with what the scanner has shown. The steps go once it has signed in. */
 function Choice({ source, scanners }: { source: Source; scanners: Scanner[] }) {
-  const choice = useChoice(source, scanners);
-  const setup = useSetup();
-  const { outcome, error, status, title } = useStatus(source, choice, setup);
+  const [params] = useSearchParams();
+  const another = params.has("another");
+  const choice = useChoice(source, scanners, another);
+  // A scanner beside Ilune is taken, as a rule, when the source has one already.
+  const setup = useSetup(another ? "server" : "docker");
+  const flow = { source, choice, setup, another };
+  const { outcome, error, status, title } = useStatus(flow);
   const above = ABOVE.has(outcome?.kind);
   return (
-    <SetupPage title={title}>
+    <SetupPage title={title} lede={another ? `For the source ${source.name}.` : undefined}>
       {error === null ? null : (
         <p className="problem" role="alert">
           Ilune could not load the scans, so it cannot show the result: {error.message}
         </p>
       )}
       {above ? status : null}
-      {isPast(outcome) ? null : <Steps source={source} choice={choice} setup={setup} />}
+      {isPast(outcome) ? null : <Steps {...flow} />}
       {above ? null : status}
     </SetupPage>
   );

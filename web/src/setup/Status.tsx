@@ -7,7 +7,7 @@ import { Command } from "@/setup/Command";
 import { SCRIPT } from "@/setup/DockerSteps";
 import type { Method } from "@/setup/credential";
 import { type Place, certificateName, entryKey } from "@/setup/file";
-import { type Outcome, type Run, isComplete, outcomeOf, runSince, unread } from "@/setup/outcome";
+import { type Outcome, type Run, isComplete, outcomeOf, ownRuns, unread } from "@/setup/outcome";
 import { RUN, Service, save } from "@/setup/ServerSteps";
 import { type Scanner, useLatestRuns, useScannerEntry, useScanners } from "@/sources/queries";
 import { areaLabel, reasonText, scheduleLabel } from "@/sources/vocabulary";
@@ -33,21 +33,24 @@ export interface Watched {
   place: Place;
   /** Whether another scanner reads the source already. */
   shared: boolean;
+  /** For a scanner that exists: the source's newest run when it took the source. */
+  after: string | undefined;
 }
 
 /**
  * The runs that can be this scanner's result, or undefined until they are read. Another
  * scanner's runs say nothing about this one, so those of a shared source are not read.
  */
-function useOwnRuns({ source, scanner, shared }: Watched) {
+function useOwnRuns({ source, scanner, shared, after }: Watched) {
+  const own = (runs: Run[]) => ownRuns(runs, scanner, after);
   const done = (runs: Run[]) => {
-    const run = runSince(runs, scanner?.created_at);
+    const [run] = own(runs);
     return run !== undefined && isComplete(run);
   };
   const wanted = scanner !== undefined && !shared;
   const runs = useLatestRuns(source.id, wanted, done);
   return {
-    list: wanted ? runs.data : [],
+    list: wanted ? runs.data && own(runs.data) : [],
     finished: wanted && done(runs.data ?? []),
     error: wanted && runs.data === undefined ? runs.error : null,
   };
@@ -55,13 +58,20 @@ function useOwnRuns({ source, scanner, shared }: Watched) {
 
 /** Watches what the scanner shows. Undefined until there is a scanner and its runs are read. */
 export function useOutcome(watched: Watched) {
-  const { source, scanner, place, shared } = watched;
+  const { source, scanner, place, shared, after } = watched;
   const { list, finished, error } = useOwnRuns(watched);
   useScanners({ watching: scanner !== undefined && !finished });
   const outcome =
     scanner === undefined || list === undefined
       ? undefined
-      : outcomeOf({ scanner, source: source.id, runs: list, pipeline: place === "ci", shared });
+      : outcomeOf({
+          scanner,
+          source: source.id,
+          runs: list,
+          pipeline: place === "ci",
+          shared,
+          existing: after !== undefined,
+        });
   return { outcome, error };
 }
 
@@ -149,13 +159,19 @@ function NewSecret({ place, variable }: { place: Place; variable: string }) {
 }
 
 /** What to do after a fix. */
-function Restart({ place }: { place: Place }) {
+function Restart({ place, existing = false }: { place: Place; existing?: boolean }) {
   if (place === "ci") return <p>Then run the pipeline again.</p>;
   if (place === "server") {
     return (
       <>
         <p>Then restart the scanner:</p>
         <Command text={RUN} />
+        {existing ? (
+          <>
+            <p>If it runs as a service, run:</p>
+            <Command text="sudo systemctl restart ilune-scanner" />
+          </>
+        ) : null}
       </>
     );
   }
@@ -221,7 +237,11 @@ function Failure(props: StatusProps & { result: string }) {
       <Notice title={title} warn>
         <p>{text}</p>
       </Notice>
-      {variable ? <NewSecret place={place} variable={variable} /> : <Restart place={place} />}
+      {variable ? (
+        <NewSecret place={place} variable={variable} />
+      ) : (
+        <Restart place={place} existing={props.after !== undefined} />
+      )}
       <FullError source={source} place={place} />
     </>
   );
@@ -260,22 +280,35 @@ function afterSignIn({ source, shared }: Watched): string {
   return "The first scan then starts by itself.";
 }
 
+/** What to start so that a result can come, and what follows. */
+function waitingFor(props: StatusProps): { title: string; text: string } {
+  if (props.place === "ci") {
+    return {
+      title: "Waiting for the pipeline to run",
+      text:
+        "Run the pipeline to test the connection. The result appears here when the scan is " +
+        "uploaded.",
+    };
+  }
+  const existing = props.after !== undefined;
+  const start = existing ? "Restart" : "Start";
+  return {
+    title: existing
+      ? `Waiting for ${props.scanner.name} to restart`
+      : "Waiting for the scanner to start",
+    text:
+      `${start} the scanner to test the connection. The result appears here. ` + afterSignIn(props),
+  };
+}
+
 function Waiting(props: StatusProps) {
-  const { place } = props;
-  const pipeline = place === "ci";
+  const { title, text } = waitingFor(props);
   return (
     <>
-      <Notice
-        title={pipeline ? "Waiting for the pipeline to run" : "Waiting for the scanner to start"}
-      >
-        <p>
-          {pipeline
-            ? "Run the pipeline to test the connection. The result appears here when the scan " +
-              "is uploaded."
-            : `Start the scanner to test the connection. The result appears here. ${afterSignIn(props)}`}
-        </p>
+      <Notice title={title}>
+        <p>{text}</p>
       </Notice>
-      <NoResult place={place} />
+      <NoResult place={props.place} />
     </>
   );
 }
@@ -301,7 +334,7 @@ function Testing(props: StatusProps) {
           restart the scanner.
         </p>
       </Notice>
-      <Restart place={place} />
+      <Restart place={place} existing={props.after !== undefined} />
       <FullError source={source} place={place} />
     </>
   );
@@ -448,7 +481,9 @@ export function Status(props: StatusProps) {
   return (
     <>
       <Result {...props} />
-      {isPast(props.outcome) && props.place === "server" ? <KeepRunning {...props} /> : null}
+      {isPast(props.outcome) && props.place === "server" && props.after === undefined ? (
+        <KeepRunning {...props} />
+      ) : null}
     </>
   );
 }

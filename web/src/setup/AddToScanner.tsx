@@ -1,55 +1,115 @@
-import { Link, useLocation } from "react-router";
+import { Link, useSearchParams, useLocation } from "react-router";
 
 import type { components } from "@/api/schema";
-import { useUpdateScanner } from "@/scans/queries";
-import { draftOf, settingsOf } from "@/scans/ScannerForm";
-import type { ConnectState } from "@/setup/ConnectPage";
-import { EntryBlock } from "@/setup/EntryBlock";
+import { useAddSourceToScanner } from "@/scans/queries";
+import { ExistingSteps } from "@/setup/ExistingSteps";
+import { Credential, Places, type Setup } from "@/setup/NewScanner";
+import { isGuid } from "@/setup/rules";
 import type { Scanner } from "@/sources/queries";
 
 type Source = components["schemas"]["Source"];
 
-/** Puts the source on a scanner's list, and shows the entry to add to that scanner's file. */
-export function AddToScanner({ source, scanner }: { source: Source; scanner: Scanner }) {
-  const state = useLocation().state as ConnectState | null;
-  const update = useUpdateScanner(scanner.id);
-  const draft = draftOf(scanner);
-  // Undefined for a scanner without an environment, which the API requires to save one.
-  const settings = settingsOf({ ...draft, sources: [...new Set([...draft.sources, source.id])] });
+/** Puts the source on the scanner's list, and keeps in the address that this page did. */
+function AddButton({ source, scanner }: { source: Source; scanner: Scanner }) {
+  const add = useAddSourceToScanner(scanner.id);
+  const [params, setParams] = useSearchParams();
+  const { state } = useLocation();
+  const press = () =>
+    add.mutate(source.id, {
+      onSuccess: ({ after }) => {
+        const next = new URLSearchParams(params);
+        next.set("existing", scanner.id);
+        next.set("after", after);
+        setParams(next, { replace: true, state });
+      },
+    });
+  // The API saves no scanner without an environment.
+  const unsaveable = !scanner.environment;
   return (
     <>
       <span className="inline">
         <button
           type="button"
           className="btn primary"
-          disabled={settings === undefined || update.isPending}
-          onClick={() => settings !== undefined && update.mutate(settings)}
+          disabled={unsaveable || add.isPending}
+          onClick={press}
         >
           Add to the scanner&apos;s list
         </button>
       </span>
-      {settings === undefined ? (
+      {unsaveable ? (
         <p className="note">
           Choose this scanner&apos;s environment on{" "}
           <Link to={`/scanners/${scanner.id}`}>its page</Link> first.
         </p>
       ) : null}
-      {update.isSuccess ? (
-        <p className="note">
-          {source.name} is on {update.data.name}&apos;s list. It shows as configured once that
-          scanner checks in with the entry below in its file.
-        </p>
-      ) : null}
-      {update.isError ? (
+      {add.isError ? (
         <p className="form-error" role="alert">
-          Not added: {update.error.message}
+          Not added: {add.error.message}
         </p>
       ) : null}
-      <p>
-        Add this entry under <code>sources:</code> in the scanner&apos;s <code>ilune.yaml</code>. It
-        names where the credential comes from, never the credential itself.
+    </>
+  );
+}
+
+/** The button, or once the source is on the list, what to change on the scanner. */
+function Listed(props: Parameters<typeof AddToScanner>[0] & { listed: boolean }) {
+  const { source, scanner, setup, added, listed } = props;
+  const id = setup.clientId.trim();
+  if (!added && !listed) return <AddButton source={source} scanner={scanner} />;
+  return (
+    <>
+      <p className="note">
+        <strong>{scanner.name}</strong>{" "}
+        {added
+          ? "already has its token, so you do not need a new one. Ilune now lets it read this " +
+            "source."
+          : "has this source on its list already."}
       </p>
-      <EntryBlock source={source} credentialType={state?.method} clientId={state?.clientId} />
+      {isGuid(id) ? (
+        <ExistingSteps
+          source={source}
+          scanner={scanner}
+          place={setup.place}
+          method={setup.method}
+          clientId={id}
+        />
+      ) : (
+        <p className="note">Enter the application (client) ID to get the source&apos;s entry.</p>
+      )}
+    </>
+  );
+}
+
+/** A scanner that exists: where it runs, the source on its list, and what to change there. */
+export function AddToScanner(props: {
+  source: Source;
+  scanner: Scanner;
+  setup: Setup;
+  /** Whether this page has just added the source. */
+  added: boolean;
+}) {
+  const { source, scanner, setup } = props;
+  const listed = scanner.sources.some((one) => one.id === source.id);
+  return (
+    <>
+      {setup.asked ? (
+        <Credential
+          integration={source.integration}
+          method={setup.method}
+          onMethod={setup.setMethod}
+          clientId={setup.clientId}
+          onClientId={setup.setClientId}
+        />
+      ) : null}
+      <Places
+        legend="Where does this scanner run?"
+        integration={source.integration}
+        federated={setup.federated}
+        place={setup.place}
+        onChange={setup.pick}
+      />
+      <Listed {...props} listed={listed} />
     </>
   );
 }
