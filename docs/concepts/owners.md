@@ -47,9 +47,9 @@ Identities owned exclusively by directory groups or by other service principals 
 `owner_disabled`, because Ilune evaluates account enablement on human user accounts only.
 
 Without `User.Read.All`, a scan cannot read whether an owner's account is enabled, so Ilune cannot
-tell which owners are disabled. The overview, the identities list and the reports then show
-**Unknown** or **At least** for disabled owners and name the permission. This changes with the next
-scan after you grant it.
+tell which owners are disabled. The overview and the identities list then show **Unknown** or
+**At least** for disabled owners. They and the reports name the permission. This changes with the
+next scan after you grant it.
 
 ## Audit human owners in the People view
 

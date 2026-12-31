@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useSearchParams } from "react-router";
 
+import type { components } from "@/api/schema";
 import {
   type Filters,
   type ListKey,
@@ -15,13 +16,7 @@ import {
 import { plural } from "@/identities/format";
 import { type SourceInfo, IdentityTable, nextOrdering } from "@/identities/IdentityTable";
 import { Legend } from "@/identities/Legend";
-import {
-  PAGE_SIZE,
-  type SourceHealth,
-  useIdentityFacets,
-  useIdentityPage,
-  useSheets,
-} from "@/identities/queries";
+import { PAGE_SIZE, useIdentityFacets, useIdentityPage, useSheets } from "@/identities/queries";
 import { type Sheet, SheetStrip } from "@/identities/SheetStrip";
 import {
   CHECKS,
@@ -34,11 +29,13 @@ import {
   kindInSentence,
   kindLabel,
 } from "@/identities/vocabulary";
-import { FlaggedNote } from "@/overview/CoverageNote";
+import { FlaggedNote, ownerStatesRead } from "@/overview/CoverageNote";
 import { useIdentityCounts } from "@/overview/queries";
 import { usePerson } from "@/people/queries";
 import { useDocumentTitle } from "@/screens/Screen";
 import { SearchIcon } from "@/shell/icons";
+
+type Health = components["schemas"]["Health"];
 
 const SEVERITY_WORDS: Record<string, string> = {
   high: "high",
@@ -209,9 +206,14 @@ function useSheetsData() {
         },
       ]),
     );
-    const unread = (health.data?.sources ?? []).filter((each) => each.owner_states_unread);
-    return { sheets, names, unread, health: health.data, integrations: integrations.data };
+    return { sheets, names, health: health.data, integrations: integrations.data };
   }, [sources.data, integrations.data, health.data, counts]);
+}
+
+/** The health of the sources the list shows, which the source filter may narrow. */
+function healthOf(health: Health | undefined, selected: string[]): Health | undefined {
+  if (health === undefined || selected.length === 0) return health;
+  return { ...health, sources: health.sources.filter((source) => selected.includes(source.id)) };
 }
 
 function Empty(props: { loading: boolean; filtered: boolean }) {
@@ -266,7 +268,8 @@ function Pager(props: {
 }
 
 /** A list of disabled owners may be short where their account states were not read. */
-function UnreadOwnersNote({ filters, unread }: { filters: Filters; unread: SourceHealth[] }) {
+function UnreadOwnersNote({ filters, health }: { filters: Filters; health: Health | undefined }) {
+  const unread = (health?.sources ?? []).filter((source) => source.owner_states_unread);
   const listed =
     filters.owner_state.includes("disabled") || filters.check.includes("owner_disabled");
   if (!listed || unread.length === 0) return null;
@@ -291,7 +294,8 @@ export function IdentitiesPage() {
   const [legendOpen, setLegendOpen] = useState(false);
   const page = useIdentityPage(filters, ordering, cursors.at(-1));
   const facets = useIdentityFacets(filters);
-  const { sheets, names, unread, health, integrations } = useSheetsData();
+  const { sheets, names, health, integrations } = useSheetsData();
+  const scoped = healthOf(health, filters.source_id);
   const kinds = useKinds(sheets);
   const ownerName = usePerson(filters.owner).data?.display_name;
 
@@ -315,7 +319,7 @@ export function IdentitiesPage() {
         <Legend
           facets={facets.data}
           sheets={sheets}
-          ownersRead={unread.length === 0}
+          ownersRead={ownerStatesRead(scoped)}
           filters={filters}
           onToggle={(key: ListKey, value) => apply(toggle(filters, key, value as never))}
           onUnverified={() => apply({ ...filters, unverified: !filters.unverified })}
@@ -339,8 +343,8 @@ export function IdentitiesPage() {
             <LegendToggle open={legendOpen} onToggle={() => setLegendOpen(!legendOpen)} />
           </div>
           <Sentence total={total} words={describe(filters, names, ownerName)} />
-          <UnreadOwnersNote filters={filters} unread={unread} />
-          <FlaggedNote health={health} integrations={integrations} />
+          <UnreadOwnersNote filters={filters} health={scoped} />
+          <FlaggedNote health={scoped} integrations={integrations} />
           {page.isError ? (
             <p className="problem" role="alert">
               Ilune could not load the identities: {page.error.message} Try again in a moment.

@@ -654,3 +654,36 @@ describe("the list when a source did not read whether owners' accounts are enabl
     expect(screen.queryByText(missing)).toBeNull();
   });
 });
+
+const disabledOwners = () => screen.getByRole("button", { name: /^Owner disabled/ });
+
+const READ = "aaaaaaaa-1111-4111-8111-111111111111";
+const UNREAD = "bbbbbbbb-1111-4111-8111-111111111111";
+
+describe("what the list says of owners' account states", () => {
+  const [first] = HEALTH.sources;
+  const two = {
+    ...HEALTH,
+    sources: [
+      { ...first, id: READ, name: "read tenant" },
+      { ...first, id: UNREAD, name: "unread tenant", owner_states_unread: true },
+    ],
+  };
+  it("does not count disabled owners as known when health cannot be loaded", async () => {
+    renderApp("/identities", {
+      controlPlane: controlPlane({
+        routes: { "GET /health": { status: 500, body: { title: "Internal error" } } },
+      }),
+    });
+    await waitFor(() => expect(disabledOwners()).toHaveTextContent(/Unknown|At least/));
+  });
+
+  it("leaves out the sources that the source filter leaves out", async () => {
+    renderApp(`/identities?source_id=${READ}&owner_state=disabled`, {
+      controlPlane: controlPlane({ health: two }),
+    });
+    await waitFor(() => expect(disabledOwners()).not.toHaveTextContent(/Unknown|At least/));
+    expect(screen.queryByText(/so this list may miss identities/)).toBeNull();
+    expect(screen.queryByText(/“Nothing flagged” includes/)).toBeNull();
+  });
+});

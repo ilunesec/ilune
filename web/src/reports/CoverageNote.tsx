@@ -34,7 +34,10 @@ function areasGap(source: ReportCoverage): string | undefined {
   ]);
 }
 
-/** Says why a source is not complete. The control plane's `complete` flag decides. */
+/**
+ * Says why a source's rows may be missing. The control plane's `complete` flag decides, apart
+ * from unread owners' account states, which it does not cover.
+ */
 function gapOf(source: ReportCoverage): string | undefined {
   const owners = ownerGap(source.owner_states_unread);
   if (source.complete) return owners;
@@ -42,7 +45,7 @@ function gapOf(source: ReportCoverage): string | undefined {
   return joinGaps([why ?? "not complete", owners]);
 }
 
-/** Each source any report calls not complete, once, with every reason a report gave. */
+/** Each source any report has a gap for, once, with every reason a report gave. */
 function gapsOf(reports: Report[]): Gap[] {
   const gaps = new Map<string, { source: ReportCoverage; reasons: Set<string> }>();
   for (const source of reports.flatMap((report) => report.coverage ?? [])) {
