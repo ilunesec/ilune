@@ -72,7 +72,8 @@ function describe(summaries: IdentitySummary[], loaded: Loaded) {
   const health = loaded.health.find((each) => each.id === summary.source_id);
   const integration = loaded.integrations.find((each) => each.id === source?.integration);
   const own = summaries.map((each) => each.source_id);
-  const gaps = grantGaps(loaded, own, []);
+  // A kind that holds no grants must not turn unknown over another source's grant areas.
+  const gaps = KINDS_WITHOUT_GRANTS.has(summary.kind) ? [] : grantGaps(loaded, own, []);
   if (health === undefined || integration === undefined || gaps === undefined) return undefined;
   const usageKnown = summaries.some((each) => each.usage.known);
   const reads = readsUse(summary.kind, integration);

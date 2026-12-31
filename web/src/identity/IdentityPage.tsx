@@ -239,6 +239,7 @@ function GraphPanel({ layout, detail, overview, relationships, object, notRun }:
     grantsIn: relationships.grantsIn,
     effectiveAccess: detail.effective_access,
     findings: detail.findings,
+    accessComplete: overview.accessComplete,
     notRun,
   });
   return <Lineage graph={graph} />;
@@ -370,6 +371,7 @@ function Detail(props: { id: string; detail: IdentityDetail; summary: IdentitySu
   const coverage = useGrantsCoverage(
     detail.summaries.map((each) => each.source_id),
     [...relationships.grantsOut, ...relationships.grantsIn],
+    layoutOf(summary.kind, summary.record_type) !== "resource",
   );
   const checks = useChecksNotRun();
   const notRun = checks(

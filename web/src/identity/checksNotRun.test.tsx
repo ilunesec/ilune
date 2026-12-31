@@ -70,6 +70,9 @@ interface Page {
   findings?: object[];
   unit?: string;
   health?: { status: number; body?: unknown };
+  /** More sources than the identity's own, and the settings of its own. */
+  sources?: object[];
+  config?: object;
   tab?: string;
 }
 
@@ -90,11 +93,12 @@ function page(options: Page) {
     controlPlane: fakeControlPlane({
       "GET /me": reply({ kind: "user", name: "Priya Nair", role: "operator" }),
       "GET /sources": reply([
+        ...(options.sources ?? []),
         {
           id: TENANT,
           name: "contoso tenant",
           integration: "entra",
-          config: {},
+          config: options.config ?? {},
           enabled: true,
           created_at: "2026-10-01T00:00:00Z",
         },
@@ -376,6 +380,19 @@ describe("a stored entry when the coverage cannot be loaded", () => {
     page({
       summary: { record_type: "secret_entry", kind: "azure.key_vault_secret" },
       health: { status: 503 },
+      tab: "issues",
+    });
+    expect(await screen.findByText("Nothing flagged in the last scan.")).toBeVisible();
+    expect(screen.queryByText(NOT_RUN)).toBeNull();
+  });
+});
+
+describe("an app registration beside a source Ilune cannot read the coverage of", () => {
+  it("has no unknown check, because it holds no grants", async () => {
+    page({
+      summary: { kind: "entra.application" },
+      sources: [{ id: "other", integration: "azure", config: { tenant_id: "t1" } }],
+      config: { tenant_id: "t1" },
       tab: "issues",
     });
     expect(await screen.findByText("Nothing flagged in the last scan.")).toBeVisible();

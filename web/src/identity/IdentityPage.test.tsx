@@ -747,6 +747,49 @@ describe("a storage account's page", () => {
 });
 
 describe("a storage account's page when not everything was read", () => {
+  it("is not short over grant areas of its tenant that cannot grant on it", async () => {
+    const azure = sourceOf(SUBSCRIPTIONS, "contoso subscriptions", "azure", "t1");
+    const directory = sourceOf(TENANT, "contoso tenant", "entra", "t1");
+    const roles = {
+      ...entraWithGrants,
+      id: "azure",
+      units: [areaUnit("role_assignments", ["relationship"])],
+    };
+    renderApp(`/identities/${ACCOUNT}?tab=access`, {
+      controlPlane: controlPlane({
+        ...accountRoutes,
+        "GET /sources": [azure, directory],
+        "GET /integrations": [roles, entraWithGrants],
+        "GET /health": {
+          database: {},
+          scheduler: {},
+          api_tokens: {},
+          sources: [
+            healthOf(SUBSCRIPTIONS, "azure", "role_assignments", true),
+            healthOf(TENANT, "entra", "app_permissions", false),
+          ],
+        },
+        [`GET /identities/${ACCOUNT}`]: {
+          ...accountRoutes[`GET /identities/${ACCOUNT}`],
+          summaries: [{ ...accountSummary, source_id: SUBSCRIPTIONS }],
+        },
+      }),
+    });
+    expect(await screen.findByText("Ilune found no grant that lets anyone in.")).toBeVisible();
+    expect(screen.queryByText(/may be incomplete/)).toBeNull();
+  });
+
+  it("shows unknown, not none, on the graph when a grant area was not read", async () => {
+    renderApp(`/identities/${ACCOUNT}?tab=graph`, {
+      controlPlane: controlPlane({
+        "GET /integrations": [entraWithGrants],
+        "GET /health": tenantHealth(false),
+        ...accountRoutes,
+      }),
+    });
+    expect(await screen.findByRole("button", { name: /^Roles: Unknown/ })).toBeVisible();
+  });
+
   it("does not say that nothing lets anyone in while the coverage loads", async () => {
     let release: (() => void) | undefined;
     const held = new Promise<void>((resolve) => {
@@ -1404,5 +1447,27 @@ describe("the access to an entry whose inherited access was not read", () => {
 
   it("never shows zero", async () => {
     expect(within(await entry([])).getByText("Unknown")).toBeVisible();
+  });
+});
+
+describe("the graph's empty boxes when access was not all read", () => {
+  it("does not say an identity has no access", async () => {
+    renderApp(`/identities/${APP}?tab=graph`, { controlPlane: withGrants([]) });
+    expect(await screen.findByRole("button", { name: /^Access: Unknown/ })).toBeVisible();
+  });
+
+  it("does not say nobody has access to an entry whose inherited access was not read", async () => {
+    const detail = entryRoutes[`GET /identities/${SECRET}`];
+    renderApp(`/identities/${SECRET}?tab=graph`, {
+      controlPlane: controlPlane({
+        ...entryRoutes,
+        [`GET /identities/${SECRET}`]: {
+          ...detail,
+          inherited_access_unread: true,
+          effective_access: [],
+        },
+      }),
+    });
+    expect(await screen.findByRole("button", { name: /^Has access: Unknown/ })).toBeVisible();
   });
 });

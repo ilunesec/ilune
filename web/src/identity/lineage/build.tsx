@@ -232,6 +232,8 @@ export interface GraphData {
   /** An entry's effective access. Undefined if Ilune did not compute it. */
   effectiveAccess: EntryAccess[] | undefined;
   findings: Finding[];
+  /** False if the access may be larger than what Ilune holds. */
+  accessComplete: boolean;
   /** The checks that did not run. Undefined while that loads. */
   notRun: CheckNotRun[] | undefined;
 }
@@ -242,6 +244,18 @@ const usedFact = (summary: IdentitySummary) =>
     : summary.usage.last_used_at === undefined
       ? "No use in window"
       : formatDate(summary.usage.last_used_at);
+
+/** An identity with no recorded grant has none only if every grant area was read. */
+function noGrantNode(complete: boolean): GraphNode {
+  return {
+    id: "g0",
+    kind: "Access",
+    value: complete ? "None recorded" : "Unknown",
+    dashed: true,
+    icon: <GrantIcon />,
+    details: <p>{complete ? "No grant from it is recorded." : MAY_BE_MORE}</p>,
+  };
+}
 
 /** Owners and the ways it signs in are on the left. What it can reach is on the right. */
 export function identityGraph(data: GraphData): Graph {
@@ -277,17 +291,7 @@ export function identityGraph(data: GraphData): Graph {
     direction: "out",
     nodes: data.grantsOut.map(grantNode),
   };
-  if (reach.nodes.length === 0)
-    reach.nodes = [
-      {
-        id: "g0",
-        kind: "Access",
-        value: "None recorded",
-        dashed: true,
-        icon: <GrantIcon />,
-        details: <p>No grant from it is recorded.</p>,
-      },
-    ];
+  if (reach.nodes.length === 0) reach.nodes = [noGrantNode(data.accessComplete)];
   return {
     self: selfNode(data),
     facts: [
@@ -359,7 +363,7 @@ export function entryGraph(data: GraphData): Graph {
     id: "effectiveAccess",
     title: "Has access",
     direction: "in",
-    nodes: accessNodes(data.effectiveAccess, data.summary.kind),
+    nodes: accessNodes(data),
   };
   return {
     self: selfNode(data),
@@ -373,11 +377,22 @@ export function entryGraph(data: GraphData): Graph {
  * Shows who has access, that nobody does, or that Ilune did not compute it. Unknown is never
  * shown as none.
  */
-function accessNodes(access: EntryAccess[] | undefined, entryKind: string): GraphNode[] {
+function accessNodes({ effectiveAccess: access, summary, accessComplete }: GraphData) {
   if (access === undefined) return [ACCESS_UNKNOWN];
-  if (access.length === 0) return [NO_ACCESS];
-  return access.map((entry, n) => granteeNode(entry, n, entryKind));
+  if (access.length === 0) return [accessComplete ? NO_ACCESS : NOT_ALL_READ];
+  return access.map((entry, n) => granteeNode(entry, n, summary.kind));
 }
+
+const MAY_BE_MORE = "Some areas that hold grants were not read, so there may be access.";
+
+const NOT_ALL_READ: GraphNode = {
+  id: "r0",
+  kind: "Has access",
+  value: "Unknown",
+  dashed: true,
+  icon: <PersonIcon width="16" height="16" />,
+  details: <p>{MAY_BE_MORE}</p>,
+};
 
 const ACCESS_UNKNOWN: GraphNode = {
   id: "r0",
@@ -478,11 +493,14 @@ export function resourceGraph(data: GraphData): Graph {
       {
         id: "r0",
         kind: "Roles",
-        value: "None on the account",
+        value: data.accessComplete ? "None on the account" : "Unknown",
         dashed: true,
         icon: <GrantIcon />,
         details: (
-          <p>Roles on its resource group or subscription also reach it but are not listed yet.</p>
+          <p>
+            {data.accessComplete ? "" : `${MAY_BE_MORE} `}
+            Roles on its resource group or subscription also reach it but are not listed yet.
+          </p>
         ),
       },
     ];

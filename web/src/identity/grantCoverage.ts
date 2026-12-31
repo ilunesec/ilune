@@ -11,11 +11,13 @@ import { areaList } from "@/sources/vocabulary";
  * The sources whose scans may record the identity's grants. These are its own sources, the
  * sources of the grants shown and any other source of the same tenant. Another integration, such
  * as Azure's role assignments, may grant to the identity without recording anything else about
- * it.
+ * it. A resource gets no grant from the rest of its tenant, such as an Entra ID role on a
+ * storage account, so it asks for its own sources only.
  */
-function grantSources(sources: Source[], own: string[], grants: ApiRecord[]) {
+function grantSources(sources: Source[], own: string[], grants: ApiRecord[], tenantWide = true) {
   const ids = new Set([...own, ...grants.map((grant) => grant.source_id)]);
-  const tenants = new Set(sources.filter((source) => ids.has(source.id)).map(tenantOf));
+  const mine = sources.filter((source) => tenantWide && ids.has(source.id));
+  const tenants = new Set(mine.map(tenantOf));
   tenants.delete(undefined);
   return {
     sources: sources.filter((source) => ids.has(source.id) || tenants.has(tenantOf(source))),
@@ -50,8 +52,9 @@ export function grantGaps(
   loaded: Loaded,
   own: string[],
   grants: ApiRecord[],
+  tenantWide?: boolean,
 ): GrantGap[] | undefined {
-  const relevant = grantSources(loaded.sources, own, grants);
+  const relevant = grantSources(loaded.sources, own, grants, tenantWide);
   if (relevant.missing) return undefined;
   const gaps: GrantGap[] = [];
   for (const source of relevant.sources) {
@@ -64,8 +67,13 @@ export function grantGaps(
   return gaps;
 }
 
-function coverageOf(loaded: Loaded, own: string[], grants: ApiRecord[]): GrantsCoverage {
-  const gaps = grantGaps(loaded, own, grants);
+function coverageOf(
+  loaded: Loaded,
+  own: string[],
+  grants: ApiRecord[],
+  tenantWide: boolean,
+): GrantsCoverage {
+  const gaps = grantGaps(loaded, own, grants, tenantWide);
   if (gaps === undefined) return { read: "unknown" };
   const unread = gaps.map(
     ({ source, units }) => `${areaList(source.integration, units)} in ${source.name}`,
@@ -96,8 +104,12 @@ export function useLoaded(): Loaded | "failed" | undefined {
  * the sources, health and integrations load. A source missing from the health, or an integration
  * Ilune does not know, makes it unknown, never read.
  */
-export function useGrantsCoverage(own: string[], grants: ApiRecord[]): GrantsCoverage | undefined {
+export function useGrantsCoverage(
+  own: string[],
+  grants: ApiRecord[],
+  tenantWide: boolean,
+): GrantsCoverage | undefined {
   const loaded = useLoaded();
   if (loaded === undefined) return undefined;
-  return loaded === "failed" ? { read: "unknown" } : coverageOf(loaded, own, grants);
+  return loaded === "failed" ? { read: "unknown" } : coverageOf(loaded, own, grants, tenantWide);
 }
