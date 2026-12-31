@@ -288,8 +288,13 @@ function NoResult({ place }: { place: Place }) {
   );
 }
 
+/** Ilune refuses the scans of a disabled source, also one that a pipeline uploads. */
+const DISABLED =
+  "This source is disabled, so Ilune does not scan it. You can enable it on its page.";
+
 /** What follows a sign-in that works: a source may be read already, or have no schedule. */
 function afterSignIn({ source, shared }: Watched): string {
+  if (!source.enabled) return DISABLED;
   if (source.schedule?.enabled === false) {
     return "This source has no scheduled scans. You can request one on its page.";
   }
@@ -407,6 +412,7 @@ function NotRead({ run, integration }: { run: Run; integration: string }) {
 }
 
 function nextScan({ source, place }: StatusProps): string {
+  if (!source.enabled) return DISABLED;
   if (place === "ci") return "Ilune scans this source each time the pipeline runs.";
   if (source.schedule?.enabled !== true) return "This source has no scheduled scans.";
   return `Ilune scans this source ${scheduleLabel(source.schedule.interval_hours).toLowerCase()}.`;

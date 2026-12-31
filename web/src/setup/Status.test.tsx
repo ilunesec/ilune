@@ -22,6 +22,7 @@ interface World {
   others?: object[];
   runs?: object[];
   schedule?: object;
+  disabled?: boolean;
   runsError?: string;
   role?: string;
 }
@@ -93,7 +94,7 @@ function plane(world: World) {
         name: "contoso",
         integration,
         config: {},
-        enabled: true,
+        enabled: world.disabled !== true,
         schedule: world.schedule ?? { enabled: true, interval_hours: 24 },
       },
     }),
@@ -282,6 +283,15 @@ describe("a scan that another scanner may have run", () => {
 
 describe("a source that the first scan does not follow", () => {
   const off = { enabled: false, interval_hours: 24 };
+
+  it.each([
+    ["before the sign-in", {}],
+    ["after the first scan", { runs: [run("complete")] }],
+  ])("is not promised a scan while it is disabled, %s", async (_, world) => {
+    open({ ...world, disabled: true });
+    expect(await screen.findByText(/This source is disabled/)).toBeVisible();
+    expect(screen.queryByText(/first scan then starts|scans this source every/)).toBeNull();
+  });
 
   it("is not promised a scan when its schedule is off", async () => {
     open({ schedule: off });
