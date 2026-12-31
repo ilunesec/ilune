@@ -31,12 +31,15 @@ const entra = {
   ],
 };
 
+/** What a release lists besides Entra ID. */
+const azure = { ...entra, id: "azure", display_name: "Microsoft Azure", units: [] };
+
 type Overrides = Record<string, Parameters<typeof fakeControlPlane>[0][string]>;
 
 function plane(overrides: Overrides = {}) {
   return fakeControlPlane({
     "GET /me": { status: 200, body: operator },
-    "GET /integrations": { status: 200, body: [entra] },
+    "GET /integrations": { status: 200, body: [azure, entra] },
     "GET /scanners": { status: 200, body: [] },
     "POST /sources": { status: 201, body: { id: SOURCE, name: "contoso", integration: "entra" } },
     [`GET /sources/${SOURCE}`]: {
