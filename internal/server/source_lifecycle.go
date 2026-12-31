@@ -14,7 +14,6 @@ import (
 	"github.com/ilunesec/ilune/internal/apiserver"
 	"github.com/ilunesec/ilune/internal/findings"
 	"github.com/ilunesec/ilune/internal/ingest"
-	"github.com/ilunesec/ilune/internal/store"
 	"github.com/ilunesec/ilune/internal/store/db"
 )
 
@@ -60,32 +59,6 @@ func (h *handlers) storeSource(
 		})
 	})
 	return source, err
-}
-
-// insertSource fails if the name is taken or another source covers the same
-// system.
-func (h *handlers) insertSource(
-	ctx context.Context, q *db.Queries, params db.CreateSourceParams,
-) (uuid.UUID, error) {
-	other, err := h.sourceForSystem(ctx, q, params)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	if other != "" {
-		return uuid.Nil, badRequestError{
-			message: fmt.Sprintf("source %q already covers this system", other),
-		}
-	}
-	id, err := q.CreateSource(ctx, params)
-	switch {
-	case store.ViolatesUnique(err, "sources_name"):
-		return uuid.Nil, badRequestError{
-			message: fmt.Sprintf("a source named %q already exists", params.Name),
-		}
-	case store.ViolatesUnique(err, "sources_system"):
-		return uuid.Nil, badRequestError{message: "another source already covers this system"}
-	}
-	return id, err
 }
 
 // UpdateSource implements apiserver.StrictServerInterface.

@@ -58,8 +58,30 @@ func principalFrom(ctx context.Context) access.Principal {
 	return p
 }
 
-// badRequestError is for invalid input. Its message is safe to return.
-type badRequestError struct{ message string }
+// badRequestError is for invalid input. Its message and fields are safe to
+// return.
+type badRequestError struct {
+	message string
+	fields  []apiserver.FieldError
+}
+
+// problemFields is nil for a refusal about no field, so the response leaves it
+// out.
+func (e badRequestError) problemFields() *[]apiserver.FieldError {
+	if len(e.fields) == 0 {
+		return nil
+	}
+	return &e.fields
+}
+
+// refusedFields refuses the fields of a form. The message is all their details.
+func refusedFields(fields ...apiserver.FieldError) badRequestError {
+	details := make([]string, len(fields))
+	for i, field := range fields {
+		details[i] = field.Detail
+	}
+	return badRequestError{message: strings.Join(details, "; "), fields: fields}
+}
 
 func (e badRequestError) Error() string { return e.message }
 
@@ -246,6 +268,7 @@ func (h *handlers) writeError(w http.ResponseWriter, r *http.Request, err error)
 		status, title = http.StatusRequestEntityTooLarge, "Request too large"
 	case errors.As(err, &bad):
 		status, title, detail = http.StatusBadRequest, "Bad request", bad.message
+		problem.Errors = bad.problemFields()
 	case answersAsBusy(err):
 		h.logger.Warn("request over its database time limit", "method", r.Method,
 			"path", r.URL.Path, "error", err)

@@ -95,8 +95,7 @@ func CheckSubscriptions(integration, subscriptions string) error {
 	}
 	for id := range strings.SplitSeq(subscriptions, ",") {
 		id = strings.TrimSpace(id)
-		// The API joins problems with "; ". If an item contained "; ", the web
-		// app would show one problem as two.
+		// A semicolon is a likely wrong separator, so the error says which to use.
 		if strings.Contains(id, ";") {
 			return errors.New(settingSubscriptions + " must separate subscription IDs with " +
 				"commas, not semicolons")

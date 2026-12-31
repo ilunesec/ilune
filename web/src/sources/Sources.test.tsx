@@ -704,7 +704,12 @@ describe("Add a source the control plane refuses", () => {
       controlPlane: addPlane({
         "POST /sources": {
           status: 400,
-          body: { title: "Bad request", status: 400, detail: tenantProblem },
+          body: {
+            title: "Bad request",
+            status: 400,
+            detail: tenantProblem,
+            errors: [{ field: "tenant_id", detail: tenantProblem }],
+          },
         },
       }),
     });
@@ -729,7 +734,12 @@ describe("Add a source the control plane refuses", () => {
         "GET /integrations": { status: 200, body: [entra, azure] },
         "POST /sources": {
           status: 400,
-          body: { title: "Bad request", status: 400, detail: "tenant_id must be the tenant ID" },
+          body: {
+            title: "Bad request",
+            status: 400,
+            detail: "tenant_id must be the tenant ID",
+            errors: [{ field: "tenant_id", detail: "tenant_id must be the tenant ID" }],
+          },
         },
       }),
     });
@@ -741,7 +751,7 @@ describe("Add a source the control plane refuses", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("keeps a problem about no one setting in the form's message", async () => {
+  it("keeps a problem that no field shows in the form's message", async () => {
     renderApp("/sources/new", {
       controlPlane: addPlane({
         "POST /sources": {
@@ -750,6 +760,10 @@ describe("Add a source the control plane refuses", () => {
             title: "Bad request",
             status: 400,
             detail: 'tenant_id must be the tenant ID; client_secret is not a setting of "entra"',
+            errors: [
+              { field: "tenant_id", detail: "tenant_id must be the tenant ID" },
+              { field: "client_secret", detail: 'client_secret is not a setting of "entra"' },
+            ],
           },
         },
       }),
@@ -762,6 +776,31 @@ describe("Add a source the control plane refuses", () => {
     expect(screen.getByLabelText(/^Tenant ID/)).toHaveAccessibleDescription(
       "tenant_id must be the tenant ID",
     );
+  });
+});
+
+describe("Add a source for a system that Ilune reads already", () => {
+  it("shows the conflict on the setting, which its text does not start with", async () => {
+    const taken = 'source "contoso" already covers this system';
+    renderApp("/sources/new", {
+      controlPlane: addPlane({
+        "POST /sources": {
+          status: 400,
+          body: {
+            title: "Bad request",
+            status: 400,
+            detail: taken,
+            errors: [{ field: "tenant_id", detail: taken, source: { id: "s1", name: "contoso" } }],
+          },
+        },
+      }),
+    });
+    await fillIn();
+    await userEvent.click(screen.getByRole("button", { name: "Create source" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Not created: correct the setting marked above.",
+    );
+    expect(screen.getByLabelText(/^Tenant ID/)).toHaveAccessibleDescription(taken);
   });
 });
 
@@ -787,7 +826,12 @@ describe("Add an Azure source the control plane refuses", () => {
           posted = await request.json();
           return {
             status: 400,
-            body: { title: "Bad request", status: 400, detail: subscriptionsProblem },
+            body: {
+              title: "Bad request",
+              status: 400,
+              detail: subscriptionsProblem,
+              errors: [{ field: "subscriptions", detail: subscriptionsProblem }],
+            },
           };
         },
       }),

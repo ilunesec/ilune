@@ -19,7 +19,6 @@ import (
 
 	"github.com/ilunesec/ilune/internal/access"
 	"github.com/ilunesec/ilune/internal/apiserver"
-	"github.com/ilunesec/ilune/internal/ingest"
 	"github.com/ilunesec/ilune/internal/store/db"
 	"github.com/ilunesec/ilune/sdk"
 )
@@ -120,7 +119,9 @@ func (h *handlers) CreateSource(
 ) (apiserver.CreateSourceResponseObject, error) {
 	body := request.Body
 	if body == nil || strings.TrimSpace(body.Name) == "" || len(body.Name) > maxNameLength {
-		return nil, badRequestError{message: "name is required and must be at most 200 characters"}
+		return nil, refusedFields(apiserver.FieldError{
+			Field: fieldName, Detail: "name is required and must be at most 200 characters",
+		})
 	}
 	if err := h.checkConfig(body.Integration, body.Config); err != nil {
 		return nil, err
@@ -141,22 +142,6 @@ func (h *handlers) CreateSource(
 	return apiserver.CreateSource201JSONResponse(source), err
 }
 
-// sourceForSystem returns the name of a source for the same system, if any. The
-// order of list settings does not matter.
-func (h *handlers) sourceForSystem(
-	ctx context.Context, q *db.Queries, params db.CreateSourceParams,
-) (string, error) {
-	meta, ok := h.connectors(params.Integration)
-	if !ok {
-		return "", fmt.Errorf("integration %q has no metadata", params.Integration)
-	}
-	var system map[string]string
-	if err := json.Unmarshal(params.Config, &system); err != nil {
-		return "", fmt.Errorf("read the new source's settings: %w", err)
-	}
-	return ingest.SourceForSystem(ctx, q, meta, system)
-}
-
 // A source may only have the integration's settings, with all required ones.
 func (h *handlers) checkConfig(integration string, config map[string]string) error {
 	meta, ok := h.connectors(integration)
@@ -164,26 +149,32 @@ func (h *handlers) checkConfig(integration string, config map[string]string) err
 		return noSuchIntegration(integration)
 	}
 	declared := map[string]bool{}
-	var problems []string
+	var problems []apiserver.FieldError
 	for _, field := range meta.Config {
 		declared[field.Name] = true
 		if field.Required && field.Default == "" && config[field.Name] == "" {
-			problems = append(problems, fmt.Sprintf("%s is required (%s)", field.Name, field.Help))
+			problems = append(problems, apiserver.FieldError{
+				Field: field.Name, Detail: fmt.Sprintf("%s is required (%s)", field.Name, field.Help),
+			})
 		}
 	}
 	problems = append(problems, undeclared(integration, config, declared)...)
 	problems = append(problems, azureProblems(integration, config)...)
 	if len(problems) > 0 {
-		return badRequestError{message: strings.Join(problems, "; ")}
+		return refusedFields(problems...)
 	}
 	return nil
 }
 
-func undeclared(id string, config map[string]string, declared map[string]bool) []string {
-	var problems []string
+func undeclared(
+	id string, config map[string]string, declared map[string]bool,
+) []apiserver.FieldError {
+	var problems []apiserver.FieldError
 	for _, name := range slices.Sorted(maps.Keys(config)) {
 		if !declared[name] {
-			problems = append(problems, fmt.Sprintf("%s is not a setting of integration %q", name, id))
+			problems = append(problems, apiserver.FieldError{
+				Field: name, Detail: fmt.Sprintf("%s is not a setting of integration %q", name, id),
+			})
 		}
 	}
 	return problems

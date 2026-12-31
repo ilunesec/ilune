@@ -1301,6 +1301,12 @@ type ChangeEventEvent string
 // CheckId defines model for CheckId.
 type CheckId string
 
+// ConflictingSource The source that has this name or reads this system. Absent when the problem is not a conflict, or the other source was added at the same moment.
+type ConflictingSource struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
 // CreatedAPIToken defines model for CreatedAPIToken.
 type CreatedAPIToken struct {
 	CreatedAt time.Time          `json:"created_at"`
@@ -1481,6 +1487,17 @@ type EventPage struct {
 
 	// NextBeforeId Pass as before_id to get the next page. Absent on the last page.
 	NextBeforeId *int64 `json:"next_before_id,omitempty"`
+}
+
+// FieldError defines model for FieldError.
+type FieldError struct {
+	Detail string `json:"detail"`
+
+	// Field name, or the name of a setting in config.
+	Field string `json:"field"`
+
+	// Source The source that has this name or reads this system. Absent when the problem is not a conflict, or the other source was added at the same moment.
+	Source *ConflictingSource `json:"source,omitempty"`
 }
 
 // Finding defines model for Finding.
@@ -2000,6 +2017,9 @@ type PingReply struct {
 // Problem defines model for Problem.
 type Problem struct {
 	Detail *string `json:"detail,omitempty"`
+
+	// Errors For a refused new source, the problem of each field, so that a form can show each one where it was typed. The detail is one text for people: it joins refused settings, but names only the first conflict.
+	Errors *[]FieldError `json:"errors,omitempty"`
 
 	// RunId For a refused scan, the source's run that has not finished.
 	RunId  *openapi_types.UUID `json:"run_id,omitempty"`
