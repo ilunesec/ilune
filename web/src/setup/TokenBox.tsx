@@ -32,7 +32,7 @@ function Token({ token }: { token: CreatedToken }) {
         <button type="button" className="btn" aria-pressed={shown} onClick={() => setShown(!shown)}>
           {shown ? "Hide" : "Show"}
         </button>
-        <CopyButton value={token.token} />
+        <CopyButton value={token.token} className="btn primary" />
       </div>
       <p className="muted">Expires {formatDateTime(token.expires_at)}.</p>
     </>

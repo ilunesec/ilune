@@ -134,7 +134,13 @@ function useEntry(source: Source, place: Place, method: Method, clientId: string
 }
 
 /** The steps for one place, once the file can be written. */
-function Steps(props: { source: Source; place: Place; method: Method; clientId: string }) {
+function Steps(props: {
+  source: Source;
+  place: Place;
+  method: Method;
+  clientId: string;
+  ranBefore: boolean;
+}) {
   const { source, place } = props;
   const { apiBase } = useServices().config;
   const address = apiBase || window.location.origin;
@@ -158,6 +164,7 @@ function Steps(props: { source: Source; place: Place; method: Method; clientId: 
       certificate={certificate}
       secretEnv={entry.data.secret_env}
       integration={source.integration}
+      ranBefore={props.ranBefore}
     />
   );
 }
@@ -177,6 +184,8 @@ export function NewScanner(props: {
   source: Source;
   add: ReturnType<typeof useAddScanner>;
   existing: Scanner | undefined;
+  /** Whether the workspace has a scanner besides the one that this page creates. */
+  ranBefore: boolean;
 }) {
   const { source } = props;
   const { asked, method, setMethod, clientId, setClientId } = useCredential();
@@ -201,19 +210,21 @@ export function NewScanner(props: {
         place={place}
         onChange={setPicked}
       />
-      {place === "docker" ? (
+      {place === "docker" && props.ranBefore ? (
         <p className="note">
           Only one scanner can run in Docker with Ilune. If one runs there already, these steps
-          replace its file. If the script asks{" "}
-          <code>deploy/scanner/ilune.yaml is different from that file. Replace it? [y/N]</code>,
-          answering <code>y</code> replaces that scanner. If it asks{" "}
-          <code>Scanner token is saved. Press Enter to keep it, or paste a new one:</code>, paste
-          the new token.
+          replace it.
         </p>
       ) : null}
       <TokenBox source={source} add={props.add} existing={props.existing} />
       {isGuid(id) ? (
-        <Steps source={source} place={place} method={method} clientId={id} />
+        <Steps
+          source={source}
+          place={place}
+          method={method}
+          clientId={id}
+          ranBefore={props.ranBefore}
+        />
       ) : (
         <p className="note">Enter the application (client) ID to get the scanner&apos;s file.</p>
       )}
