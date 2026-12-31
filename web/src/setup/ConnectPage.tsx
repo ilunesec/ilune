@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 
 import type { components } from "@/api/schema";
-import { useUpdateScanner } from "@/scans/queries";
-import { draftOf, settingsOf } from "@/scans/ScannerForm";
+import { useAddScanner } from "@/scans/queries";
+import { AddToScanner } from "@/setup/AddToScanner";
+import { NewScanner } from "@/setup/NewScanner";
 import { SetupPage } from "@/setup/SetupPage";
-import { EntryBlock } from "@/setup/EntryBlock";
 import { type Scanner, useScanners, useSource } from "@/sources/queries";
 
 type Source = components["schemas"]["Source"];
@@ -16,116 +16,92 @@ export interface ConnectState {
   clientId: string;
 }
 
-function Picker({ source, scanners }: { source: Source; scanners: Scanner[] }) {
-  const [picked, setPicked] = useState("");
-  const update = useUpdateScanner(picked);
-  const scanner = scanners.find((one) => one.id === picked);
-  const draft = scanner === undefined ? undefined : draftOf(scanner);
-  // Undefined for a scanner without an environment, which the API requires to save one.
-  const settings =
-    draft === undefined
-      ? undefined
-      : settingsOf({ ...draft, sources: [...new Set([...draft.sources, source.id])] });
+const NEW = "new";
+
+function Which(props: {
+  scanners: Scanner[];
+  picked: string;
+  locked: boolean;
+  onPick: (picked: string) => void;
+}) {
+  const choices = [
+    ...props.scanners.map((scanner) => ({ id: scanner.id, name: scanner.name })),
+    { id: NEW, name: "A new scanner" },
+  ];
   return (
-    <div className="form">
-      <label>
-        Scanner that scans it
-        <small>
-          Ilune adds the source to this scanner&apos;s list, so its uploads of the source are
-          accepted.
-        </small>
-        <select
-          value={picked}
-          disabled={update.isPending}
-          onChange={(event) => {
-            update.reset();
-            setPicked(event.currentTarget.value);
-          }}
-        >
-          <option value="" disabled>
-            Choose a scanner
-          </option>
-          {scanners.map((one) => (
-            <option key={one.id} value={one.id}>
-              {one.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <span className="inline">
-        <button
-          type="button"
-          className="btn primary"
-          disabled={settings === undefined || update.isPending}
-          onClick={() => settings !== undefined && update.mutate(settings)}
-        >
-          Add to the scanner&apos;s list
-        </button>
-      </span>
-      {scanner !== undefined && settings === undefined ? (
-        <p className="note">
-          Choose this scanner&apos;s environment on{" "}
-          <Link to={`/scanners/${scanner.id}`}>its page</Link> first.
-        </p>
-      ) : null}
-      {update.isSuccess ? (
-        <p className="note">
-          {source.name} is on {update.data.name}&apos;s list. It shows as configured once that
-          scanner checks in with the entry below in its file.
-        </p>
-      ) : null}
-      {update.isError ? (
-        <p className="form-error" role="alert">
-          Not added: {update.error.message}
-        </p>
-      ) : null}
-    </div>
+    <fieldset className="choose" disabled={props.locked}>
+      <legend>Which scanner will read this source?</legend>
+      {choices.map((choice) => (
+        <label key={choice.id}>
+          <input
+            type="radio"
+            name="scanner"
+            checked={props.picked === choice.id}
+            onChange={() => props.onPick(choice.id)}
+          />
+          <span>{choice.name}</span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
-function ScannerChoice({ source }: { source: Source }) {
-  const scanners = useScanners();
-  if (scanners.data === undefined) {
-    return scanners.isError ? (
-      <p className="problem" role="alert">
-        Ilune could not load the scanners: {scanners.error.message}
-      </p>
-    ) : (
-      <p className="nogap">Loading scanners…</p>
-    );
-  }
-  const active = scanners.data.filter((scanner) => scanner.retired_at === undefined);
-  if (active.length > 0) return <Picker source={source} scanners={active} />;
+/** The scanner that this page creates, or created before a reload, as the address says. */
+function useNewScanner(active: Scanner[]) {
+  const [params] = useSearchParams();
+  // Held by the page, so that the token stays while the list reloads with the new scanner.
+  const add = useAddScanner();
+  const created = active.find((scanner) => scanner.id === params.get("scanner"));
+  return { add, created, settled: add.data !== undefined || created !== undefined };
+}
+
+/** A scanner that exists is offered first, also when the picked one has been retired since. */
+function choiceOf(picked: string | undefined, active: Scanner[]): string {
+  const listed = picked === NEW || active.some((one) => one.id === picked);
+  return (listed ? picked : active[0]?.id) ?? NEW;
+}
+
+function Choice({ source, scanners }: { source: Source; scanners: Scanner[] }) {
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const active = scanners.filter((scanner) => scanner.retired_at === undefined);
+  const { add, created, settled } = useNewScanner(active);
+  const choice = choiceOf(picked, active);
+  const scanner = settled ? undefined : active.find((one) => one.id === choice);
+  const own = add.data?.scanner.id ?? created?.id;
   return (
-    <p className="note">
-      <strong>No scanner yet.</strong> Nothing may scan {source.name} until a scanner&apos;s list
-      holds it. <Link to="/scans?add=scanner">Add a scanner</Link>
-    </p>
+    <>
+      {settled || active.length === 0 ? null : (
+        <Which scanners={active} picked={choice} locked={add.isPending} onPick={setPicked} />
+      )}
+      {scanner === undefined ? (
+        <NewScanner
+          source={source}
+          add={add}
+          existing={created}
+          ranBefore={active.some((one) => one.id !== own)}
+        />
+      ) : (
+        <AddToScanner key={scanner.id} source={source} scanner={scanner} />
+      )}
+    </>
   );
 }
 
 function Connect({ id }: { id: string }) {
   const source = useSource(id);
-  const state = useLocation().state as ConnectState | null;
-  if (source.data === undefined) {
-    return source.isError ? (
+  const scanners = useScanners();
+  const failed = source.isError ? source : scanners.isError ? scanners : undefined;
+  if (source.data !== undefined && scanners.data !== undefined) {
+    return <Choice source={source.data} scanners={scanners.data} />;
+  }
+  if (failed !== undefined) {
+    return (
       <p className="problem" role="alert">
-        Ilune could not load the source: {source.error.message}
+        Ilune could not load the {failed === source ? "source" : "scanners"}: {failed.error.message}
       </p>
-    ) : (
-      <p className="nogap">Loading the source…</p>
     );
   }
-  return (
-    <>
-      <ScannerChoice source={source.data} />
-      <p>
-        Add this entry under <code>sources:</code> in the scanner&apos;s <code>ilune.yaml</code>. It
-        names where the credential comes from, never the credential itself.
-      </p>
-      <EntryBlock source={source.data} credentialType={state?.method} clientId={state?.clientId} />
-    </>
-  );
+  return <p className="nogap">Loading…</p>;
 }
 
 /** Connects a scanner to a source that was just set up. */
