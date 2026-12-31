@@ -234,6 +234,7 @@ describe("an identity's page", () => {
     renderApp(`/identities/${APP}`, { controlPlane: plane });
     expect(await screen.findByText(/in contoso tenant/)).toBeVisible();
     await waitFor(() => expect(requested(plane)).toContain("/api/v1/health"));
+    expect(requested(plane)).toContain("/api/v1/integrations");
     expect(requested(plane)).toContain("/api/v1/sources");
   });
 
@@ -709,6 +710,18 @@ describe("a storage account's page", () => {
     expect(within(ways).getByText(/either key gives full access/)).toBeVisible();
     expect(within(ways).getByText("No lifetime limit set")).toBeVisible();
     expect(screen.queryByRole("tab", { name: /Credentials/ })).toBeNull();
+  });
+
+  it("says its access list may be short when a grant area was not read", async () => {
+    renderApp(`/identities/${ACCOUNT}?tab=access`, {
+      controlPlane: controlPlane({
+        "GET /integrations": [entraWithGrants],
+        "GET /health": tenantHealth(false),
+        ...routes,
+      }),
+    });
+    expect(await screen.findByText(/This list may be incomplete/)).toBeVisible();
+    expect(screen.getByText(/among the access it could read/)).toBeVisible();
   });
 
   it("does not show zero roles when its relationships could not be loaded", async () => {

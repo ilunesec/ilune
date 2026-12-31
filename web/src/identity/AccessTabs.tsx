@@ -366,14 +366,20 @@ export function EffectiveAccessTab(props: {
   rule: string;
   /** Whether the latest scan could not read the access inherited from above the store. */
   inheritedUnread?: boolean;
+  /** For a resource, whose grants no server field says were all read. */
+  coverage?: GrantsCoverage | undefined;
 }) {
   const earlier = props.effectiveAccess.filter((grantee) => grantee.earlier === true).length;
+  const { coverage } = props;
+  const partial =
+    props.inheritedUnread === true || (coverage !== undefined && coverage.read !== "all");
   return (
     <section className="d-sec">
       {props.inheritedUnread === true ? <InheritedUnread earlier={earlier} /> : null}
+      {coverage === undefined ? null : <GrantsGap coverage={coverage} />}
       {props.effectiveAccess.length === 0 ? (
         <p className="nogap">
-          {props.inheritedUnread === true
+          {partial
             ? "Ilune found no grant that lets anyone in among the access it could read."
             : "Ilune found no grant that lets anyone in."}
         </p>

@@ -207,6 +207,7 @@ function AccessPanel(data: PanelData) {
     <EffectiveAccessTab
       effectiveAccess={resourceAccess(relationships.grantsIn)}
       rule={RULES.resource}
+      coverage={coverage}
     />
   );
 }

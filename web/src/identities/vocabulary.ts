@@ -29,10 +29,10 @@ export const CHECKS: Record<CheckId, { severity: Severity; text: string }> = {
 };
 
 /** The checks in legend order: high first, then by name as the API lists them. */
+export const CHECK_ORDER = Object.keys(CHECKS) as CheckId[];
+
 /** For an identity with no finding that had checks which did not run. */
 export const NOT_ALL_RUN = "Nothing flagged, some checks not run";
-
-export const CHECK_ORDER = Object.keys(CHECKS) as CheckId[];
 
 /** Plain names for the kinds the integrations record. An unknown kind shows as recorded. */
 const KIND_LABELS: Record<string, string> = {

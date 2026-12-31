@@ -613,3 +613,17 @@ describe("the identities list's checks not run", () => {
     await waitFor(() => expect(within(row as HTMLElement).getByText(text)).toBeVisible());
   });
 });
+
+describe("the identities list's credentials of an unverified record", () => {
+  it.each([
+    [2, "At least 2 credentials"],
+    [0, "Unknown"],
+  ])("says so for %i credentials", async (count, text) => {
+    const identity = { ...billing, unverified: true, credentials: { count } };
+    renderApp("/identities", {
+      controlPlane: controlPlane({ identities: () => ({ identities: [identity], total: 1 }) }),
+    });
+    const row = (await screen.findByRole("link", { name: "billing-api" })).closest("tr");
+    expect(within(row as HTMLElement).getByText(text)).toBeVisible();
+  });
+});
