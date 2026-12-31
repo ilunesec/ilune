@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -116,6 +116,31 @@ describe("Connect a scanner with one that exists", () => {
       `/scanners/${SCANNER}`,
     );
     expect(await add()).toBeDisabled();
+  });
+});
+
+describe("the choice of scanner", () => {
+  it("is held while a new one is created", async () => {
+    renderApp(fromSetup, {
+      controlPlane: plane({ "POST /scanners": () => new Promise<never>(() => undefined) }),
+    });
+    await userEvent.click(await screen.findByRole("radio", { name: "A new scanner" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create token" }));
+    expect(screen.getByRole("radio", { name: "ci-runner" })).toBeDisabled();
+  });
+
+  it("goes back to the first one when the chosen scanner is gone", async () => {
+    const other = { ...scanner, id: OLD, name: "nightly" };
+    let listed = [scanner, other];
+    const { client } = renderApp(PATH, {
+      controlPlane: plane({ "GET /scanners": () => ({ status: 200, body: listed }) }),
+    });
+    await userEvent.click(await screen.findByRole("radio", { name: "nightly" }));
+    listed = [scanner];
+    await client.invalidateQueries({ queryKey: ["scanners"] });
+    await waitFor(() => expect(screen.queryByRole("radio", { name: "nightly" })).toBeNull());
+    expect(screen.getByRole("radio", { name: "ci-runner" })).toBeChecked();
+    expect(await add()).toBeVisible();
   });
 });
 

@@ -18,13 +18,18 @@ export interface ConnectState {
 
 const NEW = "new";
 
-function Which(props: { scanners: Scanner[]; picked: string; onPick: (picked: string) => void }) {
+function Which(props: {
+  scanners: Scanner[];
+  picked: string;
+  locked: boolean;
+  onPick: (picked: string) => void;
+}) {
   const choices = [
     ...props.scanners.map((scanner) => ({ id: scanner.id, name: scanner.name })),
     { id: NEW, name: "A new scanner" },
   ];
   return (
-    <fieldset className="choose">
+    <fieldset className="choose" disabled={props.locked}>
       <legend>Which scanner will read this source?</legend>
       {choices.map((choice) => (
         <label key={choice.id}>
@@ -50,17 +55,22 @@ function useNewScanner(active: Scanner[]) {
   return { add, created, settled: add.data !== undefined || created !== undefined };
 }
 
+/** A scanner that exists is offered first, also when the picked one has been retired since. */
+function choiceOf(picked: string | undefined, active: Scanner[]): string {
+  const listed = picked === NEW || active.some((one) => one.id === picked);
+  return (listed ? picked : active[0]?.id) ?? NEW;
+}
+
 function Choice({ source, scanners }: { source: Source; scanners: Scanner[] }) {
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const active = scanners.filter((scanner) => scanner.retired_at === undefined);
   const { add, created, settled } = useNewScanner(active);
-  // A scanner that exists is offered first.
-  const choice = picked ?? active[0]?.id ?? NEW;
+  const choice = choiceOf(picked, active);
   const scanner = settled ? undefined : active.find((one) => one.id === choice);
   return (
     <>
       {settled || active.length === 0 ? null : (
-        <Which scanners={active} picked={choice} onPick={setPicked} />
+        <Which scanners={active} picked={choice} locked={add.isPending} onPick={setPicked} />
       )}
       {scanner === undefined ? (
         <NewScanner source={source} add={add} existing={created} />
