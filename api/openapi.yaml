@@ -841,11 +841,14 @@ paths:
         the credential, so the settings it cannot know are placeholders such as
         "<application (client) ID>", which ilune validate warns about and a scan
         refuses until they are replaced; a secret is named by an environment
-        variable of the source's own, never written. Refused with 400 for a
-        credential type the integration does not take, or none given when the
-        integration recommends none (only Entra and Azure do); the problem lists
-        the types it takes. Refused with 409 when the source's settings give no
-        host, or cannot be written into the file as they are.
+        variable of the source's own, never written. A caller that knows the
+        client ID, the certificate's path or the token's variable gives it, and
+        it replaces the placeholder. Refused with 400 for a credential type the
+        integration does not take, or none given when the integration recommends
+        none (only Entra and Azure do); the problem lists the types it takes.
+        Also refused with 400 for a value that the credential type does not take
+        or that has a character it may not. Refused with 409 when the source's
+        settings give no host, or cannot be written into the file as they are.
       parameters:
         - { $ref: "#/components/parameters/Id" }
         - name: credential_type
@@ -853,6 +856,25 @@ paths:
           description: >-
             The credential type; by default, the one the integration recommends, if any.
           schema: { type: string, pattern: "^[a-z][a-z0-9_]*$", maxLength: 64 }
+        - name: client_id
+          in: query
+          description: >-
+            The application (client) ID, for a credential type of Microsoft Entra ID
+            that takes one. A GUID.
+          schema:
+            type: string
+            pattern: "^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"
+        - name: certificate_file
+          in: query
+          description: >-
+            Where the scanner reads the certificate, for client_certificate.
+          schema: { type: string, pattern: "^[A-Za-z0-9._/-]+$", maxLength: 255 }
+        - name: token_env
+          in: query
+          description: >-
+            The variable that holds a token the platform issued, for workload_identity
+            and other types that read one. Without it, the entry reads a token_file.
+          schema: { type: string, pattern: "^[A-Za-z_][A-Za-z0-9_]*$", maxLength: 128 }
       responses:
         "200":
           description: The entry
@@ -2570,6 +2592,11 @@ components:
         entry:
           type: string
           description: The entry as YAML, its key first, to paste under sources.
+        secret_env:
+          type: string
+          description: >-
+            The variable that the entry reads the secret from, such as the one to
+            set on the scanner. Absent for a credential type that reads none.
 
     Schedule:
       type: object
