@@ -160,6 +160,16 @@ describe("the Entra ID setup page", () => {
 });
 
 describe("the Entra ID form", () => {
+  it("creates one source however fast Next is clicked, and holds the fields", async () => {
+    const control = plane({ "POST /sources": () => new Promise<never>(() => undefined) });
+    renderApp(PATH, { controlPlane: control });
+    await fillIn();
+    await userEvent.dblClick(next());
+    expect(await screen.findByRole("button", { name: "Creating…" })).toBeDisabled();
+    expect(nameField()).toBeDisabled();
+    expect(posts(control)).toHaveLength(1);
+  });
+
   it("shows each empty field's problem below it, and sends nothing", async () => {
     const control = plane();
     renderApp(PATH, { controlPlane: control });

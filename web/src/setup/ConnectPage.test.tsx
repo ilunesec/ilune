@@ -20,6 +20,26 @@ const scanner = {
   scan_requests: [],
 };
 
+const ENTRY = `GET /sources/${SOURCE}/scanner-entry`;
+
+const entryOf = (type: string) => ({
+  status: 200,
+  body: {
+    credential_type: type,
+    credential_types: ["azure_cli", "client_secret"],
+    entry: `entry of ${type}`,
+  },
+});
+
+/** A reply that the test sends when it wants to. */
+function held<T>() {
+  let send: ((value: T) => void) | undefined;
+  const promise = new Promise<T>((done) => {
+    send = done;
+  });
+  return { promise, resolve: (value: T) => send?.(value) };
+}
+
 type Overrides = Record<string, Parameters<typeof fakeControlPlane>[0][string]>;
 
 function plane(overrides: Overrides = {}) {
@@ -103,7 +123,47 @@ describe("Connect a scanner", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add to the scanner's list" }));
     expect(choice).toBeDisabled();
   });
+});
 
+describe("the entry on Connect a scanner", () => {
+  it("keeps the type picker and the last entry when another type fails", async () => {
+    renderApp(PATH, {
+      controlPlane: plane({
+        [ENTRY]: (request) =>
+          new URL(request.url).searchParams.has("credential_type")
+            ? { status: 400, body: { title: "Bad request", status: 400, detail: "no such type" } }
+            : entryOf("azure_cli"),
+      }),
+    });
+    await userEvent.selectOptions(
+      await screen.findByLabelText(/^Credential type/),
+      "client_secret",
+    );
+    expect(await screen.findByText(/could not write the entry for client_secret/)).toBeVisible();
+    expect(screen.getByLabelText(/^Credential type/)).toBeVisible();
+    expect(screen.getByText("entry of azure_cli")).toBeVisible();
+  });
+
+  it("offers no Copy while the entry shown is the previous type's", async () => {
+    const { promise: slow, resolve: answer } = held<ReturnType<typeof entryOf>>();
+    renderApp(PATH, {
+      controlPlane: plane({
+        [ENTRY]: (request) =>
+          new URL(request.url).searchParams.has("credential_type") ? slow : entryOf("azure_cli"),
+      }),
+    });
+    await userEvent.selectOptions(
+      await screen.findByLabelText(/^Credential type/),
+      "client_secret",
+    );
+    expect(await screen.findByText(/Writing the entry for client_secret/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+    answer(entryOf("client_secret"));
+    expect(await screen.findByRole("button", { name: "Copy" })).toBeVisible();
+  });
+});
+
+describe("Connect a scanner when something is wrong", () => {
   it("says why the list was not changed", async () => {
     renderApp(PATH, {
       controlPlane: plane({

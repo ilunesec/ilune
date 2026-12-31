@@ -5,7 +5,7 @@ import type { components } from "@/api/schema";
 import { useUpdateScanner } from "@/scans/queries";
 import { draftOf, settingsOf } from "@/scans/ScannerForm";
 import { SetupPage } from "@/setup/SetupPage";
-import { EntryBlock } from "@/sources/PasteStep";
+import { EntryBlock } from "@/setup/EntryBlock";
 import { type Scanner, useScanners, useSource } from "@/sources/queries";
 
 type Source = components["schemas"]["Source"];
