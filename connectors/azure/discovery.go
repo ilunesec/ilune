@@ -1,16 +1,12 @@
 package azure
 
 import (
-	"context"
-	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 
 	"github.com/ilunesec/ilune/record"
-	"github.com/ilunesec/ilune/sdk/fetch"
 )
 
 // subscription is the part of a Resource Manager subscription that Ilune uses.
@@ -144,36 +140,4 @@ func (s *scan) readVaults(subscription string) ([]vault, error) {
 	}
 	slices.SortFunc(list, func(a, b vault) int { return strings.Compare(a.ID, b.ID) })
 	return list, err
-}
-
-// probe asks a vault for one item, to see whether Ilune has access. It gives up
-// after probeLimit, so that a vault that does not answer holds up no other.
-func (s *scan) probe(v vault, object string) error {
-	host, err := s.vaultHost(v)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(s.Ctx, s.probeLimit)
-	defer cancel()
-	// status and code are those of the last answer that was not successful.
-	var status int
-	var code string
-	client := *s.client
-	client.Classify = func(got int, body []byte) int {
-		status, code = got, innerCode(body)
-		return got
-	}
-	var page struct{}
-	_, err = client.Get(ctx,
-		"https://"+host+"/"+object+"?api-version="+vaultAPIVersion+"&maxresults=1", &page)
-	switch {
-	case err == nil:
-		return nil
-	case status == http.StatusForbidden:
-		return &refusedError{err: err, code: code}
-	case status != 0 && errors.Is(err, context.DeadlineExceeded):
-		// The limit passed while waiting to try again, so the answer stands.
-		return &fetch.StatusError{Status: status, Path: host + "/" + object}
-	}
-	return err
 }

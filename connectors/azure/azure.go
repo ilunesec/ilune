@@ -53,17 +53,19 @@ const (
 	configTenantID       = "tenant_id"
 	configSubscriptions  = "subscriptions"
 	// maxParallelChecks limits the requests that Check has in flight. A check
-	// asks a few lists of each subscription and three things of each vault.
-	// Azure allows 250 reads at once for each subscription of Resource Manager,
-	// and 20,000 vault requests in 10 seconds for each subscription. 16 at a
-	// time stay under both, even if each request takes only 10 ms.
+	// asks a few lists of each subscription, and three lists and two items of
+	// each vault. Azure allows 250 reads at once for each subscription of
+	// Resource Manager, and 20,000 vault requests in 10 seconds for each
+	// subscription. 16 at a time stay under both, even if each request takes
+	// only 10 ms.
 	// https://learn.microsoft.com/azure/azure-resource-manager/management/
 	// request-limits-and-throttling
 	// https://learn.microsoft.com/azure/key-vault/general/service-limits
 	maxParallelChecks = 16
-	// vaultProbeLimit is how long Check waits for one vault. A vault answers in
-	// well under a second, and without a limit one that does not answer would be
-	// tried 5 times for 60 seconds each.
+	// vaultProbeLimit is how long Check waits for one kind of object of a
+	// vault: its list and one item. A vault answers in well under a second, and
+	// without a limit one that does not answer would be tried 5 times for 60
+	// seconds each.
 	vaultProbeLimit = 30 * time.Second
 
 	managementHost = "management.azure.com"

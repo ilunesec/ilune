@@ -544,11 +544,10 @@ type vaultExpect struct {
 // advice.
 func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 	const (
-		rbacRefused   = "insufficient for vaults using Azure RBAC: assign Key Vault Reader"
-		policyRefused = "insufficient for vaults using access policies: add an access policy"
-		rbacUnknown   = "undetermined for vaults using Azure RBAC"
-		secretsAdvice = "with secrets/list, or switch them to Azure RBAC"
-		keysAdvice    = "with keys/list and keys/get, or switch them to Azure RBAC"
+		rbacRefused   = "uses Azure RBAC. Assign Key Vault Reader"
+		policyRefused = "uses access policies. Add one with"
+		secretsAdvice = "with secrets/list, or switch the vault to Azure RBAC"
+		keysAdvice    = "with keys/list and keys/get, or switch the vault to Azure RBAC"
 		docs          = "see docs/connect/azure.md"
 		notAccepted   = "Azure did not accept the access token"
 		forbidden     = http.StatusForbidden
@@ -569,7 +568,7 @@ func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 			policy: vaultExpect{
 				sdk.AccessInsufficient,
 				[]string{policyRefused, secretsAdvice, docs},
-				[]string{"Key Vault Reader", "Azure RBAC:"},
+				[]string{"Key Vault Reader"},
 			},
 			rbac: ok,
 		},
@@ -580,7 +579,7 @@ func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 			rbac: vaultExpect{
 				sdk.AccessInsufficient,
 				[]string{rbacRefused, docs},
-				[]string{"add an access policy", "access policies"},
+				[]string{"access polic"},
 			},
 		},
 		{
@@ -594,8 +593,8 @@ func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 			fail: map[string]int{policyVault + "secrets": http.StatusUnauthorized},
 			policy: vaultExpect{
 				sdk.AccessInsufficient,
-				[]string{"insufficient for vaults using access policies: " + notAccepted},
-				[]string{"add an access policy"},
+				[]string{notAccepted},
+				[]string{"Add one with"},
 			},
 			rbac: ok,
 		},
@@ -603,7 +602,7 @@ func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 			name: "RBAC vault unknown", unitID: UnitCertificates,
 			fail:   map[string]int{rbacVault + "certificates": http.StatusNotFound},
 			policy: ok,
-			rbac:   vaultExpect{sdk.AccessUndetermined, []string{rbacUnknown}, []string{docs}},
+			rbac:   vaultExpect{sdk.AccessUndetermined, []string{"HTTP 404"}, []string{docs}},
 		},
 	}
 	for _, tt := range tests {
@@ -645,7 +644,9 @@ func checkVault(
 	if got.Access != want.access {
 		t.Errorf("%s = %s (%s), want %s", unit, got.Access, got.Detail, want.access)
 	}
-	if want.access == sdk.AccessSufficient && got.Detail != "" {
+	// A readable vault has a note only if something was not tried in it.
+	if want.access == sdk.AccessSufficient && len(want.detail) == 0 && got.Detail != "" &&
+		!strings.HasPrefix(got.Detail, "there is no ") {
 		t.Errorf("%s detail = %q, want none when the vault is readable", unit, got.Detail)
 	}
 	for _, text := range want.detail {

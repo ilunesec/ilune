@@ -2,9 +2,9 @@ package azure
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/ilunesec/ilune/record"
@@ -13,9 +13,10 @@ import (
 )
 
 // Check implements sdk.Connector. It reads the first page of each list in every
-// subscription, and asks every vault for one secret, key and certificate. No
-// answer is taken from another vault, because each vault has its own roles,
-// access policies and firewall.
+// subscription. It asks every vault for its secrets, keys and certificates, and
+// for the details of one key and one certificate. No answer is taken from
+// another vault, because each vault has its own roles, access policies and
+// firewall.
 func (c *Connector) Check(ctx context.Context, req sdk.Request) ([]sdk.Prediction, error) {
 	s, err := c.newScan(ctx, req, nil)
 	if err != nil {
@@ -28,15 +29,15 @@ func (c *Connector) Check(ctx context.Context, req sdk.Request) ([]sdk.Predictio
 	})
 	probes := vaultProbes(lists)
 	inParallel(ctx, len(probes), func(i int) {
-		probes[i].err = s.probe(probes[i].vault, probes[i].collection.object)
+		probes[i].details, probes[i].err = s.probe(probes[i].vault, probes[i].collection)
 	})
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	predictions := []sdk.Prediction{predict(discoveryUnit, listErr)}
-	answers := map[record.Unit]error{}
+	answers := map[record.Unit]vaultProbe{}
 	for _, p := range probes {
-		answers[vaultUnit(p.collection.unitID, p.vault)] = p.err
+		answers[vaultUnit(p.collection.unitID, p.vault)] = p
 	}
 	for i, sub := range subscriptions {
 		predictions = append(predictions, predictSubscription(sub.ID, lists[i], answers)...)
@@ -104,13 +105,6 @@ func (s *scan) askLists(id string) listAnswers {
 	return answers
 }
 
-// vaultProbe is one kind of object to ask one vault for, and its answer.
-type vaultProbe struct {
-	vault      vault
-	collection collection
-	err        error
-}
-
 func vaultProbes(lists []listAnswers) []vaultProbe {
 	var probes []vaultProbe
 	for _, list := range lists {
@@ -129,7 +123,7 @@ func vaultProbes(lists []listAnswers) []vaultProbe {
 // cannot be listed, there are no units for single vaults, and the prediction
 // for the vaults unit says why.
 func predictSubscription(
-	id string, list listAnswers, answers map[record.Unit]error,
+	id string, list listAnswers, answers map[record.Unit]vaultProbe,
 ) []sdk.Prediction {
 	predictions := make([]sdk.Prediction, 0, len(unitPlan))
 	for _, step := range unitPlan {
@@ -142,8 +136,7 @@ func predictSubscription(
 		default:
 			for _, v := range list.vaults {
 				unit := vaultUnit(step.contents.unitID, v)
-				predictions = append(predictions, vaultPrediction(unit, v.Properties.RBAC,
-					*step.contents, answers[unit]))
+				predictions = append(predictions, vaultPrediction(unit, answers[unit]))
 			}
 		}
 	}
@@ -173,81 +166,71 @@ func worse(a, b sdk.Prediction) bool {
 	return rank[a.Access] > rank[b.Access]
 }
 
-// The inner error codes of a refused Key Vault request that Microsoft
-// documents. A vault with access policies answers AccessDenied, and an Azure
-// RBAC vault ForbiddenByRbac.
-// https://learn.microsoft.com/azure/key-vault/general/common-error-codes
-const (
-	codeFirewall     = "ForbiddenByFirewall"
-	codeByRBAC       = "ForbiddenByRbac"
-	codeAccessDenied = "AccessDenied"
-)
-
-// refusedError is a vault's 403 with its inner error code, which says why.
-type refusedError struct {
-	err  error
-	code string
-}
-
-func (e *refusedError) Error() string { return e.err.Error() }
-func (e *refusedError) Unwrap() error { return e.err }
-
-// innerCode reads only the inner error code of a Key Vault error. The message
-// beside it is never read, so that it cannot reach any output.
-func innerCode(body []byte) string {
-	var failure struct {
-		Error struct {
-			Inner struct {
-				Code string `json:"code"`
-			} `json:"innererror"`
-		} `json:"error"`
-	}
-	if json.Unmarshal(body, &failure) != nil {
-		return ""
-	}
-	return failure.Error.Inner.Code
-}
-
 // vaultPrediction says whether one vault can be read, and if not, what to do.
-// The two permission models need different fixes, because a vault with access
-// policies ignores Azure roles and an Azure RBAC vault ignores access policies.
-func vaultPrediction(unit record.Unit, rbac bool, c collection, err error) sdk.Prediction {
-	prediction := predict(unit, err)
-	if prediction.Access == sdk.AccessSufficient {
+func vaultPrediction(unit record.Unit, p vaultProbe) sdk.Prediction {
+	prediction := predict(unit, p.err)
+	rbac, c := p.vault.Properties.RBAC, p.collection
+	switch {
+	case prediction.Access == sdk.AccessSufficient:
+		prediction.Detail = detailsNote(p.details, rbac, c)
 		return prediction
-	}
-	model := "access policies"
-	fix := "add an access policy with " + c.policy + ", or switch them to Azure RBAC"
-	if rbac {
-		model = "Azure RBAC"
-		fix = "assign Key Vault Reader on the vaults or their subscription"
-	}
-	reason := prediction.Detail
-	if fetch.HasStatus(err, http.StatusForbidden) {
-		reason = refusedFix(err, fix)
+	case fetch.HasStatus(p.err, http.StatusForbidden):
+		prediction.Detail = refusedAdvice(p.err, rbac, c)
 	}
 	if prediction.Access == sdk.AccessInsufficient {
-		reason += "; see docs/connect/azure.md"
+		prediction.Detail += "; see docs/connect/azure.md"
 	}
-	prediction.Detail = string(prediction.Access) + " for vaults using " + model + ": " + reason
 	return prediction
 }
 
-// refusedFix says what to do about a vault's 403. fix is the advice for a
-// missing permission.
-func refusedFix(err error, fix string) string {
+// detailsNote says what a readable area still lacks. A scan marks the area
+// complete and warns if it cannot read the details, so the access stays
+// sufficient.
+func detailsNote(details detailsRead, rbac bool, c collection) string {
+	switch details {
+	case detailsRefused:
+		fix := roleAdvice
+		if !rbac {
+			fix = "this vault uses access policies. Add " + c.object + "/get to the scanner's policy"
+		}
+		return "the names can be read, but not the details: " + fix + "; see docs/connect/azure.md"
+	case detailsUntried:
+		return "there is no " + strings.TrimSuffix(c.object, "s") +
+			" to read the details of, so reading the details was not tried"
+	case detailsNotLacking:
+	}
+	return ""
+}
+
+// roleAdvice and policyAdvice say how to give the missing permission. The two
+// permission models need different fixes, because a vault with access policies
+// ignores Azure roles and an Azure RBAC vault ignores access policies.
+const roleAdvice = "this vault uses Azure RBAC. Assign Key Vault Reader on it or on its " +
+	"subscription"
+
+func policyAdvice(c collection) string {
+	return "this vault uses access policies. Add one with " + c.policy +
+		", or switch the vault to Azure RBAC"
+}
+
+// refusedAdvice says what to do about a vault's 403.
+func refusedAdvice(err error, rbac bool, c collection) string {
+	fix := policyAdvice(c)
+	if rbac {
+		fix = roleAdvice
+	}
 	var refused *refusedError
 	errors.As(err, &refused)
 	switch {
 	case refused == nil:
 	case refused.code == codeFirewall:
-		return "the vault's firewall refused the scanner: allow its address, or run it in a " +
+		return "the vault's firewall refused the scanner. Allow its address, or run it in a " +
 			"network that the vault accepts. The permissions could not be tried"
 	case refused.code == codeByRBAC, refused.code == codeAccessDenied:
 		return fix
 	}
-	return fix + ", or allow the scanner in the vault's firewall. Azure did not say why it " +
-		"refused"
+	return "Ilune could not tell whether it is the permission or the firewall: " + fix +
+		". Also check that the vault's firewall allows the scanner"
 }
 
 // noAnswer says what to do about each cause of a request that got no answer.

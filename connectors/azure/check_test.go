@@ -22,6 +22,7 @@ import (
 // addVault adds a vault on its own host, with the content of shared-kv.
 func addVault(f *fakeAzure, name string) {
 	f.fixture.Data[name] = f.fixture.Data["shared-kv"]
+	f.fixture.Items[name] = f.fixture.Items["shared-kv"]
 	f.fixture.Vaults = append(f.fixture.Vaults, json.RawMessage(`{
 		"id": "/subscriptions/`+testSubscription+
 		`/resourceGroups/more/providers/Microsoft.KeyVault/vaults/`+name+`",
@@ -52,16 +53,17 @@ func TestCheckAsksEveryVault(t *testing.T) {
 }
 
 func TestCheckSaysWhyAVaultRefused(t *testing.T) {
-	const role, firewall = "assign Key Vault Reader", "firewall refused"
+	const role, firewall = "Assign Key Vault Reader", "firewall refused"
+	const unsure = "could not tell whether it is the permission or the firewall"
 	tests := []struct {
 		code         string
 		want, unwant []string
 	}{
-		{"ForbiddenByFirewall", []string{firewall}, []string{role, "did not say"}},
+		{"ForbiddenByFirewall", []string{firewall}, []string{role, unsure}},
 		{"ForbiddenByRbac", []string{role}, []string{"firewall"}},
 		{"AccessDenied", []string{role}, []string{"firewall"}},
-		{"SomethingElse", []string{role, "firewall", "did not say why"}, []string{"SomethingElse"}},
-		{"", []string{role, "firewall", "did not say why"}, nil},
+		{"SomethingElse", []string{role, "firewall", unsure}, []string{"SomethingElse", "Azure did"}},
+		{"", []string{role, "firewall", unsure}, []string{"Azure did"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.code, func(t *testing.T) {

@@ -264,25 +264,31 @@ my-azure (azure)
   inherited_role_assignments/tenant      sufficient
 ```
 
-`ilune check` asks every subscription that a scan would read, and every key vault in it, for one
-secret, one key and one certificate. It makes 16 requests at a time and waits up to 30 seconds for
-a vault, so it takes longer in a tenant with many vaults.
+`ilune check` asks every subscription that a scan would read, and every key vault in it, for its
+secrets, keys and certificates. It also reads the details of one key and one certificate, as a scan
+does, and never asks for a secret's value. It makes 16 requests at a time and waits up to 30
+seconds for each question to a vault, so it takes longer in a tenant with many vaults.
 
-For each area that it cannot read, the line says why and what to do. Here one line is wrapped:
+For each area, the line says what could not be read, why and what to do. Here long lines are
+wrapped:
 
 ```text
   secrets/<open_vault>    sufficient
-  secrets/<closed_vault>  insufficient: insufficient for vaults using Azure RBAC: the vault's
-                          firewall refused the scanner: allow its address, or run it in a network
-                          that the vault accepts. The permissions could not be tried; see
+  keys/<open_vault>       sufficient: the names can be read, but not the details: this vault uses
+                          access policies. Add keys/get to the scanner's policy; see
                           docs/connect/azure.md
+  secrets/<closed_vault>  insufficient: the vault's firewall refused the scanner. Allow its
+                          address, or run it in a network that the vault accepts. The permissions
+                          could not be tried; see docs/connect/azure.md
 ```
 
 - `insufficient` means that Azure refused the request. The line names a missing permission or the
-  vault's firewall. If Azure does not say which one it was, check both.
-- `undetermined` means that `ilune check` got no answer that settles it: the host name was not
-  found, the connection was refused, the certificate was not trusted, there was no answer in time,
-  or Azure throttled the request.
+  vault's firewall. If Ilune cannot tell which one it is, the line names both.
+- `undetermined` means that `ilune check` got no answer that settles it: for example, the host name
+  was not found, the connection was refused, the certificate was not trusted, there was no answer in
+  time, or Azure throttled the request.
+- A `sufficient` line can have a note. Either the details cannot be read, or the vault has no key or
+  certificate, so reading the details was not tried.
 - If the vaults of a subscription cannot be listed, there are no lines for single vaults. The
   `vaults/<subscription_id>` line says why.
 
@@ -422,8 +428,10 @@ assignments remain bound to the service principal and require no changes during 
 | Message or warning | Cause | Resolution |
 | --- | --- | --- |
 | `insufficient: assign the Reader role on each subscription, ...` | Missing `Reader` on the subscription or `Key Vault Reader` on a vault | Assign the roles as shown in [Assign read-only Azure roles](#2-assign-read-only-azure-roles) |
-| `insufficient for vaults using access policies: add an access policy ...` or `... using Azure RBAC: assign Key Vault Reader ...` | Vaults configured for legacy access policies ignore `Key Vault Reader`, while RBAC vaults ignore access policies | Add a metadata `set-policy` on access-policy vaults (or migrate them to Azure RBAC after migrating workload permissions), and assign `Key Vault Reader` for RBAC vaults |
+| `insufficient: this vault uses access policies ...` or `... this vault uses Azure RBAC ...` | A vault with access policies ignores `Key Vault Reader`, and an RBAC vault ignores access policies | Add a metadata `set-policy` on access-policy vaults (or migrate them to Azure RBAC after migrating workload permissions), and assign `Key Vault Reader` for RBAC vaults |
+| `... the names can be read, but not the details ...` | The scanner may list keys or certificates but not get them, so a scan records them without details | Add `get` as the line says, or assign `Key Vault Reader` |
 | `... the vault's firewall refused the scanner ...` | The vault only accepts some networks or private endpoints | Allow the scanner's address on the vault, or run `ilune` in a network that the vault accepts |
+| `... Ilune could not tell whether it is the permission or the firewall ...` | Azure refused the request with a reason that Ilune does not know, or with none | Check both the vault's permissions and its firewall |
 | `... the host name was not found ...`, `... the connection was refused ...` or `... there was no answer in time ...` | DNS, firewall or proxy between the scanner and the vault | Fix the network route, then run `ilune check` again |
 | `... Azure did not accept the access token ...` | ARM or Key Vault returned HTTP 401 because the subscription or vault belongs to a different tenant than `settings.tenant_id` | Verify the subscription's home tenant UUID matches `settings.tenant_id` |
 | Missing subscription or warning `subscription_not_listed` | Azure hides subscriptions where Ilune holds zero roles, or a UUID in `settings.subscriptions` is disabled or in another tenant | Assign `Reader` at the subscription or parent management group |
