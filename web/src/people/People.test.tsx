@@ -471,3 +471,25 @@ describe("a person whose identities are all flagged already", () => {
     expect(await cardOf("With high or medium findings")).toHaveTextContent(/^1With/);
   });
 });
+
+describe("a person whose account state Ilune did not read", () => {
+  const { account_state: _, ...stateless } = omar;
+  const ada = { ...stateless, key: "entra-object:t/ada", display_name: "Ada Obi" };
+  const reason =
+    "Ilune did not read whether the account is enabled. To see this, grant User.Read.All.";
+  const plane = () => controlPlane({ "GET /people": { status: 200, body: [ada] } });
+
+  it("says so in the list, with the permission to grant", async () => {
+    renderApp("/identities/people", { controlPlane: plane() });
+    const row = (await screen.findByRole("rowheader", { name: /Ada Obi/ })).closest("tr");
+    expect(within(row as HTMLElement).getByText("Unknown")).toBeVisible();
+    expect(screen.getByText(`Unknown: ${reason}`)).toBeVisible();
+  });
+
+  it("says so on the person's page and graph", async () => {
+    renderApp(`/identities/people/${encodeURIComponent(ada.key)}`, { controlPlane: plane() });
+    expect(await screen.findByText(reason)).toBeVisible();
+    const box = await screen.findByRole("button", { name: /Ada Obi/ });
+    expect(box).toHaveTextContent("Account state unknown");
+  });
+});

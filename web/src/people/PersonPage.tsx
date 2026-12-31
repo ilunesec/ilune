@@ -10,6 +10,7 @@ import { Card } from "@/identity/parts";
 import { grantName, relationshipOf } from "@/identity/AccessTabs";
 import type { ApiRecord } from "@/identity/queries";
 import { type PersonCoverage, usePersonCoverage } from "@/people/coverage";
+import { accountUnreadReason, isAccountUnread } from "@/identity/checksNotRun";
 import { AccountState, initials } from "@/people/PeoplePage";
 import { type Person, useObjects, useOwnedIdentities, usePerson } from "@/people/queries";
 import { useDocumentTitle } from "@/screens/Screen";
@@ -173,6 +174,16 @@ function reachNodes(
 const accountGone = ({ account_state: state }: Person) =>
   state === "disabled" || state === "deleted";
 
+function accountFlag(person: Person): string | undefined {
+  if (accountGone(person)) return "Account gone";
+  return isAccountUnread(person) ? "Account state unknown" : undefined;
+}
+
+function AccountUnreadNote({ person }: { person: Person }) {
+  if (!isAccountUnread(person)) return null;
+  return <p className="nogap">{accountUnreadReason("the account", "To see this")}</p>;
+}
+
 function personGraph(
   person: Person,
   owned: IdentitySummary[],
@@ -208,9 +219,14 @@ function personGraph(
       value: person.display_name,
       sub: gone ? `Account ${person.account_state}` : person.contact,
       tone: gone ? "bad" : undefined,
-      flag: gone ? "Account gone" : undefined,
+      flag: accountFlag(person),
       icon: <PersonIcon width="16" height="16" />,
-      details: <p>{person.contact}</p>,
+      details: (
+        <>
+          <p>{person.contact}</p>
+          <AccountUnreadNote person={person} />
+        </>
+      ),
     },
     facts: [],
     columns: ["self", [owns], [reached]],
@@ -364,6 +380,7 @@ function PersonView({ person }: { person: Person }) {
         <AccountState person={person} />
       </div>
       <div className="d-sub">{person.contact}</div>
+      <AccountUnreadNote person={person} />
       <PersonCards owns={owns} gone={gone} coverage={coverage} />
       {gone ? <GoneNote person={person} complete={coverage?.identities} /> : null}
       <ReachGap gap={coverage?.reachGap} />

@@ -121,9 +121,13 @@ export function accountUnreadReason(account: string, aim: Aim): string {
 
 /**
  * Whether an owner is a person from Entra ID whose account state no scan read. An owner that an
- * Operator assigned has no `ref_kind`, and is always a person.
+ * Operator assigned, or one in the people list, has no `ref_kind` and is always a person.
  */
-export function isAccountUnread({ key, ref_kind, account_state }: Owner): boolean {
+export function isAccountUnread({
+  key,
+  ref_kind,
+  account_state,
+}: Pick<Owner, "key" | "account_state"> & Partial<Pick<Owner, "ref_kind">>): boolean {
   const human = ref_kind === undefined || ref_kind === "human";
   return human && account_state === undefined && key.startsWith("entra-object:");
 }
