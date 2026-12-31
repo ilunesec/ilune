@@ -2,9 +2,15 @@ import { type ReactNode, useMemo } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { ApiError } from "@/api/client";
-import type { IdentitySummary, Integration, Source, SourceHealth } from "@/identities/queries";
-import { useHealth, useIntegrations, useSources } from "@/identities/queries";
-import { type Layout, integrationOfKind, kindLabel, layoutOf } from "@/identities/vocabulary";
+import type { IdentitySummary } from "@/identities/queries";
+import { useSources } from "@/identities/queries";
+import {
+  type Layout,
+  NOT_ALL_RUN,
+  integrationOfKind,
+  kindLabel,
+  layoutOf,
+} from "@/identities/vocabulary";
 import {
   AccessNotWorkedOut,
   CredentialsTab,
@@ -15,6 +21,8 @@ import {
   relationshipOf,
   resourceAccess,
 } from "@/identity/AccessTabs";
+import { type CheckNotRun, useChecksNotRun } from "@/identity/checksNotRun";
+import { useGrantsCoverage } from "@/identity/grantCoverage";
 import { HistoryTab, IssuesTab } from "@/identity/IssuesTab";
 import { entryGraph, identityGraph, resourceGraph } from "@/identity/lineage/build";
 import { Lineage } from "@/identity/lineage/Lineage";
@@ -36,8 +44,6 @@ import {
 import { useDocumentTitle } from "@/screens/Screen";
 import { SeverityMark } from "@/shell/icons";
 import { SourceMark } from "@/shell/SourceMark";
-import { unreadGrantAreas } from "@/sources/coverage";
-import { areaList } from "@/sources/vocabulary";
 
 type TabId = "overview" | "graph" | "issues" | "credentials" | "access" | "history";
 
@@ -68,14 +74,20 @@ function primary(detail: IdentityDetail): IdentitySummary | undefined {
   return detail.summaries.find((s) => s.presence === "present") ?? detail.summaries[0];
 }
 
-function HeadingSeverity({ summary }: { summary: IdentitySummary }) {
+function unflagged(notRun: CheckNotRun[] | undefined): string {
+  if (notRun === undefined) return "…";
+  return notRun.length === 0 ? "Nothing flagged" : NOT_ALL_RUN;
+}
+
+function HeadingSeverity(props: { summary: IdentitySummary; notRun: CheckNotRun[] | undefined }) {
+  const { summary } = props;
   const { severity, count } = summary.issues;
   if (summary.presence === "absent") return null;
   if (severity === "none") {
     return (
       <span className="sev low">
         <SeverityMark severity="none" className="mark" />
-        Nothing flagged
+        {unflagged(props.notRun)}
       </span>
     );
   }
@@ -88,7 +100,11 @@ function HeadingSeverity({ summary }: { summary: IdentitySummary }) {
   );
 }
 
-function Heading(props: { summary: IdentitySummary; source: string }) {
+function Heading(props: {
+  summary: IdentitySummary;
+  source: string;
+  notRun: CheckNotRun[] | undefined;
+}) {
   const { summary } = props;
   const name = summary.display_name || summary.key;
   useDocumentTitle(name);
@@ -99,7 +115,7 @@ function Heading(props: { summary: IdentitySummary; source: string }) {
       </div>
       <div className="d-title">
         <h1>{name}</h1>
-        <HeadingSeverity summary={summary} />
+        <HeadingSeverity summary={summary} notRun={props.notRun} />
       </div>
       <div className="d-sub">
         <SourceMark integration={integrationOfKind(summary.kind)} className="mark" />
@@ -119,17 +135,20 @@ const presentOf = (list: ApiRecord[] | undefined, kind: string) =>
   (list ?? []).filter((r) => r.kind === kind && r.presence === "present");
 
 function relationshipsOf(object: ObjectDetail | undefined) {
+  const own = (summary: IdentitySummary) =>
+    object?.records.find(
+      (r) =>
+        r.source_id === summary.source_id && (r.type === "identity" || r.type === "secret_entry"),
+    );
   return {
     grantsOut: presentOf(object?.outgoing, "has_permission"),
     grantsIn: presentOf(object?.incoming, "has_permission"),
     trusts: presentOf(object?.outgoing, "federated_with").filter(
       (r) => relationshipOf(r).from.key !== "",
     ),
+    unitOf: (summary: IdentitySummary) => own(summary)?.unit,
     contentOf: (summary: IdentitySummary) =>
-      (object?.records.find(
-        (r) =>
-          r.source_id === summary.source_id && (r.type === "identity" || r.type === "secret_entry"),
-      )?.content ?? {}) as OverviewProps["content"],
+      (own(summary)?.content ?? {}) as OverviewProps["content"],
   };
 }
 type Relationships = ReturnType<typeof relationshipsOf>;
@@ -140,6 +159,8 @@ interface PanelData {
   detail: IdentityDetail;
   overview: OverviewProps;
   relationships: Relationships;
+  coverage: GrantsCoverage | undefined;
+  notRun: CheckNotRun[] | undefined;
   events: ReturnType<typeof useObjectEvents>;
 }
 
@@ -175,27 +196,22 @@ function EntryAccessPanel({ detail, relationships, overview, object }: PanelData
   );
 }
 
-/**
- * Only this tab needs the health and integrations, which hold every source's coverage, so the
- * other tabs do not wait for them.
- */
-function IdentityGrants({ grants, detail }: { grants: ApiRecord[]; detail: IdentityDetail }) {
-  const own = detail.summaries.map((summary) => summary.source_id);
-  const coverage = useGrantsCoverage(own, grants);
-  return <GrantsTab grants={grants} coverage={coverage} />;
-}
-
 function AccessPanel(data: PanelData) {
-  const { layout, relationships, object } = data;
+  const { layout, relationships, object, coverage } = data;
   if (layout === "entry") return <EntryAccessPanel {...data} />;
   if (!object.isSuccess) return <Unavailable object={object} />;
   if (layout === "identity") {
-    return <IdentityGrants grants={relationships.grantsOut} detail={data.detail} />;
+    return <GrantsTab grants={relationships.grantsOut} coverage={coverage} />;
+  }
+  // Until the coverage loads, no grant does not mean that nothing lets anyone in.
+  if (coverage === undefined && relationships.grantsIn.length === 0) {
+    return <p className="nogap">Loading…</p>;
   }
   return (
     <EffectiveAccessTab
       effectiveAccess={resourceAccess(relationships.grantsIn)}
       rule={RULES.resource}
+      coverage={coverage}
     />
   );
 }
@@ -210,7 +226,7 @@ function OverviewPanel({ layout, overview, relationships }: PanelData) {
 
 const GRAPHS = { identity: identityGraph, entry: entryGraph, resource: resourceGraph };
 
-function GraphPanel({ layout, detail, overview, relationships, object }: PanelData) {
+function GraphPanel({ layout, detail, overview, relationships, object, notRun }: PanelData) {
   if (!object.isSuccess) return <Unavailable object={object} />;
   const graph = GRAPHS[layout]({
     summary: overview.summary,
@@ -223,6 +239,8 @@ function GraphPanel({ layout, detail, overview, relationships, object }: PanelDa
     grantsIn: relationships.grantsIn,
     effectiveAccess: detail.effective_access,
     findings: detail.findings,
+    accessComplete: overview.accessComplete,
+    notRun,
   });
   return <Lineage graph={graph} />;
 }
@@ -230,16 +248,24 @@ function GraphPanel({ layout, detail, overview, relationships, object }: PanelDa
 const PANELS: Record<TabId, (data: PanelData) => ReactNode> = {
   overview: (data) => <OverviewPanel {...data} />,
   graph: (data) => <GraphPanel {...data} />,
-  issues: ({ detail, overview }) => (
+  issues: ({ detail, overview, notRun }) => (
     <IssuesTab
+      notRun={notRun}
       findings={detail.findings}
       absent={overview.summary.presence === "absent"}
       objectKey={detail.key}
     />
   ),
-  credentials: ({ detail, relationships, object }) =>
+  credentials: ({ detail, relationships, object, overview }) =>
     object.isSuccess ? (
-      <CredentialsTab credentials={detail.credentials} trusts={relationships.trusts} />
+      <CredentialsTab
+        credentials={detail.credentials}
+        trusts={relationships.trusts}
+        unverified={
+          // A managed identity has no stored credential, whatever was read.
+          overview.summary.unverified && overview.summary.kind !== "entra.managed_identity"
+        }
+      />
     ) : (
       <Unavailable object={object} />
     ),
@@ -256,84 +282,29 @@ const PANELS: Record<TabId, (data: PanelData) => ReactNode> = {
   ),
 };
 
+/** A count in a tab's label. A count that may be short says so, and none is shown for none read. */
+function tabCount(count: number | undefined, complete: boolean): string | undefined {
+  if (count === undefined || (count === 0 && !complete)) return undefined;
+  return complete ? String(count) : `at least ${count}`;
+}
+
 /** The number in each tab's label. */
-function tabCounts(
-  layout: Layout,
-  detail: IdentityDetail,
-  relationships: Relationships,
-  effectiveAccess: number | undefined,
-) {
+function tabCounts({
+  layout,
+  detail,
+  relationships,
+  overview,
+  object,
+}: PanelData): Partial<Record<TabId, string | undefined>> {
+  const access = layout === "identity" ? relationships.grantsOut.length : overview.effectiveAccess;
+  const credentials = detail.credentials.length + relationships.trusts.length;
+  // The trusts among the credentials come from the object.
+  const allCredentials = object.isSuccess && !overview.summary.unverified;
   return {
-    issues: detail.findings.length,
-    credentials: detail.credentials.length + relationships.trusts.length,
-    access: layout === "identity" ? relationships.grantsOut.length : effectiveAccess,
-  } as Partial<Record<TabId, number>>;
-}
-
-/**
- * The sources whose scans may record the identity's grants. These are its own sources, the
- * sources of the grants shown and any other source of the same tenant. Another integration, such
- * as Azure's role assignments, may grant to the identity without recording anything else about
- * it.
- */
-function grantSources(sources: Source[], own: string[], grants: ApiRecord[]) {
-  const ids = new Set([...own, ...grants.map((grant) => grant.source_id)]);
-  const tenants = new Set(sources.filter((source) => ids.has(source.id)).map(tenantOf));
-  tenants.delete(undefined);
-  return {
-    sources: sources.filter((source) => ids.has(source.id) || tenants.has(tenantOf(source))),
-    // A source missing from the list, such as a deleted one, has coverage that Ilune cannot read.
-    missing: [...ids].some((id) => !sources.some((source) => source.id === id)),
+    issues: tabCount(detail.findings.length, true),
+    credentials: tabCount(credentials, allCredentials),
+    access: tabCount(access, overview.accessComplete),
   };
-}
-
-/** The integrations accept a tenant ID in either case and key records in lower case. */
-const tenantOf = (source: Source) => source.config["tenant_id"]?.toLowerCase();
-
-/** The areas of a source that may hold grants and that no scan read completely, or unknown. */
-function sourceGap(
-  source: Source,
-  health: SourceHealth[],
-  integrations: Integration[],
-): { unknown: true } | { unread: string } | undefined {
-  const entry = health.find((candidate) => candidate.id === source.id);
-  if (entry === undefined) return { unknown: true };
-  const integration = integrations.find((candidate) => candidate.id === source.integration);
-  const unread = unreadGrantAreas(entry, integration);
-  if (unread === undefined) return { unknown: true };
-  if (unread.length === 0) return undefined;
-  return { unread: `${areaList(source.integration, unread)} in ${source.name}` };
-}
-
-function coverageOf(
-  sources: Source[],
-  health: SourceHealth[],
-  integrations: Integration[],
-  grantsOf: { own: string[]; grants: ApiRecord[] },
-): GrantsCoverage {
-  const relevant = grantSources(sources, grantsOf.own, grantsOf.grants);
-  const gaps = relevant.sources.map((source) => sourceGap(source, health, integrations));
-  if (relevant.missing || gaps.some((gap) => gap !== undefined && "unknown" in gap)) {
-    return { read: "unknown" };
-  }
-  const unread = gaps.flatMap((gap) => (gap !== undefined && "unread" in gap ? [gap.unread] : []));
-  return unread.length === 0 ? { read: "all" } : { read: "some", unread: unread.join("; ") };
-}
-
-/**
- * Whether the areas that may hold the identity's grants were read completely. Undefined while
- * the sources, health and integrations load. A source missing from the health, or an integration
- * Ilune does not know, makes it unknown, never read.
- */
-function useGrantsCoverage(own: string[], grants: ApiRecord[]): GrantsCoverage | undefined {
-  const sources = useSources();
-  const health = useHealth();
-  const integrations = useIntegrations();
-  if (sources.data !== undefined && health.data !== undefined && integrations.data !== undefined) {
-    return coverageOf(sources.data, health.data.sources, integrations.data, { own, grants });
-  }
-  const failed = [sources, health, integrations].some((query) => query.isError);
-  return failed ? { read: "unknown" } : undefined;
 }
 
 function LoadProblem({ error }: { error: Error }) {
@@ -354,7 +325,7 @@ function LoadProblem({ error }: { error: Error }) {
 function Tabs(props: {
   tabs: readonly TabId[];
   tab: TabId;
-  counts: Partial<Record<TabId, number>>;
+  counts: Partial<Record<TabId, string | undefined>>;
   onPick: (tab: TabId) => void;
 }) {
   return (
@@ -375,6 +346,32 @@ function Tabs(props: {
   );
 }
 
+/**
+ * How many have access, and whether that is all of them. An entry's access is worked out by the
+ * server, which says what it could not read. If it computed none, there is no count, never zero.
+ */
+function accessCount(
+  layout: Layout,
+  detail: IdentityDetail,
+  relationships: Relationships,
+  coverage: GrantsCoverage | undefined,
+  /** False until the grants themselves have loaded, or if they could not. */
+  loaded: boolean,
+) {
+  if (layout !== "entry") {
+    return {
+      effectiveAccess: relationships.grantsIn.length,
+      accessComplete: loaded && coverage?.read === "all",
+    };
+  }
+  return {
+    // A grant known only from an earlier read may no longer hold, so it is not counted.
+    effectiveAccess: detail.effective_access?.filter((access) => access.earlier_read !== true)
+      .length,
+    accessComplete: detail.inherited_access_unread !== true,
+  };
+}
+
 function Detail(props: { id: string; detail: IdentityDetail; summary: IdentitySummary }) {
   const { id, detail, summary } = props;
   const [params, setParams] = useSearchParams();
@@ -383,15 +380,22 @@ function Detail(props: { id: string; detail: IdentityDetail; summary: IdentitySu
   const object = useObjectDetail(id);
   const relationships = useMemo(() => relationshipsOf(object.data), [object.data]);
   const sources = useSources().data;
+  const coverage = useGrantsCoverage(
+    detail.summaries.map((each) => each.source_id),
+    [...relationships.grantsOut, ...relationships.grantsIn],
+    summary.kind,
+  );
+  const checks = useChecksNotRun();
+  const notRun = checks(
+    [summary, ...detail.summaries.filter((each) => each !== summary)],
+    relationships.unitOf(summary),
+  );
   const layout = layoutOf(summary.kind, summary.record_type);
   const tabs = TABS[layout];
   const tab = tabs.find((t) => t === params.get("tab")) ?? "overview";
   const goto = (next: string) =>
     setParams(next === "overview" ? {} : { tab: next }, { replace: true });
   const source = sources?.find((c) => c.id === summary.source_id)?.name ?? "its source";
-  // If Ilune did not compute an entry's effective access, it has no count. It never shows zero.
-  const effectiveAccess =
-    layout === "entry" ? detail.effective_access?.length : relationships.grantsIn.length;
   const overview: OverviewProps = {
     summary,
     content: relationships.contentOf(summary),
@@ -399,21 +403,18 @@ function Detail(props: { id: string; detail: IdentityDetail; summary: IdentitySu
     ownersError: owners.error,
     credentials: detail.credentials,
     grants: relationships.grantsOut,
-    effectiveAccess,
+    ...accessCount(layout, detail, relationships, coverage, object.isSuccess),
+    coverage,
     sourceName: source,
     onGoto: goto,
   };
+  const data = { object, layout, detail, overview, relationships, coverage, notRun, events };
   return (
     <div className="detail">
-      <Heading summary={summary} source={source} />
-      <Tabs
-        tabs={tabs}
-        tab={tab}
-        counts={tabCounts(layout, detail, relationships, effectiveAccess)}
-        onPick={goto}
-      />
+      <Heading summary={summary} source={source} notRun={notRun} />
+      <Tabs tabs={tabs} tab={tab} counts={tabCounts(data)} onPick={goto} />
       <div role="tabpanel" aria-label={TAB_LABELS[tab]}>
-        {PANELS[tab]({ object, layout, detail, overview, relationships, events })}
+        {PANELS[tab](data)}
       </div>
     </div>
   );
