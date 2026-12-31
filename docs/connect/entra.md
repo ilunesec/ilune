@@ -8,6 +8,11 @@ When you also connect [Azure](azure.md) for the same `tenant_id`, Ilune correlat
 registrations, service principals, managed identities, and AI agent identities with Azure
 subscription role assignments, compute workloads, and Key Vault effective access.
 
+!!! warning "Azure Government and Azure China are not supported"
+
+    Ilune works only with tenants in the global Microsoft cloud. It calls
+    `login.microsoftonline.com` and `graph.microsoft.com`, and has no setting for another cloud.
+
 ## Discovered resources and security boundary
 
 Ilune authenticates as its own dedicated app registration or Azure managed identity with read-only
@@ -479,9 +484,6 @@ docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml \
 ## Limitations
 
 - Connect one Microsoft Entra tenant per source entry.
-- Only the global Microsoft commercial cloud (`graph.microsoft.com` and
-  `login.microsoftonline.com`) is supported in this release; Azure Government and Azure China are
-  not yet supported.
 - Directory roles inherited indirectly through security groups or eligible (inactive) in Privileged
   Identity Management (PIM) are not expanded onto member identities.
 - Microsoft Graph's sign-in activity endpoints remain in upstream preview and can include
