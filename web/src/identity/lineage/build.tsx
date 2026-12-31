@@ -313,7 +313,10 @@ export function identityGraph(data: GraphData): Graph {
     id: "grants",
     title: "Can access",
     direction: "out",
-    nodes: withMore(data.grantsOut.map(grantNode), data.accessComplete),
+    nodes: withMore(
+      data.grantsOut.map((grant, n) => grantNode(grant, n)),
+      data.accessComplete,
+    ),
   };
   if (reach.nodes.length === 0) reach.nodes = [noGrantNode(data.accessComplete)];
   return {
@@ -345,7 +348,7 @@ function granteeNode(access: EntryAccess, n: number, entryKind: string): GraphNo
         ? "Not an identity Ilune holds"
         : kindLabel(access.grantee.kind),
     value: name,
-    sub: through,
+    sub: access.earlier_read === true ? `${through}, from an earlier read` : through,
     dashed: access.grantee.object_id === undefined,
     icon: <PersonIcon width="16" height="16" />,
     details: (
