@@ -35,7 +35,8 @@ function kindWithoutUse(kind: string): string | undefined {
 
 /**
  * The permissions of an area that no read area needs too. A permission that one area was read
- * with is granted, so it is not the missing one.
+ * with is granted, so it is not the missing one. If several are left, the scan does not say which
+ * of them is missing.
  */
 function missingPermissions(area: string, integration: Integration, read: Set<string>): string[] {
   const granted = new Set(
@@ -47,7 +48,12 @@ function missingPermissions(area: string, integration: Integration, read: Set<st
 
 function grant(permissions: string[]): string {
   const notes = permissions.flatMap((permission) => PERMISSION_NOTES[permission] ?? []);
-  return [`To see this, grant ${permissions.join(" and ")}.`, ...notes].join(" ");
+  const names = permissions.join(" and ");
+  const ask =
+    permissions.length === 1
+      ? `To see this, grant ${names}.`
+      : `To see this, Ilune needs ${names}. Grant the ones that are missing.`;
+  return [ask, ...notes].join(" ");
 }
 
 /** What the reader can do to have an unread area read, if a permission or licence decides it. */

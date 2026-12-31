@@ -77,9 +77,10 @@ Ilune never displays unread or unsupported telemetry as healthy, zero, or delete
   `stale` or `privileged_stale`. The identity's page shows **Unknown** under **Last used** with the
   reason, such as the permission to grant (`AuditLog.Read.All`) or a missing Microsoft Entra ID P1
   or P2 license. Pages of stored entries and storage accounts have no **Last used** card. Their last
-  line says that Ilune does not read their last use from Azure. **No use in window** means that Ilune
-  read the use and found none. If that is not enough to call the identity stale, for example because
-  it is new, the **Last use unknown** filter includes it too.
+  line shows the last use if Ilune read it, and otherwise that it is unknown. Ilune does not read it
+  from Azure. **No use in window** means that Ilune read the use and found none. If that is not
+  enough to call the identity stale, for example because it is new, the **Last use unknown** filter
+  includes it too.
 - **Unrecorded ownership (`Owner not recorded by the source`):** resources from systems without a
   native owner field (such as Azure Key Vault entries) show **Not recorded** rather than triggering
   false `no_owner` findings, while still allowing Operators to assign an owner in Ilune (see

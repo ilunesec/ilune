@@ -1185,6 +1185,14 @@ describe("why an identity's last use is unknown", () => {
       [appsRead, signIns(false, "throttled")],
       "Sign-in activity was not read. The source kept limiting requests",
     ],
+    [
+      "does not claim which of two permissions is missing",
+      [
+        { area: "applications", read: false, reasons: ["throttled"] },
+        signIns(false, "permission_missing"),
+      ],
+      "Ilune needs AuditLog.Read.All and Application.Read.All. Grant the ones that are missing.",
+    ],
     ["says no scan read it yet", [appsRead], "No scan has read sign-in activity yet."],
     [
       "says the report has no entry when everything was read",
