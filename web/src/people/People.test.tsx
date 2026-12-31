@@ -454,3 +454,19 @@ describe("a person's numbers beside sources that list none of theirs yet", () =>
     expect(await screen.findByRole("button", { name: /^Access: Unknown/ })).toBeVisible();
   });
 });
+
+describe("a person whose identities are all flagged already", () => {
+  it("counts them exactly, whatever did not run", async () => {
+    const unstated = { key: OMAR, ref_kind: "human" };
+    const flagged = { ...principal("high"), owners: [unstated] };
+    renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, {
+      controlPlane: controlPlane({
+        ...coverage([]),
+        "GET /identities": { status: 200, body: { identities: [flagged], total: 1 } },
+        [`GET /objects/${SP}`]: noGrants,
+      }),
+    });
+    await waitFor(async () => expect(await cardOf("Identities owned")).not.toHaveTextContent("…"));
+    expect(await cardOf("With high or medium findings")).toHaveTextContent(/^1With/);
+  });
+});

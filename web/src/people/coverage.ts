@@ -39,8 +39,14 @@ function grantSourceIds(owned: IdentitySummary[] | undefined): string[] {
   return holders.map((each) => each.source_id);
 }
 
+/** An identity already counted as high or medium cannot add to that count. */
 const allRun = (owned: IdentitySummary[], checks: ReturnType<typeof useChecksNotRun>) =>
-  owned.every((each) => checks([each])?.length === 0);
+  owned.every(
+    (each) =>
+      each.issues.severity === "high" ||
+      each.issues.severity === "medium" ||
+      checks([each])?.length === 0,
+  );
 
 /** Which of a person's numbers are complete, and why their reach may not be. */
 export interface PersonCoverage {
