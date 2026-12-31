@@ -260,6 +260,8 @@ describe("where a new scanner runs", () => {
       "Scanner token is saved. Press Enter to keep it, or paste a new one: Paste the new token " +
         "from the top of this page.",
     ]);
+    await userEvent.click(screen.getByRole("radio", { name: "On another server" }));
+    expect(screen.queryByText(/Only one scanner can run/)).toBeNull();
   });
 
   it("gives the Docker file, which works unchanged, and the script's questions", async () => {

@@ -21,8 +21,11 @@ export function certificatePath(place: Place, file: string): string {
 /** Whether only this computer can reach the address. */
 export function isLoopback(address: string): boolean {
   const { hostname } = new URL(address);
-  return hostname === "localhost" || hostname === "[::1]" || hostname.startsWith("127.");
+  return /^(localhost\.?|\[::1\]|0\.0\.0\.0|127\..*)$/.test(hostname);
 }
+
+/** A browser also takes quotes and ${...} in a host name, which would change the file. */
+const HOST = /^[a-z0-9._\-[\]:]+$/;
 
 function serverLines(place: Place, address: string): string[] {
   const url = place === "docker" ? BESIDE_ILUNE : address;
@@ -59,7 +62,8 @@ export function parseAddress(value: string): string | undefined {
   if (!URL.canParse(value)) return undefined;
   const url = new URL(value);
   const extra = url.username + url.password + url.search + url.hash;
-  if (!["http:", "https:"].includes(url.protocol) || extra !== "") return undefined;
+  const usable = ["http:", "https:"].includes(url.protocol) && HOST.test(url.hostname);
+  if (!usable || extra !== "") return undefined;
   return url.href.replace(/\/+$/, "");
 }
 

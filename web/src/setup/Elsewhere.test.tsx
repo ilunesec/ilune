@@ -92,9 +92,24 @@ describe("the address for a scanner elsewhere", () => {
     "https://user@ilune.example.test",
     "https://ilune.example.test/?a=1",
     "https://ilune.example.test/#a",
+    // A browser takes these as host names, but the file cannot hold them.
+    'https://ilune"example.test',
+    "https://${HOME}.example.test",
   ])("refuses %s", (value) => {
     expect(parseAddress(value)).toBeUndefined();
   });
+
+  it.each(["http://localhost:8080", "https://127.1", "http://[::1]:8080", "http://0.0.0.0"])(
+    "writes no file for %s, which works only on Ilune's own computer",
+    async (address) => {
+      open("client_certificate");
+      await userEvent.click(await screen.findByRole("radio", { name: "On another server" }));
+      await userEvent.click(screen.getByLabelText(/^Address of Ilune/));
+      await userEvent.paste(address);
+      expect(screen.getByText(/work only on the computer that runs Ilune/)).toBeVisible();
+      expect(screen.queryByText(/^server:/, { selector: "pre" })).toBeNull();
+    },
+  );
 
   it("cannot add a line or a variable to the file", () => {
     expect(parseAddress('https://ilune.example.test/"\n${X}')).toBe(
