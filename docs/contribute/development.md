@@ -174,6 +174,33 @@ verifies `complete` coverage and zero leaked secret values via `/api/v1`, and te
 containers, volumes, and images on exit. Override default ports (`18080`, `25556`, `18200`) with
 `SMOKE_SERVER_PORT`, `SMOKE_DEX_PORT`, or `SMOKE_VAULT_PORT` if needed.
 
+### Browser test
+
+With `--browser`, the script also tests the web UI in Chromium, with
+[Playwright](https://playwright.dev/). An Administrator and a Viewer sign in through Dex, open the
+pages and sign out. The test fails on an error in the browser's console, a failed or blocked request,
+or a restricted action that the Viewer can see.
+
+It also needs Node.js 24, Corepack and `unzip`. Install the packages and the browser once, then run
+the script:
+
+```sh
+(cd web && corepack pnpm install && corepack pnpm exec playwright install --only-shell chromium)
+tools/smoke/run.sh --browser
+```
+
+If Chromium doesn't start because a system library is missing, see
+[Playwright's system requirements](https://playwright.dev/docs/browsers#install-system-dependencies).
+
+After a failure, the script keeps a folder for each failed test under `web/browser/results/`, with a
+screenshot, the list of faults and a trace. Open a trace with
+`(cd web && corepack pnpm exec playwright show-trace <path>)`. A trace has no network traffic and
+covers neither the sign-in nor the sign-out, so that it holds no password or token. The script
+searches the files and keeps none if it finds one.
+
+In CI, the browser test runs on every push to `main` and when the Smoke test workflow is started by
+hand, but not on pull requests.
+
 ## Web UI development
 
 The React and TypeScript web interface under `web/` builds with Vite and requires Node.js 24 and
