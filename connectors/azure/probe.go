@@ -147,6 +147,8 @@ func (p *probeVault) firstName(c collection) (string, error) {
 	guard := fetch.NewPages(p.host+"/"+c.object, pageKey(next))
 	for next != "" {
 		var page itemPage
+		// An answer for an earlier page says nothing about this one.
+		p.status, p.code = 0, ""
 		if _, err := p.scan.client.Get(p.scan.Ctx, next, &page); err != nil {
 			return "", err
 		}

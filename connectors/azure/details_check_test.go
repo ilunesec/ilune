@@ -2,6 +2,7 @@ package azure
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -122,5 +123,58 @@ func TestCheckKeepsAnItemsNameOutOfTheAddressAndTheOutput(t *testing.T) {
 			strings.Contains(p.Detail, "x?a") || strings.Contains(p.Detail, "\n")) {
 			t.Errorf("keys = %+v, want undetermined without the item's name", p)
 		}
+	}
+}
+
+// An answer that was retried on one page says nothing about a later page.
+func TestCheckForgetsAThrottledAnswerOnTheNextPage(t *testing.T) {
+	f := newFakeAzure(t)
+	host := strings.TrimPrefix(f.vaults["billing-kv"].URL, "https://")
+	var mu sync.Mutex
+	calls := 0
+	client := *f.client()
+	next := client.Transport
+	client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != host || r.URL.Path != "/keys" {
+			return next.RoundTrip(r)
+		}
+		mu.Lock()
+		calls++
+		call := calls
+		mu.Unlock()
+		switch call {
+		case 1:
+			return respond(r, http.StatusTooManyRequests, `{}`), nil
+		case 2:
+			return respond(r, http.StatusOK,
+				`{"value": [], "nextLink": "https://`+host+`/keys?skip=1"}`), nil
+		}
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	})
+	connector := testConnector(f)
+	connector.probeLimit = shortProbeLimit
+	predictions, err := connector.Check(t.Context(), sdk.Request{
+		Config: testConfig(), HTTP: &client,
+	})
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	for _, p := range predictions {
+		if p.Unit == inVault(UnitKeys, "billing-kv") &&
+			!strings.Contains(p.Detail, "no answer in time") {
+			t.Errorf("keys = %+v, want no answer in time", p)
+		}
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func respond(r *http.Request, status int, body string) *http.Response {
+	return &http.Response{
+		StatusCode: status, Header: http.Header{}, Request: r,
+		Body: io.NopCloser(strings.NewReader(body)),
 	}
 }
