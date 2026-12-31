@@ -1850,6 +1850,11 @@ export interface components {
             actor: string;
             /** @description The name of the API token or person the actor names, such as the scanner token's name. Absent for the control plane itself and for a person who never gave a name. */
             actor_name?: string;
+            /**
+             * Format: uuid
+             * @description The scanner whose token uploaded the run. It stays after the token is replaced or the scanner is retired. Absent if a person, or an API token of no scanner, uploaded it.
+             */
+            scanner_id?: string;
             origin?: components["schemas"]["RunOrigin"];
             /** @enum {string} */
             state: "running" | "complete" | "complete_with_warnings" | "partial" | "failed" | "cancelled";
@@ -3660,6 +3665,8 @@ export interface operations {
         parameters: {
             query?: {
                 source_id?: string;
+                /** @description Only the runs that this scanner uploaded. */
+                scanner_id?: string;
                 limit?: components["parameters"]["Limit"];
                 /** @description The next_after value of the previous page of this list. Omit for the newest page. */
                 after?: string;

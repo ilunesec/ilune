@@ -768,16 +768,17 @@ func (q *Queries) TokenHealth(ctx context.Context, arg TokenHealthParams) (Token
 }
 
 const tokenNames = `-- name: TokenNames :many
-SELECT id, name FROM api_tokens WHERE id = ANY($1::uuid[])
+SELECT id, name, scanner_id FROM api_tokens WHERE id = ANY($1::uuid[])
 `
 
 type TokenNamesRow struct {
-	ID   uuid.UUID
-	Name string
+	ID        uuid.UUID
+	Name      string
+	ScannerID pgtype.UUID
 }
 
 // Names of the given tokens, including revoked ones, to show who did a run or an
-// event.
+// event. A scanner token also has its scanner.
 func (q *Queries) TokenNames(ctx context.Context, ids []uuid.UUID) ([]TokenNamesRow, error) {
 	rows, err := q.db.Query(ctx, tokenNames, ids)
 	if err != nil {
@@ -787,7 +788,7 @@ func (q *Queries) TokenNames(ctx context.Context, ids []uuid.UUID) ([]TokenNames
 	items := []TokenNamesRow{}
 	for rows.Next() {
 		var i TokenNamesRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name, &i.ScannerID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

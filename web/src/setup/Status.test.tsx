@@ -9,9 +9,7 @@ const SCANNER = "44444444-4444-4444-8444-444444444444";
 const CLIENT = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const PATH = `/sources/${SOURCE}/connect`;
 
-/** When the scanner was created: what came before it is not its result. */
 const CREATED = "2026-12-31T10:00:00Z";
-const BEFORE = "2026-12-31T09:59:00Z";
 const AFTER = "2026-12-31T10:01:00Z";
 
 interface World {
@@ -44,6 +42,7 @@ const run = (state: string, more: object = {}) => ({
   sequence: 1,
   trigger: "scheduled",
   actor: "token:t1",
+  scanner_id: SCANNER,
   state,
   created_at: AFTER,
   coverage: [],
@@ -72,10 +71,17 @@ function plane(world: World) {
       body: { kind: "user", name: "Priya Nair", role: world.role ?? "operator" },
     }),
     "GET /scanners": () => ({ status: 200, body: [scannerOf(world), ...(world.others ?? [])] }),
-    "GET /runs": () =>
-      world.runsError === undefined
-        ? { status: 200, body: { runs: world.runs ?? [] } }
-        : { status: 500, body: { title: "Error", status: 500, detail: world.runsError } },
+    "GET /runs": (request) => {
+      if (world.runsError !== undefined) {
+        return { status: 500, body: { title: "Error", status: 500, detail: world.runsError } };
+      }
+      // As the control plane filters them, newest first.
+      const query = new URL(request.url).searchParams;
+      const runs = (world.runs ?? []) as { scanner_id?: string }[];
+      const asked = query.get("scanner_id");
+      const found = asked === null ? runs : runs.filter((one) => one.scanner_id === asked);
+      return { status: 200, body: { runs: found.slice(0, Number(query.get("limit"))) } };
+    },
     "GET /integrations": {
       status: 200,
       body: [
@@ -157,15 +163,6 @@ describe("before the scanner is heard from", () => {
     const help = screen.getByText("If no result appears").closest("details") as HTMLElement;
     expect(help.textContent).toMatch(where);
     expect(steps()).toBeVisible();
-  });
-
-  it("shows no result that is older than the scanner", async () => {
-    open({
-      entry: signIn("signed_in", BEFORE),
-      runs: [run("complete", { created_at: BEFORE })],
-    });
-    expect(await title("Waiting for the scanner to start")).toBeVisible();
-    expect(screen.queryByText(/Signed in to|scan is complete/)).toBeNull();
   });
 });
 
@@ -265,27 +262,37 @@ describe("a sign-in that worked", () => {
     expect(screen.getByRole("heading", { name: "Run the scanner as a service" })).toBeVisible();
     expect(screen.getByText("Show the steps")).toBeVisible();
   });
-
-  it("leaves another scanner's scans out when the source has one", async () => {
-    const other = { ...scannerOf({}), id: "55555555-5555-4555-8555-555555555555" };
-    open({ ...signedIn(), others: [other], runs: [run("complete")] });
-    expect(await screen.findByText(/takes part in the source's next scheduled/)).toBeVisible();
-    expect(screen.queryByText("The first scan is complete")).toBeNull();
-  });
 });
 
-const another = { ...scannerOf({}), id: "55555555-5555-4555-8555-555555555555" };
+const other = { ...scannerOf({}), id: "55555555-5555-4555-8555-555555555555" };
+const theirs = (state = "complete") => run(state, { id: "r2", scanner_id: other.id });
 
-describe("a scan that another scanner may have run", () => {
-  it("is not this scanner's, also when the other has been retired since", async () => {
-    open({ others: [{ ...another, retired_at: AFTER }], runs: [run("complete")] });
+describe("a scan of another scanner", () => {
+  it.each([
+    ["has been retired since", { ...other, retired_at: AFTER }],
+    ["no longer reads the source", { ...other, sources: [] }],
+    ["reads the source too", other],
+  ])("is not this scanner's, when the other %s", async (_, another) => {
+    open({ others: [another], runs: [theirs()] });
     expect(await title("Waiting for the scanner to start")).toBeVisible();
     expect(screen.queryByText("The first scan is complete")).toBeNull();
   });
 
-  it("is this scanner's when the other was retired before", async () => {
-    open({ others: [{ ...another, retired_at: BEFORE }], runs: [run("complete")] });
-    expect(await title("The first scan is complete")).toBeVisible();
+  it("does not hide this scanner's own first scan", async () => {
+    const { requests } = open({ ...signedIn(), others: [other], runs: [theirs(), run("failed")] });
+    expect(await title("The first scan failed")).toBeVisible();
+    expect(screen.getByRole("link", { name: "See the scan's details" })).toHaveAttribute(
+      "href",
+      "/runs/r1",
+    );
+    const read = requests.find((request) => new URL(request.url).pathname.endsWith("/runs"));
+    expect(new URL(read?.url ?? "").searchParams.get("scanner_id")).toBe(SCANNER);
+  });
+
+  it("leaves a shared source's first scan to the schedule", async () => {
+    open({ ...signedIn(), others: [other], runs: [theirs()] });
+    expect(await screen.findByText(/takes part in the source's next scheduled/)).toBeVisible();
+    expect(screen.queryByText("The first scan is complete")).toBeNull();
   });
 });
 
@@ -308,13 +315,13 @@ describe("a source that the first scan does not follow", () => {
   });
 
   it("is not promised a scheduled one when another scanner reads it with no schedule", async () => {
-    open({ schedule: off, others: [another] });
+    open({ schedule: off, others: [other] });
     expect(await screen.findByText(/This source has no scheduled scans/)).toBeVisible();
     expect(screen.queryByText(/next scheduled scan/)).toBeNull();
   });
 
   it("is not promised one when another scanner reads it", async () => {
-    open({ others: [another] });
+    open({ others: [other] });
     expect(await screen.findByText(/takes part in the source's next scheduled/)).toBeVisible();
     expect(screen.queryByText(/first scan then starts/)).toBeNull();
   });
@@ -392,14 +399,6 @@ describe("what the page reads", () => {
     expect(await screen.findByText(/needs the Operator role/)).toBeVisible();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Connect a scanner");
     expect(asked(requests, "/scanners") + asked(requests, "/runs")).toBe(0);
-  });
-
-  it("is no scans, when another scanner reads the source", async () => {
-    const other = { ...scannerOf({}), id: "55555555-5555-4555-8555-555555555555" };
-    const { requests } = open({ others: [other], runsError: "database down" });
-    expect(await title("Waiting for the scanner to start")).toBeVisible();
-    expect(asked(requests, "/runs")).toBe(0);
-    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("claims no sign-in while the control plane takes in a pipeline's upload", async () => {

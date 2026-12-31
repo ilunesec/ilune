@@ -37,6 +37,7 @@ const run = (id: string, state = "complete") => ({
   sequence: 1,
   trigger: "upload",
   actor: "token:t1",
+  scanner_id: SCANNER,
   state,
   created_at: "2026-12-30T10:00:00Z",
   coverage: [],
@@ -64,7 +65,14 @@ function plane(world: World, overrides: Parameters<typeof fakeControlPlane>[0] =
       };
       return { status: 200, body: world.listed };
     },
-    "GET /runs": () => ({ status: 200, body: { runs: world.runs } }),
+    "GET /runs": (request) => {
+      // As the control plane filters them, newest first.
+      const query = new URL(request.url).searchParams;
+      const runs = world.runs as { scanner_id?: string }[];
+      const asked = query.get("scanner_id");
+      const found = asked === null ? runs : runs.filter((one) => one.scanner_id === asked);
+      return { status: 200, body: { runs: found.slice(0, Number(query.get("limit"))) } };
+    },
     "GET /integrations": {
       status: 200,
       body: [
@@ -287,8 +295,25 @@ describe("the result of a scanner that exists", () => {
     ).not.toHaveLength(0);
   });
 
-  it("remembers the newest run when it adds the source", async () => {
-    const { router } = open(world({ runs: [run("r7")] }));
+  it("shows its own scan of a source that another scanner reads", async () => {
+    const nightly = { ...scanner, id: OLD, name: "nightly", sources: [read(SOURCE, "contoso")] };
+    const theirs = { ...run("r3"), scanner_id: OLD };
+    const state = world({
+      listed: listed({ state: "not_detected" }),
+      others: [nightly],
+      runs: [theirs, run("r1")],
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    open(state, { search: added });
+    expect(await screen.findByText("Waiting for ci-runner to restart")).toBeVisible();
+    state.runs = [{ ...theirs, id: "r4" }, run("r2"), theirs, run("r1")];
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(await screen.findByText("The first scan is complete")).toBeVisible();
+  });
+
+  it("remembers its own newest run when it adds the source", async () => {
+    const theirs = { ...run("r9"), scanner_id: OLD };
+    const { router } = open(world({ runs: [theirs, run("r7")] }));
     await userEvent.click(await add());
     await waitFor(() => expect(router.state.location.search).toBe(`?existing=${SCANNER}&after=r7`));
   });

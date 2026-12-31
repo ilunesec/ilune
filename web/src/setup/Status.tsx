@@ -8,10 +8,10 @@ import { Command } from "@/setup/Command";
 import { SCRIPT } from "@/setup/DockerSteps";
 import type { Method } from "@/setup/credential";
 import { type Place, certificateName, entryKey } from "@/setup/file";
-import { type Outcome, type Run, isComplete, outcomeOf, ownRuns, unread } from "@/setup/outcome";
+import { type Outcome, type Run, isComplete, outcomeOf, unread } from "@/setup/outcome";
 import { RUN, RestartOnServer, Service, save } from "@/setup/ServerSteps";
 import { CheckIcon } from "@/shell/icons";
-import { type Scanner, useLatestRuns, useScannerEntry, useScanners } from "@/sources/queries";
+import { type Scanner, useLatestRun, useScannerEntry, useScanners } from "@/sources/queries";
 import { SIGN_IN_LICENCE, areaLabel, reasonText, scheduleLabel } from "@/sources/vocabulary";
 
 type Source = components["schemas"]["Source"];
@@ -33,49 +33,43 @@ export interface Watched {
   source: Source;
   scanner: Scanner | undefined;
   place: Place;
-  /** Whether another scanner reads the source already. */
+  /** Whether another scanner reads the source too, so that no first scan starts by itself. */
   shared: boolean;
-  /** For a scanner that exists: the source's newest run when it took the source. */
+  /** For a scanner that exists: its newest run of the source when it took the source. */
   after: string | undefined;
 }
 
-/**
- * The runs that can be this scanner's result, or undefined until they are read. Another
- * scanner's runs say nothing about this one, so those of a shared source are not read.
- */
-function useOwnRuns({ source, scanner, shared, after }: Watched) {
-  const own = (runs: Run[]) => ownRuns(runs, scanner, after);
-  const done = (runs: Run[]) => {
-    const [run] = own(runs);
-    return run !== undefined && isComplete(run);
+/** This scanner's newest run of the source, unless it was there before it took the source. */
+function useOwnRun({ source, scanner, after }: Watched) {
+  const own = (run: Run | undefined) => (run?.id === after ? undefined : run);
+  const done = (run: Run | undefined) => {
+    const found = own(run);
+    return found !== undefined && isComplete(found);
   };
-  const wanted = scanner !== undefined && !shared;
-  const runs = useLatestRuns(source.id, wanted, done);
+  const latest = useLatestRun(source.id, scanner?.id, done);
   return {
-    list: wanted ? runs.data && own(runs.data) : [],
-    finished: wanted && done(runs.data ?? []),
-    error: wanted && runs.data === undefined ? runs.error : null,
+    read: latest.data !== undefined,
+    run: own(latest.data?.[0]),
+    finished: done(latest.data?.[0]),
+    error: latest.data === undefined ? latest.error : null,
   };
 }
 
-/** Watches what the scanner shows. Undefined until there is a scanner and its runs are read. */
+/** Watches what the scanner shows. Undefined until there is a scanner and its run is read. */
 export function useOutcome(watched: Watched) {
-  const { source, scanner, place, shared, after } = watched;
-  const { list, finished, error } = useOwnRuns(watched);
+  const { source, scanner, place, after } = watched;
+  const { read, run, finished, error } = useOwnRun(watched);
   const outcome =
-    scanner === undefined || list === undefined
+    scanner === undefined || !read
       ? undefined
       : outcomeOf({
           scanner,
           source: source.id,
-          runs: list,
+          run,
           pipeline: place === "ci",
-          shared,
           existing: after !== undefined,
         });
-  // The page says no more about a shared source than that the sign-in works.
-  const settled = finished || (shared && outcome?.kind === "signed_in");
-  useScanners({ watching: scanner !== undefined && !settled });
+  useScanners({ watching: scanner !== undefined && !finished });
   return { outcome, error };
 }
 
@@ -453,15 +447,15 @@ function Incomplete(props: StatusProps & { run: Run }) {
 
 /** The sign-in worked. The scan is running, or starts when the scanner picks up Ilune's request. */
 function SignedIn(props: StatusProps) {
-  const { source, scanner, shared } = props;
+  const { source, scanner } = props;
   const pickedUp = scanner.scan_requests.some(
     (request) => request.source_id === source.id && request.in_progress === true,
   );
   const running = props.outcome.kind === "signed_in" && props.outcome.running === true;
-  const next = running || (!shared && pickedUp) ? "The first scan is running." : afterSignIn(props);
+  const next = running || pickedUp ? "The first scan is running." : afterSignIn(props);
   return (
     <Notice title={`Signed in to ${source.name}`} tone="good">
-      <p>{shared ? next : `${next} You can leave this page.`}</p>
+      <p>{next} You can leave this page.</p>
     </Notice>
   );
 }

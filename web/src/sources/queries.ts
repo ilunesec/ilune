@@ -239,18 +239,23 @@ export function useIdentityCount(id: string) {
 const RUNS_PAGE = 20;
 
 /**
- * The source's latest runs, newest first. While `enabled`, it asks again until `settled` says they
- * will not change.
+ * The scanner's newest run of the source, as a list of none or one. While there is a scanner, it
+ * asks again until `settled` says that the run will not change.
  */
-export function useLatestRuns(id: string, enabled: boolean, settled: (runs: Run[]) => boolean) {
+export function useLatestRun(
+  id: string,
+  scanner: string | undefined,
+  settled: (run: Run | undefined) => boolean,
+) {
   const { api } = useServices();
   return useQuery({
-    queryKey: ["runs", id, "latest"],
-    queryFn: async () =>
-      unwrap(await api.GET("/runs", { params: { query: { source_id: id, limit: RUNS_PAGE } } }))
-        .runs,
-    refetchInterval: (query) => (settled(query.state.data ?? []) ? false : POLL_MS),
-    enabled,
+    queryKey: ["runs", id, "latest", scanner],
+    queryFn: async () => {
+      const query = { source_id: id, scanner_id: scanner ?? "", limit: 1 };
+      return unwrap(await api.GET("/runs", { params: { query } })).runs;
+    },
+    refetchInterval: (query) => (settled(query.state.data?.[0]) ? false : POLL_MS),
+    enabled: scanner !== undefined,
   });
 }
 

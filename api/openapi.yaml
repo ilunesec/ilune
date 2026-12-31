@@ -1000,6 +1000,10 @@ paths:
         - name: source_id
           in: query
           schema: { type: string, format: uuid }
+        - name: scanner_id
+          in: query
+          description: Only the runs that this scanner uploaded.
+          schema: { type: string, format: uuid }
         - { $ref: "#/components/parameters/Limit" }
         - name: after
           in: query
@@ -2823,6 +2827,12 @@ components:
           description: >-
             The name of the API token or person the actor names, such as the scanner token's name.
             Absent for the control plane itself and for a person who never gave a name.
+        scanner_id:
+          type: string
+          format: uuid
+          description: >-
+            The scanner whose token uploaded the run. It stays after the token is replaced or the
+            scanner is retired. Absent if a person, or an API token of no scanner, uploaded it.
         origin: { $ref: "#/components/schemas/RunOrigin" }
         state:
           type: string

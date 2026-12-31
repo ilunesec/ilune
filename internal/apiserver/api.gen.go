@@ -2207,11 +2207,14 @@ type Run struct {
 	ScanRequestId *openapi_types.UUID `json:"scan_request_id,omitempty"`
 
 	// ScanRequests Only in the answer to a scanner token's upload. The scans waiting for its scanner, which it runs before it exits.
-	ScanRequests *[]PendingScan     `json:"scan_requests,omitempty"`
-	Sequence     int64              `json:"sequence"`
-	SourceId     openapi_types.UUID `json:"source_id"`
-	StartedAt    *time.Time         `json:"started_at,omitempty"`
-	State        RunState           `json:"state"`
+	ScanRequests *[]PendingScan `json:"scan_requests,omitempty"`
+
+	// ScannerId The scanner whose token uploaded the run. It stays after the token is replaced or the scanner is retired. Absent if a person, or an API token of no scanner, uploaded it.
+	ScannerId *openapi_types.UUID `json:"scanner_id,omitempty"`
+	Sequence  int64               `json:"sequence"`
+	SourceId  openapi_types.UUID  `json:"source_id"`
+	StartedAt *time.Time          `json:"started_at,omitempty"`
+	State     RunState            `json:"state"`
 
 	// Statistics What a finished run received and changed. Absent until it finishes.
 	Statistics *RunStatistics `json:"statistics,omitempty"`
@@ -3083,7 +3086,10 @@ type DownloadReportParamsWindowDays int
 // ListRunsParams defines parameters for ListRuns.
 type ListRunsParams struct {
 	SourceId *openapi_types.UUID `form:"source_id,omitempty" json:"source_id,omitempty"`
-	Limit    *Limit              `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// ScannerId Only the runs that this scanner uploaded.
+	ScannerId *openapi_types.UUID `form:"scanner_id,omitempty" json:"scanner_id,omitempty"`
+	Limit     *Limit              `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// After The next_after value of the previous page of this list. Omit for the newest page.
 	After *string `form:"after,omitempty" json:"after,omitempty"`
@@ -4994,6 +5000,19 @@ func (siw *ServerInterfaceWrapper) ListRuns(w http.ResponseWriter, r *http.Reque
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source_id"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "scanner_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scanner_id", r.URL.Query(), &params.ScannerId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scanner_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scanner_id", Err: err})
 		}
 		return
 	}
