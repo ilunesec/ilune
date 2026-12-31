@@ -19,24 +19,13 @@ interface Grant {
 
 function grantsOf(integration: Integration): Grant[] {
   const grants = new Map<string, Grant>();
-  const entra = integration.id === "entra";
   for (const unit of integration.units) {
     if (unit.permissions.length === 0) continue;
-    // Entra's required areas already need it, so it is not one more thing to grant.
-    const own =
-      entra && !unit.required
-        ? unit.permissions.filter((permission) => permission !== "Application.Read.All")
-        : unit.permissions;
-    const permissions = own.join(", ");
+    const permissions = unit.permissions.join(", ");
     const grant = grants.get(permissions) ?? { permissions, required: false, areas: [] };
     grant.required ||= unit.required;
     grant.areas.push(unit.id);
     grants.set(permissions, grant);
-  }
-  // It adds detail to owners and reads no area of its own, so /integrations never names it.
-  if (entra) {
-    const permissions = "User.ReadBasic.All";
-    grants.set(permissions, { permissions, required: false, areas: [] });
   }
   return [...grants.values()].toSorted((a, b) => Number(b.required) - Number(a.required));
 }
@@ -82,13 +71,25 @@ function EntryCode(props: { entry: string; waitingFor: string | undefined; stale
   );
 }
 
-function EntryBlock({ source }: { source: Source }) {
-  const [asked, setAsked] = useState<string | undefined>(undefined);
+/** The credential types of an application, whose entry takes its client ID. */
+const APPLICATION_TYPES = new Set(["client_certificate", "client_secret", "workload_identity"]);
+
+/** The source's entry for a scanner, with a choice of credential type. */
+export function EntryBlock(props: {
+  source: Pick<Source, "id">;
+  /** The type to start with. Without it, the recommended one. */
+  credentialType?: string | undefined;
+  clientId?: string | undefined;
+}) {
+  const { source } = props;
+  const clientFor = (type: string | undefined) =>
+    type !== undefined && APPLICATION_TYPES.has(type) ? props.clientId : undefined;
+  const [asked, setAsked] = useState(props.credentialType);
   // The type shown when another was asked for. If the new type fails, the cached entry for this one
   // stays on screen with the picker.
-  const [shown, setShown] = useState<string | undefined>(undefined);
-  const entry = useScannerEntry(source.id, asked);
-  const fallback = useScannerEntry(source.id, shown);
+  const [shown, setShown] = useState(props.credentialType);
+  const entry = useScannerEntry(source.id, asked, clientFor(asked));
+  const fallback = useScannerEntry(source.id, shown, clientFor(shown));
   const data = entry.data ?? fallback.data;
   const ask = (type: string) => {
     if (entry.isSuccess && !entry.isPlaceholderData) setShown(asked);
@@ -132,8 +133,8 @@ function EntryBlock({ source }: { source: Source }) {
       />
       <p className="muted nogap">
         Replace each value in angle brackets, such as <code>&lt;application (client) ID&gt;</code>,
-        then run <code>ilune validate</code> on the scanner: it warns about any you missed. A
-        scanner running <code>ilune run</code> picks the source up at its next check-in.
+        then run <code>ilune validate</code> on the scanner: it warns about any you missed. Then
+        restart the scanner: it reads its file only when it starts.
       </p>
     </>
   );

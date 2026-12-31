@@ -179,16 +179,23 @@ export function useCreateSource() {
 }
 
 /** The entry uses the credential type asked for, or the recommended one. */
-export function useScannerEntry(id: string | undefined, credentialType: string | undefined) {
+export function useScannerEntry(
+  id: string | undefined,
+  credentialType: string | undefined,
+  clientId?: string,
+) {
   const { api } = useServices();
   return useQuery({
-    queryKey: ["scanner-entry", id, credentialType],
+    queryKey: ["scanner-entry", id, credentialType, clientId],
     queryFn: async () =>
       unwrap(
         await api.GET("/sources/{id}/scanner-entry", {
           params: {
             path: { id: id ?? "" },
-            query: credentialType === undefined ? {} : { credential_type: credentialType },
+            query: {
+              ...(credentialType === undefined ? {} : { credential_type: credentialType }),
+              ...(clientId === undefined ? {} : { client_id: clientId }),
+            },
           },
         }),
       ),

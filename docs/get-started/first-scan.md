@@ -56,8 +56,10 @@ Register the source in the control plane and upload `my-tenant.ndjson`:
 
     1. Sign in to Ilune at `http://localhost:8080`.
     2. Open **Scanner & Sources** > **Source configurations** and select **Set up a new source**.
-    3. Select **Microsoft Entra ID**, enter `my-tenant` as the **Name**, paste your Entra directory
-       UUID into **Tenant ID**, and select **Create source**.
+    3. Select **Microsoft Entra ID**, enter `my-tenant` as the **Source name**, paste the
+       application's ID into **Application (client) ID** and your Entra directory UUID into
+       **Directory (tenant) ID**, and select **Next: connect a scanner**. Ilune saves the source.
+       You need no scanner to upload a scan file.
     4. Open the account menu and select **Your settings**. Under **Create an API token**, enter a
        **Name** (such as `workstation`), keep the **Operator** or **Administrator** role, and select
        **Create token**.

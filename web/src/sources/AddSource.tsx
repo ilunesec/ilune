@@ -5,7 +5,7 @@ import { ApiError } from "@/api/client";
 import type { components } from "@/api/schema";
 import { useCan } from "@/access/access";
 import { useIntegrations } from "@/identities/queries";
-import { SetupPage } from "@/setup/SetupPage";
+import { IntegrationsPending, SetupPage } from "@/setup/SetupPage";
 import { PasteStep } from "@/sources/PasteStep";
 import { type Source, type Scanner, useCreateSource, useScanners } from "@/sources/queries";
 import { AVAILABLE_SOURCES, ENVIRONMENTS, SETTING_HINTS, settingLabel } from "@/sources/vocabulary";
@@ -364,13 +364,7 @@ function AvailableSource({ id }: { id: string }) {
   if (integrations.data !== undefined) return <Navigate to="/sources/new" replace />;
   return (
     <SetupPage title="Set up a new source">
-      {integrations.isError ? (
-        <p className="problem" role="alert">
-          Ilune could not load the integrations: {integrations.error.message}
-        </p>
-      ) : (
-        <p className="nogap">Loading the integrations…</p>
-      )}
+      <IntegrationsPending integrations={integrations} />
     </SetupPage>
   );
 }
