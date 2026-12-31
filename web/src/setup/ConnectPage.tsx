@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import { useCan } from "@/access/access";
 import type { components } from "@/api/schema";
@@ -175,7 +175,7 @@ function Choice({ source, scanners }: { source: Source; scanners: Scanner[] }) {
   const { outcome, error, status, title } = useStatus(flow);
   const above = ABOVE.has(outcome?.kind);
   return (
-    <SetupPage title={title} lede={another ? `For the source ${source.name}.` : undefined}>
+    <SetupPage title={title} crumb={<Link to={`/sources/${source.id}`}>{source.name}</Link>}>
       {error === null ? null : (
         <p className="problem" role="alert">
           Ilune could not load the scans, so it cannot show the result: {error.message}
@@ -196,7 +196,7 @@ function Connect({ id }: { id: string }) {
     return <Choice source={source.data} scanners={scanners.data} />;
   }
   return (
-    <SetupPage title={TITLE}>
+    <SetupPage title={TITLE} crumb={TITLE}>
       {failed === undefined ? (
         <p className="nogap">Loading…</p>
       ) : (

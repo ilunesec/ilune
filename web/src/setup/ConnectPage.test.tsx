@@ -361,7 +361,11 @@ describe("while the source is being added", () => {
 describe("Connect another scanner", () => {
   it("goes straight to a new one with a credential of its own, on another server", async () => {
     open(second(), { search: "?another", method: "client_certificate" });
-    expect(await screen.findByText("For the source contoso.")).toBeVisible();
+    expect(await screen.findByRole("link", { name: "contoso" })).toHaveAttribute(
+      "href",
+      `/sources/${SOURCE}`,
+    );
+    expect(screen.queryByText(/Set up a new source/)).toBeNull();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Connect another scanner");
     expect(screen.getByText(/Give this scanner its own credential/)).toBeVisible();
     expect(screen.getByRole("heading", { name: "In Microsoft Entra ID" })).toBeVisible();

@@ -132,6 +132,11 @@
   margin: 20px 0 0;
 }
 
+.choose + .form,
+.choose + .inline {
+  margin-top: 16px;
+}
+
 .choose legend {
   font-size: 16px;
   font-weight: 600;
