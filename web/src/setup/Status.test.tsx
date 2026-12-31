@@ -359,8 +359,9 @@ describe("the first scan", () => {
   });
 
   it("is still running while the control plane takes it in", async () => {
-    open({ runs: [run("running")] });
+    open({ ...signedIn(), runs: [run("running")] });
     expect(await title("Signed in to contoso")).toBeVisible();
+    expect(screen.getByText(/^The first scan is running\./)).toBeVisible();
   });
 });
 
@@ -383,9 +384,11 @@ describe("what the page reads", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("says that a scan is running while the control plane takes it in", async () => {
+  it("claims no sign-in while the control plane takes in a pipeline's upload", async () => {
     open({ runs: [run("running")] }, "ci");
-    expect(await screen.findByText(/^The first scan is running\./)).toBeVisible();
+    expect(await title("Waiting for the pipeline to run")).toBeVisible();
+    expect(screen.queryByText(/^Signed in to/)).toBeNull();
+    expect(steps()).toBeVisible();
   });
 });
 

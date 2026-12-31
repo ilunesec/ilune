@@ -64,9 +64,9 @@ export function outcomeOf(seen: Seen): Outcome {
   const own = fromScanner(seen);
   // The reason it could not sign in says more than the scan that failed for it.
   if (own.kind === "failed" || run === undefined) return own;
-  return run.state === "running"
-    ? { kind: "signed_in", running: true }
-    : { kind: "incomplete", run };
+  if (run.state !== "running") return { kind: "incomplete", run };
+  // Ilune is still reading the upload, which can yet report that the sign-in failed.
+  return own.kind === "signed_in" ? { kind: "signed_in", running: true } : own;
 }
 
 /** The areas a run did not read completely, with the key vaults or subscriptions of each. */
