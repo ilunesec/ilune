@@ -29,7 +29,8 @@ newer commit of this repository and rebuilding the control plane and scanners fr
     ```
 
     With `deploy/compose.yaml` alone, Compose starts your previous build, because the image's name
-    does not change with your checkout.
+    does not change with your checkout. If you have no build under that name yet, it stops with
+    `No such image`.
 
 4. Verify `/readyz` and confirm the updated `build` metadata and `database.schema_version` in the
    health report (with an API token in `$token`, see

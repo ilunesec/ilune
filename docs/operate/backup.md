@@ -104,7 +104,8 @@ backup date stamp (such as `2026-11-21`):
     ```
 
 6. Start the Compose stack. `deploy/compose.build.yaml` builds the images if this host does not
-    have them yet:
+    have them yet. If the commit that you checked out has no `deploy/compose.build.yaml`, leave the
+    second `-f` out.
 
     ```sh
     docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml up -d --wait
