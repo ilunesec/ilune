@@ -14,12 +14,10 @@ const integration = (id: string, name: string) => ({
   units: [],
 });
 
-/** In the API's order, which is by ID. */
+/** What a release lists, in the API's order, which is by ID. */
 const INTEGRATIONS = [
-  integration("aws", "Amazon Web Services"),
   integration("azure", "Microsoft Azure"),
   integration("entra", "Microsoft Entra ID"),
-  integration("github", "GitHub"),
 ];
 
 function plane(overrides: Record<string, Parameters<typeof fakeControlPlane>[0][string]> = {}) {
@@ -51,14 +49,29 @@ describe("Select a source", () => {
       "Microsoft Azure",
     ]);
     const soon = await group("Coming soon");
-    expect(soon.map((entry) => entry.textContent)).toEqual(["Amazon Web Services", "GitHub"]);
+    expect(soon.map((entry) => entry.textContent)).toEqual([
+      "HashiCorp Vault",
+      "GitHub",
+      "Amazon Web Services",
+      "Kubernetes",
+      "Google Cloud",
+    ]);
+  });
+
+  it("leaves out an experimental connector, which nobody can set up here", async () => {
+    const listed = [...INTEGRATIONS, integration("gitlab", "GitLab")];
+    renderApp("/sources/new", {
+      controlPlane: plane({ "GET /integrations": { status: 200, body: listed } }),
+    });
+    await group("Available now");
+    expect(screen.queryByText("GitLab")).toBeNull();
   });
 
   it("shows every source's logo", async () => {
     renderApp("/sources/new", { controlPlane: plane() });
     const entries = [...(await group("Available now")), ...(await group("Coming soon"))];
     const marked = entries.filter((entry) => entry.querySelector(".source-mark img") !== null);
-    expect(marked).toHaveLength(INTEGRATIONS.length);
+    expect(marked).toHaveLength(7);
   });
 
   it("offers nothing to press for a source that is not ready", async () => {

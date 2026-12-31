@@ -10,11 +10,20 @@ type Integration = components["schemas"]["Integration"];
 
 const PROPOSE = "https://github.com/ilunesec/ilune/issues/new?template=propose-connector.yml";
 
-function Face({ integration }: { integration: Integration }) {
+/** The planned sources. A release does not hold their connectors, so the API does not list them. */
+const COMING_SOON: readonly [id: string, name: string][] = [
+  ["vault", "HashiCorp Vault"],
+  ["github", "GitHub"],
+  ["aws", "Amazon Web Services"],
+  ["kubernetes", "Kubernetes"],
+  ["gcp", "Google Cloud"],
+];
+
+function Face({ id, name }: { id: string; name: string }) {
   return (
     <>
-      <SourceMark integration={integration.id} size={24} />
-      <span>{integration.display_name}</span>
+      <SourceMark integration={id} size={24} />
+      <span>{name}</span>
     </>
   );
 }
@@ -23,7 +32,6 @@ function Sources({ integrations }: { integrations: Integration[] }) {
   const available = [...AVAILABLE_SOURCES].flatMap((id) =>
     integrations.filter((one) => one.id === id),
   );
-  const soon = integrations.filter((one) => !AVAILABLE_SOURCES.has(one.id));
   return (
     <>
       <h2 className="group caps" id="available">
@@ -33,7 +41,7 @@ function Sources({ integrations }: { integrations: Integration[] }) {
         {available.map((integration) => (
           <li key={integration.id}>
             <Link className="pick" to={`/sources/new/${integration.id}`}>
-              <Face integration={integration} />
+              <Face id={integration.id} name={integration.display_name} />
             </Link>
           </li>
         ))}
@@ -42,9 +50,9 @@ function Sources({ integrations }: { integrations: Integration[] }) {
         Coming soon
       </h2>
       <ul className="pick-grid sources" aria-labelledby="soon">
-        {soon.map((integration) => (
-          <li key={integration.id} className="pick soon">
-            <Face integration={integration} />
+        {COMING_SOON.map(([id, name]) => (
+          <li key={id} className="pick soon">
+            <Face id={id} name={name} />
           </li>
         ))}
       </ul>
