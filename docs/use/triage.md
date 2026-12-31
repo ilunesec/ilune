@@ -84,6 +84,8 @@ Ilune never displays unread or unsupported telemetry as healthy, zero, or delete
 - **Numbers that may be short (`At least`):** when an area that holds roles or permissions was not
   read, the identity's page shows **At least** before the number, and **Unknown** instead of zero.
   Its number of credentials reads the same way while the identity is unverified.
+  A person's page does the same with what they own, and says when there may be more access than it
+  shows.
 - **Checks not run (`Nothing flagged, some checks not run`):** an identity without findings reads
   this way when Ilune lacked the data for a check, such as whether it was used in the last 90 days
   or whether an owner's account is disabled. The **Findings** tab of its page lists each such check

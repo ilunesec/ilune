@@ -139,8 +139,10 @@ describe("people", () => {
   it("shows what a person owns and what it reaches, merged across identities", async () => {
     renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, { controlPlane: controlPlane() });
     expect(await screen.findByRole("heading", { name: "Omar Haddad" })).toBeVisible();
-    expect(screen.getByText(/This person's account is disabled/).closest("p")).toHaveTextContent(
-      "2 identities have no other owner",
+    await waitFor(() =>
+      expect(screen.getByText(/This person's account is disabled/).closest("p")).toHaveTextContent(
+        "2 identities have no other owner",
+      ),
     );
     const graph = await screen.findByRole("region", { name: "Access graph" });
     expect(
@@ -224,5 +226,107 @@ describe("a person's identities whose checks cannot be known", () => {
     const graph = await screen.findByRole("region", { name: "Access graph" });
     const node = within(graph).getByRole("button", { name: /^App registration: reports-sp/ });
     await waitFor(() => expect(node).toHaveTextContent("Nothing flagged, some checks not run"));
+  });
+});
+
+const SOURCE = "11111111-1111-4111-8111-111111111111";
+const unit = (id: string, produces: string[]) => ({
+  id,
+  instance: "tenant",
+  required: true,
+  permissions: [],
+  produces,
+});
+
+/** What a person's page reads to know which areas its numbers come from. */
+function coverage(unread: string[]) {
+  const areas = ["service_principals", "agent_identities", "directory_roles"].map((area) => ({
+    area,
+    read: !unread.includes(area),
+    reasons: [],
+  }));
+  return {
+    "GET /sources": {
+      status: 200,
+      body: [{ id: SOURCE, name: "contoso tenant", integration: "entra", config: {} }],
+    },
+    "GET /integrations": {
+      status: 200,
+      body: [
+        {
+          id: "entra",
+          display_name: "Microsoft Entra ID",
+          units: [
+            unit("service_principals", ["identity"]),
+            unit("agent_identities", ["identity"]),
+            unit("directory_roles", ["relationship"]),
+          ],
+        },
+      ],
+    },
+    "GET /health": {
+      status: 200,
+      body: {
+        database: {},
+        scheduler: {},
+        api_tokens: {},
+        sources: [{ id: SOURCE, integration: "entra", areas }],
+      },
+    },
+  };
+}
+
+const principal = (severity: string) => ({
+  ...owned(SP, "reports-sp", severity),
+  kind: "entra.service_principal",
+  usage: { known: true },
+  owners: [{ key: OMAR, ref_kind: "human", account_state: "enabled" }],
+});
+const noGrants = { status: 200, body: { ...grantTo(SP), outgoing: [] } };
+
+function personPage(unread: string[], owns: Partial<typeof omar.owns> = {}) {
+  const person = { ...omar, owns: { ...omar.owns, ...owns } };
+  renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, {
+    controlPlane: controlPlane({
+      ...coverage(unread),
+      "GET /people": { status: 200, body: [person] },
+      "GET /identities": { status: 200, body: { identities: [principal("none")], total: 1 } },
+      [`GET /objects/${SP}`]: noGrants,
+    }),
+  });
+}
+
+const cardOf = async (label: string) =>
+  (await screen.findByText(label)).closest(".ocard") as HTMLElement;
+
+describe("a person's numbers when not every area was read", () => {
+  it("says at least, and unknown instead of zero", async () => {
+    personPage(["agent_identities", "directory_roles"], { high: 0, medium: 0, privileged: 2 });
+    await waitFor(async () =>
+      expect(await cardOf("Identities owned")).toHaveTextContent("At least 2"),
+    );
+    expect(await cardOf("With privileged access")).toHaveTextContent("At least 2");
+    expect(await cardOf("With high or medium findings")).toHaveTextContent("Unknown");
+    expect(screen.getByText(/This person's account is disabled/).closest("p")).toHaveTextContent(
+      "At least 2 identities have no other owner",
+    );
+  });
+
+  it("does not say that nothing is reached", async () => {
+    personPage(["directory_roles"]);
+    expect(await screen.findByRole("button", { name: /^Access: Unknown/ })).toBeVisible();
+    expect(screen.getByText(/There may be more access than shown/)).toHaveTextContent(
+      "Not read completely: Directory roles in contoso tenant.",
+    );
+  });
+
+  it("shows the numbers alone once every area was read", async () => {
+    personPage([], { high: 0, medium: 0, privileged: 0 });
+    expect(await screen.findByRole("button", { name: /^Access: None recorded/ })).toBeVisible();
+    await waitFor(async () =>
+      expect(await cardOf("With high or medium findings")).toHaveTextContent("0"),
+    );
+    expect(await cardOf("Identities owned")).not.toHaveTextContent("At least");
+    expect(screen.queryByText(/There may be more access than shown/)).toBeNull();
   });
 });
