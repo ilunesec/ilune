@@ -20,7 +20,12 @@ import {
 } from "@/identities/vocabulary";
 import type { CheckNotRun } from "@/identity/checksNotRun";
 import type { Graph, GraphGroup, GraphNode, Tone } from "@/identity/lineage/model";
-import { grantName, privilegeOf, relationshipOf } from "@/identity/AccessTabs";
+import {
+  UNVERIFIED_CREDENTIALS,
+  grantName,
+  privilegeOf,
+  relationshipOf,
+} from "@/identity/AccessTabs";
 import type { ApiRecord, EntryAccess, Finding, HeldCredential, Owner } from "@/identity/queries";
 import { GrantIcon, KeyIcon, PersonIcon, StoreIcon, TrustIcon } from "@/shell/icons";
 import { SourceMark } from "@/shell/SourceMark";
@@ -265,6 +270,24 @@ function noGrantNode(complete: boolean): GraphNode {
   };
 }
 
+/** Why it has no credential to show. An unverified record may hold one that was not read. */
+function noCredentialNode({ kind, unverified }: IdentitySummary): GraphNode {
+  const managed = kind === "entra.managed_identity";
+  let [value, why] = ["None recorded", "No credential is recorded for it."];
+  if (unverified) [value, why] = ["Unknown", UNVERIFIED_CREDENTIALS];
+  if (managed) {
+    [value, why] = ["No stored secret", "Azure signs it in; there is no secret to leak or rotate."];
+  }
+  return {
+    id: "c0",
+    kind: managed ? "Managed by Azure" : "Credentials",
+    value,
+    dashed: true,
+    icon: <KeyIcon />,
+    details: <p>{why}</p>,
+  };
+}
+
 /** Owners and the ways it signs in are on the left. What it can reach is on the right. */
 export function identityGraph(data: GraphData): Graph {
   const credentials = data.credentials.filter((held) => held.record.presence === "present");
@@ -274,30 +297,12 @@ export function identityGraph(data: GraphData): Graph {
     direction: "in",
     nodes: [...credentials.map(credentialNode), ...data.trusts.map(trustNode)],
   };
-  if (signsIn.nodes.length === 0) {
-    const managed = data.summary.kind === "entra.managed_identity";
-    signsIn.nodes = [
-      {
-        id: "c0",
-        kind: managed ? "Managed by Azure" : "Credentials",
-        value: managed ? "No stored secret" : "None recorded",
-        dashed: true,
-        icon: <KeyIcon />,
-        details: (
-          <p>
-            {managed
-              ? "Azure signs it in; there is no secret to leak or rotate."
-              : "No credential is recorded for it."}
-          </p>
-        ),
-      },
-    ];
-  }
+  if (signsIn.nodes.length === 0) signsIn.nodes = [noCredentialNode(data.summary)];
   const reach: GraphGroup = {
     id: "grants",
     title: "Can access",
     direction: "out",
-    nodes: data.grantsOut.map(grantNode),
+    nodes: withMore(data.grantsOut.map(grantNode), data.accessComplete),
   };
   if (reach.nodes.length === 0) reach.nodes = [noGrantNode(data.accessComplete)];
   return {
@@ -388,7 +393,8 @@ export function entryGraph(data: GraphData): Graph {
 function accessNodes({ effectiveAccess: access, summary, accessComplete }: GraphData) {
   if (access === undefined) return [ACCESS_UNKNOWN];
   if (access.length === 0) return [accessComplete ? NO_ACCESS : NOT_ALL_READ];
-  return access.map((entry, n) => granteeNode(entry, n, summary.kind));
+  const grantees = access.map((entry, n) => granteeNode(entry, n, summary.kind));
+  return withMore(grantees, accessComplete);
 }
 
 const MAY_BE_MORE = "Some areas that hold grants were not read, so there may be access.";
@@ -401,6 +407,19 @@ const NOT_ALL_READ: GraphNode = {
   icon: <PersonIcon width="16" height="16" />,
   details: <p>{MAY_BE_MORE}</p>,
 };
+
+const MORE_ACCESS: GraphNode = {
+  id: "more",
+  kind: "More access",
+  value: "Unknown",
+  dashed: true,
+  icon: <GrantIcon />,
+  details: <p>{MAY_BE_MORE}</p>,
+};
+
+/** Marks a list that may be short, first, so that a long column does not hide the mark. */
+const withMore = (nodes: GraphNode[], complete: boolean) =>
+  complete || nodes.length === 0 ? nodes : [MORE_ACCESS, ...nodes];
 
 const ACCESS_UNKNOWN: GraphNode = {
   id: "r0",
@@ -478,7 +497,7 @@ export function resourceGraph(data: GraphData): Graph {
     id: "roles",
     title: "Roles on it",
     direction: "in",
-    nodes: data.grantsIn.map((record, n) => {
+    nodes: data.grantsIn.map((record, n): GraphNode => {
       const grant = record.content as { from?: Ref };
       const who = grant.from ?? { key: record.key };
       const role = grantName(relationshipOf(record));
@@ -499,6 +518,7 @@ export function resourceGraph(data: GraphData): Graph {
       };
     }),
   };
+  roles.nodes = withMore(roles.nodes, data.accessComplete);
   if (roles.nodes.length === 0)
     roles.nodes = [
       {

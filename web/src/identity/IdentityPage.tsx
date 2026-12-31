@@ -256,9 +256,13 @@ const PANELS: Record<TabId, (data: PanelData) => ReactNode> = {
       objectKey={detail.key}
     />
   ),
-  credentials: ({ detail, relationships, object }) =>
+  credentials: ({ detail, relationships, object, overview }) =>
     object.isSuccess ? (
-      <CredentialsTab credentials={detail.credentials} trusts={relationships.trusts} />
+      <CredentialsTab
+        credentials={detail.credentials}
+        trusts={relationships.trusts}
+        unverified={overview.summary.unverified}
+      />
     ) : (
       <Unavailable object={object} />
     ),
@@ -287,12 +291,15 @@ function tabCounts({
   detail,
   relationships,
   overview,
+  object,
 }: PanelData): Partial<Record<TabId, string | undefined>> {
   const access = layout === "identity" ? relationships.grantsOut.length : overview.effectiveAccess;
   const credentials = detail.credentials.length + relationships.trusts.length;
+  // The trusts among the credentials come from the object.
+  const allCredentials = object.isSuccess && !overview.summary.unverified;
   return {
     issues: tabCount(detail.findings.length, true),
-    credentials: tabCount(credentials, !overview.summary.unverified),
+    credentials: tabCount(credentials, allCredentials),
     access: tabCount(access, overview.accessComplete),
   };
 }
@@ -355,7 +362,9 @@ function accessCount(
     };
   }
   return {
-    effectiveAccess: detail.effective_access?.length,
+    // A grant known only from an earlier read may no longer hold, so it is not counted.
+    effectiveAccess: detail.effective_access?.filter((access) => access.earlier_read !== true)
+      .length,
     accessComplete: detail.inherited_access_unread !== true,
   };
 }

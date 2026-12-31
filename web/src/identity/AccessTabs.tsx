@@ -144,10 +144,18 @@ function CredentialRow({ held }: { held: HeldCredential }) {
   );
 }
 
+export const UNVERIFIED_CREDENTIALS =
+  "The last scan did not verify this record, so there may be credentials.";
+
 /** Shows stored credentials, then federated trusts, which need no stored credential. */
-export function CredentialsTab(props: { credentials: HeldCredential[]; trusts: ApiRecord[] }) {
+export function CredentialsTab(props: {
+  credentials: HeldCredential[];
+  trusts: ApiRecord[];
+  unverified: boolean;
+}) {
   if (props.credentials.length === 0 && props.trusts.length === 0) {
-    return <p className="nogap">No credentials recorded.</p>;
+    const none = props.unverified ? UNVERIFIED_CREDENTIALS : "No credentials recorded.";
+    return <p className="nogap">{none}</p>;
   }
   return (
     <section className="d-sec dt-wrap">

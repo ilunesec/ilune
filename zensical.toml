@@ -4,8 +4,14 @@
 [project]
 # The product name, the repository and the edit link are set here and nowhere else in the site.
 site_name = "Ilune"
+# The docs are part of the website (website/), under /docs/ (.github/workflows/website.yml).
+site_url = "https://ilune.dev/docs/"
+site_description = """
+Free, open source, self-hosted security posture management for non-human identities and AI agents.
+"""
 repo_url = "https://github.com/ilunesec/ilune"
 edit_uri = "edit/main/docs/"
+extra_css = ["stylesheets/extra.css"]
 # docs/connect/ holds the Go tests that check its pages. They are not part of the site.
 exclude_docs = """
 *.go
@@ -80,6 +86,12 @@ unlisted_pages = [
 
 [project.theme]
 language = "en"
+logo = "assets/symbol.svg"
+favicon = "assets/favicon.svg"
+# No Google Fonts: the site serves its own (docs/stylesheets/extra.css).
+font = false
+# Keeps the reader's browser on this site, and loads Mermaid on the pages with a diagram.
+custom_dir = "tools/docs/overrides"
 features = [
   "content.action.edit",
   "content.code.copy",
@@ -92,3 +104,70 @@ features = [
   "navigation.tracking",
   "search.highlight",
 ]
+
+# llms.txt and a Markdown copy of each page, for AI tools. These lists must be the same as
+# the nav above; tools/docs/check_nav.py checks it.
+[project.plugins.llmstxt.sections]
+"Get started" = [
+  "index.md",
+  "get-started/install.md",
+  "get-started/first-scan.md",
+  "get-started/pipeline.md",
+  "get-started/verify.md",
+]
+"Connect a source" = [
+  "connect/index.md",
+  "connect/entra.md",
+  "connect/azure.md",
+]
+"Use Ilune" = [
+  "use/triage.md",
+  "use/access-graph.md",
+  "concepts/owners.md",
+  "use/reports.md",
+]
+"Operate" = [
+  "operate/index.md",
+  "operate/configure.md",
+  "operate/accounts.md",
+  "operate/health.md",
+  "operate/monitoring.md",
+  "operate/scans.md",
+  "operate/secrets.md",
+  "operate/backup.md",
+  "operate/upgrade.md",
+  "sign-in/index.md",
+  "sign-in/entra.md",
+  "sign-in/google.md",
+  "sign-in/github.md",
+  "sign-in/okta.md",
+  "sign-in/oidc.md",
+]
+"Reference" = [
+  "reference/checks.md",
+  "reference/cli.md",
+  "reference/api.md",
+  "concepts/glossary.md",
+  "architecture.md",
+]
+"Contribute" = [
+  "contribute/development.md",
+  "contribute/style.md",
+  "contribute/load-test.md",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark theme"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light theme"

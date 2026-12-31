@@ -1,9 +1,11 @@
-"""Checks that the site's navigation and its pages match.
+"""Checks that the site's navigation, its pages and its llms.txt match.
 
 Zensical's strict build fails on a broken link, but it keeps a navigation entry whose page does
 not exist, and it builds a page that no navigation entry lists, which readers then cannot find.
 This check fails on both. A page that is left out on purpose is named in
-`[project.extra] unlisted_pages`. Run it from the repository root:
+`[project.extra] unlisted_pages`. Zensical makes llms.txt from a list of its own, which would
+otherwise miss a new page, so this check also holds it to the navigation. Run it from the
+repository root:
 
     uv run --locked --project tools/docs python -I tools/docs/check_nav.py zensical.toml
 """
@@ -38,8 +40,38 @@ def nav_pages(entries: list) -> list[str]:
     return pages
 
 
+def llms_problems(project: dict, config_path: Path) -> list[str]:
+    """Return one message for each llms.txt section that differs from the navigation.
+
+    Args:
+        project: The [project] table.
+        config_path: The file it was read from, to name in the messages.
+
+    Returns:
+        The problems found; empty when llms.txt is off or each section lists the pages of the
+        navigation section with the same title, in the same order.
+
+    Raises:
+        ValueError: The navigation has an entry that is neither a page path nor a list.
+    """
+    sections = project.get("plugins", {}).get("llmstxt", {}).get("sections")
+    if sections is None:
+        return []
+    expected = {}
+    for entry in project.get("nav", []):
+        titled = entry.items() if isinstance(entry, dict) else [(entry, entry)]
+        for title, target in titled:
+            if pages := nav_pages([target]):
+                expected[title] = pages
+    return [
+        f"{title}: llmstxt sections in {config_path} differ from the nav; list the same pages"
+        for title in sorted(expected.keys() | sections.keys())
+        if expected.get(title) != sections.get(title)
+    ]
+
+
 def problems(config_path: Path) -> list[str]:
-    """Return one message for each listed page that is missing and each page not listed.
+    """Return one message for each way the navigation, the pages and llms.txt differ.
 
     Args:
         config_path: The zensical.toml to check. Its docs_dir is read relative to its folder.
@@ -72,7 +104,7 @@ def problems(config_path: Path) -> list[str]:
         for page in sorted(set(unlisted_on_purpose))
         if page in listed or page not in found
     ]
-    return missing + unlisted + stale
+    return missing + unlisted + stale + llms_problems(project, config_path)
 
 
 def main(arguments: list[str]) -> int:

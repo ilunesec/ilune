@@ -440,6 +440,7 @@ function oldestAge(keys: KeyFacts[]): number | undefined {
 
 function WaysIn(props: {
   keys: KeyFacts[];
+  unverified: boolean;
   sharedKeys: boolean;
   sas: string | undefined;
   sasFlagged: boolean;
@@ -449,7 +450,7 @@ function WaysIn(props: {
   return (
     <Section title="Ways in">
       <Row label="Shared keys">
-        {props.keys.length === 0 ? "None recorded" : null}
+        {props.keys.length === 0 ? (props.unverified ? "Unknown" : "None recorded") : null}
         {props.keys.map((key) => (
           <div key={key.key}>
             {key.name}{" "}
@@ -557,6 +558,7 @@ export function ResourceOverview(props: OverviewProps & { effectiveAccess: numbe
       />
       <WaysIn
         keys={keys}
+        unverified={summary.unverified}
         sharedKeys={sharedKeys}
         sas={sas}
         sasFlagged={sasFlagged}

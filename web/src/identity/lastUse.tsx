@@ -102,6 +102,18 @@ export function readsUse(kind: string, integration: Integration): boolean {
   return !KINDS_WITHOUT_USE.has(kind) && usageAreas(integration).size > 0;
 }
 
+function unreadUsageArea(areas: Area[], usage: Set<string>): Area | undefined {
+  return areas.find((area) => usage.has(area.id) && !area.read);
+}
+
+/**
+ * Whether every area that records the use of identities was read completely. The checks judge a
+ * use only from such an area.
+ */
+export function usageReadCompletely(health: SourceHealth, integration: Integration): boolean {
+  return unreadUsageArea(areasOf(health, integration), usageAreas(integration)) === undefined;
+}
+
 /**
  * Why a source's scans left an identity's last use unknown. It only says what the coverage and
  * the integration's areas show.
@@ -116,7 +128,7 @@ export function unknownUseReason(
     return `Ilune does not read last use from ${integration.display_name}.`;
   }
   const areas = areasOf(health, integration);
-  const unread = areas.find((area) => usage.has(area.id) && !area.read);
+  const unread = unreadUsageArea(areas, usage);
   if (unread === undefined) {
     return usage.has("sign_in_activity")
       ? "The sign-in report has no entry for it."

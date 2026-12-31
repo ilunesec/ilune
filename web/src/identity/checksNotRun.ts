@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 
-import type { IdentitySummary } from "@/identities/queries";
+import type { IdentitySummary, Integration, SourceHealth } from "@/identities/queries";
 import { layoutOf } from "@/identities/vocabulary";
 import {
   type GrantGap,
@@ -9,7 +9,13 @@ import {
   grantGaps,
   useLoaded,
 } from "@/identity/grantCoverage";
-import { COVERAGE_NOT_LOADED, areaReason, readsUse, unknownUseReason } from "@/identity/lastUse";
+import {
+  COVERAGE_NOT_LOADED,
+  areaReason,
+  readsUse,
+  unknownUseReason,
+  usageReadCompletely,
+} from "@/identity/lastUse";
 import { areasOf } from "@/sources/coverage";
 
 /** A check that no finding can come from, because Ilune lacks what it looks at. */
@@ -39,23 +45,24 @@ function gapReasons(gaps: GrantGap[]): string[] {
 interface Identity {
   summary: IdentitySummary;
   checks: Set<string>;
-  usageKnown: boolean;
-  /** Why its use is unknown. Undefined if it is known or no scan can record it. */
+  /** Whether what Ilune read of its use is enough for the checks to judge it. */
+  useJudged: boolean;
+  /** Why the use checks could not judge it. Undefined if they could or no scan records use. */
   useGap: string | undefined;
   grantReasons: string[];
 }
 
 /** It is privileged and unused only if both hold, so either half being false settles it. */
-function privilegedSettled({ summary, checks, usageKnown, grantReasons }: Identity): boolean {
+function privilegedSettled({ summary, checks, useJudged, grantReasons }: Identity): boolean {
   if (checks.has("privileged_stale")) return true;
-  if (usageKnown && !checks.has("stale")) return true;
+  if (useJudged && !checks.has("stale")) return true;
   return summary.grants.privileged === 0 && grantReasons.length === 0;
 }
 
 function privilegedCheck(identity: Identity): CheckNotRun[] {
   if (privilegedSettled(identity)) return [];
   const { summary, useGap, grantReasons } = identity;
-  // A counted grant makes the use the open half. With the use known, no finding came of the
+  // A counted grant makes the use the open half. With the use judged, no finding came of the
   // count, so it may be from an area never read completely, which the checks leave out.
   const counted = summary.grants.privileged > 0 && useGap !== undefined;
   const reasons = [...(counted ? [] : grantReasons), ...(useGap === undefined ? [] : [useGap])];
@@ -68,6 +75,21 @@ function thirdPartyCheck({ summary, checks, grantReasons }: Identity): CheckNotR
   return [{ label: THIRD_PARTY, reason: join(grantReasons) }];
 }
 
+/**
+ * A recent use and a stale finding stand by themselves. An older use from an area that was never
+ * read completely is left out by the checks, so it settles nothing.
+ */
+function isUseJudged(
+  summaries: IdentitySummary[],
+  checks: Set<string>,
+  health: SourceHealth,
+  integration: Integration,
+): boolean {
+  if (checks.has("stale") || summaries.some((each) => each.use === "recent")) return true;
+  const known = summaries.some((each) => each.usage.known);
+  return known && usageReadCompletely(health, integration);
+}
+
 /** What the coverage says of an identity. Undefined if Ilune cannot tell. */
 function describe(summaries: IdentitySummary[], loaded: Loaded) {
   const [summary] = summaries as [IdentitySummary];
@@ -78,13 +100,14 @@ function describe(summaries: IdentitySummary[], loaded: Loaded) {
   // A kind that holds no grants must not turn unknown over another source's grant areas.
   const gaps = KINDS_WITHOUT_GRANTS.has(summary.kind) ? [] : grantGaps(loaded, own, []);
   if (health === undefined || integration === undefined || gaps === undefined) return undefined;
-  const usageKnown = summaries.some((each) => each.usage.known);
+  const checks = new Set(summaries.flatMap((each) => each.issues.checks));
   const reads = readsUse(summary.kind, integration);
+  const useJudged = isUseJudged(summaries, checks, health, integration);
   const identity: Identity = {
     summary,
-    checks: new Set(summaries.flatMap((each) => each.issues.checks)),
-    usageKnown,
-    useGap: reads && !usageKnown ? unknownUseReason(health, integration, AIM) : undefined,
+    checks,
+    useJudged,
+    useGap: reads && !useJudged ? unknownUseReason(health, integration, AIM) : undefined,
     grantReasons: gapReasons(gaps),
   };
   return { identity, reads };
