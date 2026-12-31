@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -79,6 +80,7 @@ func TestScannerEntryTakesTheValuesTheCallerKnows(t *testing.T) {
 		clientID+"&certificate_file=/etc/ilune/secrets/tenant-one.pem", aliceToken, nil)
 	entry, _ = certificate.body["entry"].(string)
 	if _, named := certificate.body["secret_env"]; named || strings.Contains(entry, "<") ||
+		!strings.Contains(entry, `client_id: "`+clientID+`"`) ||
 		!strings.Contains(entry, `certificate_file: "/etc/ilune/secrets/tenant-one.pem"`) {
 		t.Errorf("certificate entry = %s, want no placeholder and no secret_env", certificate.raw)
 	}
@@ -86,8 +88,11 @@ func TestScannerEntryTakesTheValuesTheCallerKnows(t *testing.T) {
 	federated := f.expect(http.StatusOK, http.MethodGet,
 		path+"workload_identity&client_id="+clientID+"&token_env=ENTRA_TOKEN", aliceToken, nil)
 	entry, _ = federated.body["entry"].(string)
-	if strings.Contains(entry, "token_file") || !strings.Contains(entry, `token_env: "ENTRA_TOKEN"`) {
-		t.Errorf("workload_identity entry = %s, want token_env and no token_file", federated.raw)
+	if strings.Contains(entry, "token_file") ||
+		!strings.Contains(entry, `token_env: "ENTRA_TOKEN"`) ||
+		!strings.Contains(entry, `client_id: "`+clientID+`"`) {
+		t.Errorf("workload_identity entry = %s, want the client ID, token_env and no token_file",
+			federated.raw)
 	}
 }
 
@@ -110,7 +115,14 @@ func TestScannerEntryRefusesUnusableValues(t *testing.T) {
 		"azure_cli&client_id=0f8fad5b-d9cb-469f-a165-70867728950e",
 	} {
 		got := f.expect(http.StatusBadRequest, http.MethodGet, path+query, aliceToken, nil)
-		if strings.Contains(got.raw, "secret-marker") {
+		detail, _ := got.body["detail"].(string)
+		_, given, _ := strings.Cut(query, "&")
+		_, escaped, _ := strings.Cut(given, "=")
+		value, err := url.QueryUnescape(escaped)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if detail == "" || strings.Contains(detail, value) {
 			t.Errorf("%s: answer repeats the value: %s", query, got.raw)
 		}
 	}
