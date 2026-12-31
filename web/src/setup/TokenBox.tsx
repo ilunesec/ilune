@@ -144,7 +144,7 @@ export function TokenBox(props: {
 }) {
   const { add, existing } = props;
   let content = <CreateScanner source={props.source} add={add} />;
-  if (existing?.last_contact_at !== undefined) {
+  if (existing?.last_contact_at !== undefined && !existing.late) {
     content = <p>The scanner is connected to Ilune. No new token is required.</p>;
   } else if (add.data !== undefined) content = <Token token={add.data.token} />;
   else if (existing !== undefined) content = <TokenGone scanner={existing} />;

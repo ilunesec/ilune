@@ -177,6 +177,9 @@ For each step in detail, see [Install](docs/get-started/install.md) and
 
 ## Documentation
 
+Read the documentation at [ilune.dev/docs](https://ilune.dev/docs/), where you can also search it. The
+same pages are in this repository:
+
 - [Introduction](docs/index.md): overview of Ilune's capabilities, checks, and architecture.
 - [Install](docs/get-started/install.md) and [Your first scan](docs/get-started/first-scan.md):
   deploy Ilune and scan your first source.

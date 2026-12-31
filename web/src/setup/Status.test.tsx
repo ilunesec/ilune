@@ -303,6 +303,15 @@ describe("the first scan", () => {
     expect(steps()).toBeNull();
   });
 
+  it("names the licence that sign-in activity needs", async () => {
+    const unit = { ...skipped("sign_in_activity/tenant"), reason: "licence_required" };
+    open({ runs: [run("complete_with_warnings", { coverage: [unit] })] });
+    expect(await title("The first scan is complete")).toBeVisible();
+    expect(screen.getByRole("listitem")).toHaveTextContent(
+      "Sign-in activity. It requires Microsoft Entra ID P1 or P2.",
+    );
+  });
+
   it("says when a pipeline scans again", async () => {
     open({ runs: [run("complete")] }, "ci");
     expect(await screen.findByText(/each time the pipeline runs/)).toBeVisible();

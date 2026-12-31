@@ -217,3 +217,12 @@ describe("people", () => {
     expect(list?.searchParams.get("owner")).toBe(OMAR);
   });
 });
+
+describe("a person's identities whose checks cannot be known", () => {
+  it("does not say nothing was flagged without saying some checks were not run", async () => {
+    renderApp(`/identities/people/${encodeURIComponent(OMAR)}`, { controlPlane: controlPlane() });
+    const graph = await screen.findByRole("region", { name: "Access graph" });
+    const node = within(graph).getByRole("button", { name: /^App registration: reports-sp/ });
+    await waitFor(() => expect(node).toHaveTextContent("Nothing flagged, some checks not run"));
+  });
+});

@@ -9,8 +9,9 @@ import type { Method } from "@/setup/credential";
 import { type Place, certificateName, entryKey } from "@/setup/file";
 import { type Outcome, type Run, isComplete, outcomeOf, runSince, unread } from "@/setup/outcome";
 import { RUN, Service, save } from "@/setup/ServerSteps";
+import { CheckIcon } from "@/shell/icons";
 import { type Scanner, useLatestRuns, useScannerEntry, useScanners } from "@/sources/queries";
-import { areaLabel, reasonText, scheduleLabel } from "@/sources/vocabulary";
+import { SIGN_IN_LICENCE, areaLabel, reasonText, scheduleLabel } from "@/sources/vocabulary";
 
 type Source = components["schemas"]["Source"];
 
@@ -78,10 +79,11 @@ interface StatusProps extends Watched {
 const COMPOSE = "docker compose -f deploy/compose.yaml";
 
 /** A result. Only its title is announced when it changes, not the commands below it. */
-function Notice(props: { title: string; warn?: boolean; children: ReactNode }) {
+function Notice(props: { title: string; tone?: "warn" | "good"; children: ReactNode }) {
   return (
-    <div className={props.warn === true ? "note warn" : "note"}>
+    <div className={props.tone === undefined ? "note" : `note ${props.tone}`}>
       <output>
+        {props.tone === "good" ? <CheckIcon className="mark" /> : null}
         <strong>{props.title}</strong>
       </output>
       {props.children}
@@ -218,7 +220,7 @@ function Failure(props: StatusProps & { result: string }) {
   const variable = result === "sign_in_failed" && place !== "ci" ? entry.data?.secret_env : "";
   return (
     <>
-      <Notice title={title} warn>
+      <Notice title={title} tone="warn">
         <p>{text}</p>
       </Notice>
       {variable ? <NewSecret place={place} variable={variable} /> : <Restart place={place} />}
@@ -295,7 +297,7 @@ function Testing(props: StatusProps) {
     source.integration === "azure" ? "the Reader role is assigned" : "admin consent is granted";
   return (
     <>
-      <Notice title="The sign-in is not confirmed" warn>
+      <Notice title="The sign-in is not confirmed" tone="warn">
         <p>
           The scanner is connected, but could not confirm the sign-in. Verify that {grant}, and then
           restart the scanner.
@@ -310,7 +312,7 @@ function Testing(props: StatusProps) {
 function Missing({ source, place }: StatusProps) {
   return (
     <>
-      <Notice title="The scanner's file does not have this source" warn>
+      <Notice title="The scanner's file does not have this source" tone="warn">
         <p>
           The scanner is connected, but its ilune.yaml does not name {source.name}. Verify that it
           has the file from this page.
@@ -319,6 +321,15 @@ function Missing({ source, place }: StatusProps) {
       <Restart place={place} />
     </>
   );
+}
+
+function whyNotRead(gap: ReturnType<typeof unread>[number], integration: string): string {
+  if (gap.reason === undefined) return "No reason was given.";
+  // Only the reports of Entra ID need a licence.
+  if (gap.reason === "licence_required" && integration === "entra") {
+    return `It requires ${SIGN_IN_LICENCE}.`;
+  }
+  return reasonText(gap.reason, gap.cause);
 }
 
 /** What a run did not read, and why. */
@@ -333,8 +344,7 @@ function NotRead({ run, integration }: { run: Run; integration: string }) {
         {gaps.map((gap) => (
           <li key={[gap.area, gap.reason, gap.cause].join(" ")}>
             <strong>{areaLabel(integration, gap.area)}</strong>
-            {gap.of.length === 0 ? "" : ` in ${gap.of.join(", ")}`}.{" "}
-            {gap.reason === undefined ? "No reason was given." : reasonText(gap.reason, gap.cause)}
+            {gap.of.length === 0 ? "" : ` in ${gap.of.join(", ")}`}. {whyNotRead(gap, integration)}
           </li>
         ))}
       </ul>
@@ -357,7 +367,7 @@ function nextScan({ source, place }: StatusProps): string {
 function Done(props: StatusProps & { run: Run }) {
   const { source, run } = props;
   return (
-    <Notice title="The first scan is complete">
+    <Notice title="The first scan is complete" tone="good">
       <p>{nextScan(props)}</p>
       <NotRead run={run} integration={source.integration} />
       <p>
@@ -377,7 +387,7 @@ const ENDED: Partial<Record<Run["state"], string>> = {
 function Incomplete(props: StatusProps & { run: Run }) {
   const { source, run, place } = props;
   return (
-    <Notice title={ENDED[run.state] ?? "The first scan is not complete"} warn>
+    <Notice title={ENDED[run.state] ?? "The first scan is not complete"} tone="warn">
       <NotRead run={run} integration={source.integration} />
       <p>
         <Link to={`/runs/${run.id}`}>See the scan&apos;s details</Link>. After you fix the cause,{" "}
@@ -402,7 +412,7 @@ function SignedIn(props: StatusProps) {
   const running = props.outcome.kind === "signed_in" && props.outcome.running === true;
   const next = running || (!shared && asked) ? "The first scan is running." : afterSignIn(props);
   return (
-    <Notice title={`Signed in to ${source.name}`}>
+    <Notice title={`Signed in to ${source.name}`} tone="good">
       <p>{shared ? next : `${next} You can leave this page.`}</p>
     </Notice>
   );
