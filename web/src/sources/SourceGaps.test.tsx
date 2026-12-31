@@ -38,8 +38,11 @@ const azure = {
 };
 
 /** An area of each key vault, with the two ways to be allowed to read it. */
-const vaultUnit = (id: string) => ({
-  ...unit(id, ["Key Vault Reader (RBAC vaults)", `${id}/list in an access policy`]),
+const vaultUnit = (id: string, policy: string) => ({
+  ...unit(id, [
+    "Key Vault Reader (RBAC vaults)",
+    `${policy} in an access policy (access policy vaults)`,
+  ]),
   instance: "vault",
 });
 
@@ -117,13 +120,17 @@ describe("a source's unread areas", () => {
     );
   });
 
-  // A key vault area takes a role or an access policy, so reading one area in this way does not
-  // show which of the two is granted.
-  it("keeps both of a key vault area's permissions when another one was read", async () => {
-    const list = [{ ...azure, units: [vaultUnit("secrets"), vaultUnit("keys")] }];
-    render("azure", [read("keys"), unread("secrets")], [], list);
-    expect(await (await areas()).findByText(/Grant the ones that are missing\./)).toHaveTextContent(
-      "Key Vault Reader (RBAC vaults) and secrets/list in an access policy",
+  // A key vault takes a role or an access policy, so its permissions are alternatives. Reading
+  // one area does not show which of them is granted.
+  it.each([
+    ["secrets", "secrets/list"],
+    ["keys", "keys/list and keys/get"],
+  ])("offers either permission for unread %s, by the key vault", async (area, policy) => {
+    const units = [vaultUnit("certificates", "certificates/list"), vaultUnit(area, policy)];
+    render("azure", [read("certificates"), unread(area)], [], [{ ...azure, units }]);
+    expect(await (await areas()).findByText(/depending on the key vault/)).toHaveTextContent(
+      `To see this, Ilune needs Key Vault Reader (RBAC vaults) or ${policy} in an access policy ` +
+        "(access policy vaults), depending on the key vault. Then scan again.",
     );
   });
 

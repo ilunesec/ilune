@@ -69,6 +69,9 @@ export function areasOf(
 /** The Azure areas with one unit for each key vault, such as "secrets/kv-payments". */
 const VAULT_AREAS = new Set(["secrets", "keys", "certificates"]);
 
+const isKeyVaultArea = (integration: string, area: string) =>
+  integration === "azure" && VAULT_AREAS.has(area);
+
 /**
  * The permissions of an area that no read area needs too. A permission that one area was read
  * with is granted, so it is not the missing one. If several are left, the scan does not say which
@@ -77,7 +80,7 @@ const VAULT_AREAS = new Set(["secrets", "keys", "certificates"]);
  */
 function missingPermissions(area: string, integration: Integration, read: Set<string>): string[] {
   const shown = integration.units.filter(
-    (unit) => read.has(unit.id) && !(integration.id === "azure" && VAULT_AREAS.has(unit.id)),
+    (unit) => read.has(unit.id) && !isKeyVaultArea(integration.id, unit.id),
   );
   const granted = new Set(shown.flatMap((unit) => unit.permissions));
   const needed = integration.units.find((unit) => unit.id === area)?.permissions ?? [];
@@ -103,7 +106,13 @@ export function permissionFix(
   if (!unread.reasons.includes("permission_missing")) return undefined;
   const read = new Set(areas.filter((area) => area.read).map((area) => area.id));
   const missing = missingPermissions(unread.id, integration, read);
-  return missing.length > 0 ? grant(missing) : undefined;
+  if (missing.length === 0) return undefined;
+  return isKeyVaultArea(integration.id, unread.id) ? either(missing) : grant(missing);
+}
+
+/** A key vault takes a role or an access policy, by how it is set up, and not both. */
+function either(permissions: string[]): string {
+  return `To see this, Ilune needs ${permissions.join(" or ")}, depending on the key vault.`;
 }
 
 /** Reasons that a vault's role assignment or firewall can explain. */
@@ -118,7 +127,7 @@ export function unreadVaults(health: SourceHealth): { names: string[]; checkAcce
   let checkAccess = false;
   for (const { unit, reason = "" } of health.units_not_complete) {
     const [area = "", vault] = unit.split("/");
-    if (health.integration !== "azure" || !VAULT_AREAS.has(area) || vault === undefined) continue;
+    if (!isKeyVaultArea(health.integration, area) || vault === undefined) continue;
     names.add(vault);
     checkAccess ||= ACCESS_REASONS.has(reason);
   }
