@@ -181,6 +181,9 @@ type Statistics struct {
 	Reappeared int                 `json:"reappeared"`
 	// Warnings is the sum of the counts on the warning lines.
 	Warnings int `json:"warnings"`
+	// OwnerStatesUnread is true if the stream had human owners and no account state of any.
+	// Absent if it had none or the run failed.
+	OwnerStatesUnread *bool `json:"owner_states_unread,omitempty"`
 }
 
 func statistics(got received, events map[string]int) Statistics {

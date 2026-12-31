@@ -7,6 +7,7 @@ import {
   type SeverityFilter,
   hasFilters,
 } from "@/identities/filters";
+import { counted } from "@/identities/format";
 import type { IdentityFacets } from "@/identities/queries";
 import type { Sheet } from "@/identities/SheetStrip";
 import {
@@ -24,6 +25,8 @@ interface Key {
   label: ReactNode;
   mark?: ReactNode;
   count: number;
+  /** What shows in place of the count, when the count may be short. */
+  text?: string;
 }
 
 const SEVERITIES: readonly [SeverityFilter, string][] = [
@@ -43,13 +46,13 @@ function KeyButton(props: { item: Key; on: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
-      className={item.count === 0 && !on ? "key zero" : "key"}
+      className={item.count === 0 && item.text === undefined && !on ? "key zero" : "key"}
       aria-pressed={on}
       onClick={props.onClick}
     >
       {item.mark ?? <span />}
       <span>{item.label}</span>
-      <span className="count">{item.count.toLocaleString("en-GB")}</span>
+      <span className="count">{item.text ?? item.count.toLocaleString("en-GB")}</span>
     </button>
   );
 }
@@ -82,7 +85,12 @@ const mark = (severity: "high" | "medium" | "low" | "none") => (
 );
 
 /** The legend's groups. Each key has its count from GET /identities/facets. */
-function groupsOf(facets: IdentityFacets | undefined, sheets: Sheet[]) {
+function groupsOf(facets: IdentityFacets | undefined, sheets: Sheet[], ownersRead: boolean) {
+  // Only the counts of disabled owners miss what Ilune did not read about owners' accounts.
+  const disabled = (held: number) => ({
+    count: held,
+    ...(ownersRead ? {} : { text: counted(held, false) }),
+  });
   const groups: { key: ListKey; title: string; keys: Key[] }[] = [
     {
       key: "source_id",
@@ -120,7 +128,9 @@ function groupsOf(facets: IdentityFacets | undefined, sheets: Sheet[]) {
         value,
         label: CHECKS[value].text,
         mark: mark(CHECKS[value].severity),
-        count: count(facets?.check, value),
+        ...(value === "owner_disabled"
+          ? disabled(count(facets?.check, value))
+          : { count: count(facets?.check, value) }),
       })),
     },
     {
@@ -129,7 +139,9 @@ function groupsOf(facets: IdentityFacets | undefined, sheets: Sheet[]) {
       keys: OWNER_STATES.map(([value, label]) => ({
         value,
         label: value === "not_recorded" ? <em>{label}</em> : label,
-        count: count(facets?.owner_state, value),
+        ...(value === "disabled"
+          ? disabled(count(facets?.owner_state, value))
+          : { count: count(facets?.owner_state, value) }),
       })),
     },
     {
@@ -161,6 +173,8 @@ function groupsOf(facets: IdentityFacets | undefined, sheets: Sheet[]) {
 export function Legend(props: {
   facets: IdentityFacets | undefined;
   sheets: Sheet[];
+  /** False if a source did not read whether owners' accounts are enabled. */
+  ownersRead: boolean;
   filters: Filters;
   onToggle: (key: ListKey, value: string) => void;
   onUnverified: () => void;
@@ -183,7 +197,7 @@ export function Legend(props: {
           </button>
         ) : null}
       </h2>
-      {groupsOf(props.facets, props.sheets).map((group) => (
+      {groupsOf(props.facets, props.sheets, props.ownersRead).map((group) => (
         <Group
           key={group.key}
           title={group.title}

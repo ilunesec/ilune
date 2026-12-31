@@ -372,12 +372,17 @@ func sourceHealth(
 	if err != nil {
 		return nil, err
 	}
+	unreadOwners, err := ownerStatesUnread(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	health := make([]apiserver.SourceHealth, 0, len(sources))
 	for _, row := range sources {
 		source, err := sourceHealthOf(row, runs[row.ID])
 		if err != nil {
 			return nil, err
 		}
+		source.OwnerStatesUnread = unreadOwners[row.ID]
 		source.HeldUnits = withHeldRetirements(source.HeldUnits, retirements[row.ID])
 		source.ExpiredCredentials = counts[row.ID].Expired
 		source.ExpiringCredentials = counts[row.ID].Expiring
@@ -386,6 +391,20 @@ func sourceHealth(
 		health = append(health, source)
 	}
 	return health, nil
+}
+
+// ownerStatesUnread returns true for each source whose owners' account states were not read,
+// and nothing for the others.
+func ownerStatesUnread(ctx context.Context, q *db.Queries) (map[uuid.UUID]*bool, error) {
+	sources, err := q.OwnerStatesUnread(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read which owners have no account state: %w", err)
+	}
+	unread := make(map[uuid.UUID]*bool, len(sources))
+	for _, id := range sources {
+		unread[id] = new(true)
+	}
+	return unread, nil
 }
 
 // heldRetirements returns the instances, such as vaults, whose removal is still

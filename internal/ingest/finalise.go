@@ -85,6 +85,7 @@ func (s *Service) finalise(ctx context.Context, r *run, f finalisation) (Result,
 	result.Unseen, result.UnseenHeld, result.UnseenAbsent = unseen.units, unseen.held, unseen.absent
 	result.Events = r.eventCounts()
 	result.Statistics = statistics(f.received, r.events)
+	result.Statistics.OwnerStatesUnread = f.received.owners.unread(result.Outcome)
 	if err := s.finishRun(ctx, r, result, s.finishedAt(r, f.received)); err != nil {
 		return result, err
 	}

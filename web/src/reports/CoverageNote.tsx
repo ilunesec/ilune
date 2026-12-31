@@ -1,6 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
 import type { components } from "@/api/schema";
+import { ownerGap } from "@/overview/CoverageNote";
 import type { Report } from "@/reports/sections";
 import { SourceMark } from "@/shell/SourceMark";
 import { heldGap, joinGaps, runGap } from "@/sources/coverage";
@@ -35,9 +36,10 @@ function areasGap(source: ReportCoverage): string | undefined {
 
 /** Says why a source is not complete. The control plane's `complete` flag decides. */
 function gapOf(source: ReportCoverage): string | undefined {
-  if (source.complete) return undefined;
+  const owners = ownerGap(source.owner_states_unread);
+  if (source.complete) return owners;
   const why = joinGaps([readGap(source), heldGap(source.integration, source.held_units)]);
-  return why ?? "not complete";
+  return joinGaps([why ?? "not complete", owners]);
 }
 
 /** Each source any report calls not complete, once, with every reason a report gave. */

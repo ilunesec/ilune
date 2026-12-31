@@ -149,9 +149,32 @@ func (got *received) collect(line record.Line, declared declaration) (bool, erro
 			return false, fmt.Errorf("rejected %s %q: %w", line.LineType(), keyOf(line), err)
 		}
 		got.counts[line.LineType()]++
+		got.owners.note(line)
 		return got.keep(line), nil
 	}
 	return false, nil
+}
+
+// ownerStates says whether a stream's human owners carried an account state. A source gives
+// the states with a permission for all of them or none.
+type ownerStates struct{ human, stated bool }
+
+func (o *ownerStates) note(line record.Line) {
+	rel, ok := line.(record.Relationship)
+	if !ok || rel.Rel != record.RelOwnedBy || rel.To.RefKind != record.RefHuman {
+		return
+	}
+	o.human = true
+	o.stated = o.stated || rel.To.AccountState != ""
+}
+
+// unread is nil if the stream had no human owner or the run failed, so that it says nothing.
+func (o ownerStates) unread(outcome record.Outcome) *bool {
+	if !o.human || outcome == record.OutcomeFailed {
+		return nil
+	}
+	unread := !o.stated
+	return &unread
 }
 
 func (got *received) assert(assertion record.Assertion, declared declaration) error {

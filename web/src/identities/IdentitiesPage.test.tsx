@@ -627,3 +627,30 @@ describe("the identities list's credentials of an unverified record", () => {
     expect(within(row as HTMLElement).getByText(text)).toBeVisible();
   });
 });
+
+describe("the list when a source did not read whether owners' accounts are enabled", () => {
+  const unread = {
+    ...HEALTH,
+    sources: HEALTH.sources.map((source) => ({ ...source, owner_states_unread: true })),
+  };
+  const missing = /so this list may miss identities/;
+
+  it.each(["owner_state=disabled", "check=owner_disabled"])(
+    "says that a list filtered by %s may be short",
+    async (filter) => {
+      renderApp(`/identities?${filter}`, { controlPlane: controlPlane({ health: unread }) });
+      expect(await screen.findByText(missing)).toHaveTextContent(
+        "Ilune did not read whether owners' accounts are enabled in contoso tenant",
+      );
+      expect(screen.getByRole("button", { name: /^Owner disabled/ })).toHaveTextContent(
+        /Unknown|At least/,
+      );
+    },
+  );
+
+  it("says it of no other list, and what Nothing flagged includes", async () => {
+    renderApp("/identities", { controlPlane: controlPlane({ health: unread }) });
+    expect(await screen.findByText(/“Nothing flagged” includes identities/)).toBeVisible();
+    expect(screen.queryByText(missing)).toBeNull();
+  });
+});
