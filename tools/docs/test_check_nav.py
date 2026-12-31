@@ -73,6 +73,27 @@ class CheckNavTest(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn(f"{page}: in unlisted_pages", errors)
 
+    def test_passes_when_llms_txt_lists_the_nav_pages(self) -> None:
+        self.config.write_text(NAV + self.llms('"index.md", "get-started/install.md"'), "utf-8")
+        self.assertEqual(self.run_main([str(self.config)]), (0, ""))
+
+    def test_fails_when_llms_txt_differs_from_the_nav(self) -> None:
+        for pages in ('"index.md"', '"get-started/install.md", "index.md"'):
+            self.config.write_text(NAV + self.llms(pages), "utf-8")
+            code, errors = self.run_main([str(self.config)])
+            self.assertEqual(code, 1)
+            self.assertIn("Get started: llmstxt sections in", errors)
+
+    def test_fails_on_an_llms_txt_section_that_the_nav_lacks(self) -> None:
+        extra = self.llms('"index.md", "get-started/install.md"') + '"Old" = ["index.md"]\n'
+        self.config.write_text(NAV + extra, "utf-8")
+        code, errors = self.run_main([str(self.config)])
+        self.assertEqual(code, 1)
+        self.assertIn("Old: llmstxt sections in", errors)
+
+    def llms(self, pages: str) -> str:
+        return f'[project.plugins.llmstxt.sections]\n"Get started" = [{pages}]\n'
+
     def test_reads_docs_dir_from_the_configuration(self) -> None:
         config = NAV.replace('site_name = "Test"', 'docs_dir = "pages"')
         self.config.write_text(config, encoding="utf-8")

@@ -145,14 +145,6 @@ export const ENVIRONMENTS = [
   "development",
 ] as const satisfies readonly components["schemas"]["Environment"][];
 
-export function settingLabel(name: string): string {
-  const words = name
-    .split("_")
-    .map((word) => (["id", "url", "api"].includes(word) ? word.toUpperCase() : word));
-  const text = words.join(" ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 /** The licence without which Entra ID gives no sign-in reports. */
 export const SIGN_IN_LICENCE = "Microsoft Entra ID P1 or P2";
 
@@ -160,23 +152,7 @@ export const SIGN_IN_LICENCE = "Microsoft Entra ID P1 or P2";
 export const PERMISSION_NOTES: Record<string, string> = {
   "AuditLog.Read.All": `The tenant also needs ${SIGN_IN_LICENCE}.`,
   "User.Read.All":
-    "Also covers User.ReadBasic.All, and adds whether each human owner's account is enabled " +
-    "or disabled.",
-  "User.ReadBasic.All":
-    "Adds the names and email addresses of human owners, who otherwise show as object IDs. " +
-    "Not needed if you grant User.Read.All.",
-};
-
-/** Where to find a setting's value, keyed by integration and setting. */
-export const SETTING_HINTS: Record<string, { help: string }> = {
-  "entra.tenant_id": {
-    help: "Microsoft Entra admin center, Overview, Tenant ID.",
-  },
-  "azure.tenant_id": {
-    help:
-      "The tenant whose subscriptions Ilune reads: Microsoft Entra admin center, Overview, " +
-      "Tenant ID.",
-  },
+    "Also adds the names of human owners, and whether their account is enabled or disabled.",
 };
 
 /** The sources that can be set up here so far, in the order the page lists them. */

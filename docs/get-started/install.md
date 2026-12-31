@@ -164,6 +164,12 @@ persistent `ilune-scanner` service (`ilune run`) in Docker Compose. The
 `deploy/scanner/start.sh` script sets it up on Linux and macOS. Run it as your own user, not with
 `sudo`.
 
+A scanner beside the control plane keeps the source's credential on the Ilune server. To keep it
+off that server, run `ilune run` on another server, or [scan from a pipeline](pipeline.md). Someone
+who gets into the Ilune server then does not get the credential. Such a scanner needs an address of
+Ilune that it can reach, over HTTPS. See
+[Run behind a reverse proxy](../operate/configure.md#run-behind-a-reverse-proxy).
+
 1. In the web interface, open **Scanner & Sources** > **Scanners**, select **Add a scanner**, enter
    a name (such as `compose`), select any sources you have already created, and select
    **Create scanner and token**. Keep the token at hand, because it is shown only once.

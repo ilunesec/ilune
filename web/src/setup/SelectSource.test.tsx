@@ -30,6 +30,7 @@ function plane(overrides: Record<string, Parameters<typeof fakeControlPlane>[0][
     "GET /me": { status: 200, body: operator },
     "GET /integrations": { status: 200, body: INTEGRATIONS },
     "GET /scanners": { status: 200, body: [] },
+    "GET /sources": { status: 200, body: [] },
     ...overrides,
   });
 }
@@ -100,7 +101,7 @@ describe("Select a source", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Set up Microsoft Azure" }),
     ).toBeVisible();
-    expect(screen.getByLabelText(/^Tenant ID/)).toBeVisible();
+    expect(await screen.findByLabelText("Directory (tenant) ID")).toBeVisible();
   });
 
   it.each(["gitlab", "nothing-here"])("sends a setup address for %s back here", async (id) => {

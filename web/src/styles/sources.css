@@ -92,16 +92,6 @@
   border-bottom: 1px solid var(--rule-soft);
 }
 
-.perm small {
-  grid-column: 1 / -1;
-  color: var(--ink-2);
-}
-
-.perms {
-  max-width: 760px;
-  margin: 8px 0 16px;
-}
-
 .confirm-inline {
   display: grid;
   gap: 8px;
@@ -116,60 +106,131 @@
   align-items: center;
 }
 
-/* Add a source has numbered steps, because the order matters. */
-.steps {
-  list-style: none;
-  margin: 20px 0 0;
+/* Setting up a source: what to do in the source's admin center, beside what Ilune needs. */
+.add-source h1.with-logo {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.roles h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.roles ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+
+/* The choices stand side by side where there is room. */
+.choose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  border: 0;
   padding: 0;
-  counter-reset: step;
-  max-width: 900px;
+  margin: 20px 0 0;
 }
 
-.steps > li {
-  counter-increment: step;
-  position: relative;
-  margin-left: 15px;
-  padding: 0 0 28px 46px;
-  border-left: 1px solid var(--rule);
+.choose legend {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  padding: 0;
 }
 
-.steps > li:last-child {
-  border-left-color: transparent;
+.choose label {
+  display: flex;
+  flex: 0 1 290px;
+  gap: 10px;
+  align-items: baseline;
 }
 
-.steps > li::before {
-  content: counter(step);
-  position: absolute;
-  left: -16px;
-  top: -2px;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
+.choose p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.choose small {
+  display: block;
+  color: var(--ink-2);
+}
+
+.setup-columns {
   display: grid;
-  place-items: center;
-  background: var(--paper);
-  border: 1.5px solid var(--structure);
-  color: var(--structure);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 32px;
 }
 
-.steps > li.done::before {
-  background: var(--structure);
-  color: var(--sheet);
+.do li {
+  margin-top: 10px;
 }
 
-.steps h2 {
-  margin: 0 0 8px;
-  font-size: 18px;
+.dt.needs td {
+  vertical-align: top;
 }
 
-.steps .form {
-  max-width: 600px;
+.dt.needs code {
+  white-space: nowrap;
 }
 
-.steps .form select {
-  justify-self: start;
+.form .field {
+  display: grid;
+  gap: 4px;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.field small {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.conflict ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+@media (max-width: 1080px) {
+  .setup-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On a phone, each permission is a block of its own, and a long name may wrap. */
+@media (max-width: 640px) {
+  /* The shared table has a minimum width that a phone does not have. */
+  .dt.needs,
+  .dt.needs tbody {
+    display: block;
+    min-width: 0;
+  }
+
+  .dt.needs thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .dt.needs tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    border-bottom: 1px solid var(--rule-soft);
+    padding: 8px 0;
+  }
+
+  .dt.needs td {
+    border: 0;
+    padding-block: 2px;
+  }
+
+  .dt.needs code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .pick-grid {
@@ -267,17 +328,6 @@ h2.group {
   position: absolute;
   top: 8px;
   right: 10px;
-}
-
-@media (max-width: 700px) {
-  .steps > li {
-    padding-left: 34px;
-  }
-}
-
-.add-source .intro {
-  margin: 10px 0 0;
-  max-width: 80ch;
 }
 
 /* A label that wraps keeps its mark beside the first line. */
