@@ -70,6 +70,10 @@ func inParallel(ctx context.Context, n int, do func(i int)) {
 		case <-ctx.Done():
 			return
 		}
+		// select picks at random if a slot is free and ctx has ended.
+		if ctx.Err() != nil {
+			return
+		}
 		group.Go(func() {
 			defer func() { <-slots }()
 			do(i)

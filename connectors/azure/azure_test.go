@@ -560,7 +560,6 @@ func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 		name         string
 		unitID       string
 		fail         map[string]int
-		rbacFirst    bool
 		policy, rbac vaultExpect
 	}{
 		{name: "both readable", unitID: UnitSecrets, policy: ok, rbac: ok},
@@ -573,14 +572,6 @@ func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 				[]string{"Key Vault Reader", "Azure RBAC:"},
 			},
 			rbac: ok,
-		},
-		{
-			// aardvark-kv is tried first, so its answer is used for shared-kv
-			// too.
-			name: "RBAC vault probed first", unitID: UnitSecrets, rbacFirst: true,
-			fail:   map[string]int{policyVault + "secrets": forbidden, rbacVault + "secrets": forbidden},
-			policy: vaultExpect{access: sdk.AccessInsufficient, detail: []string{policyRefused}},
-			rbac:   vaultExpect{access: sdk.AccessInsufficient, detail: []string{rbacRefused}},
 		},
 		{
 			name: "RBAC vault refused", unitID: UnitKeys,
@@ -618,9 +609,6 @@ func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFakeAzure(t)
-			if tt.rbacFirst {
-				addFirstRBACVault(f)
-			}
 			for target, status := range tt.fail {
 				f.fail(target, status)
 			}

@@ -241,7 +241,11 @@ func TestInParallelLimitsAndStops(t *testing.T) {
 		cancel()
 	})
 	if started.Load() > maxParallelChecks {
-		t.Errorf("%d calls started after the cancellation", started.Load())
+		t.Errorf("%d calls started, want none after the cancellation", started.Load())
+	}
+	// A slot is free here, so only the check of ctx stops the first call.
+	for range 100 {
+		inParallel(ctx, 1, func(int) { t.Fatal("called after the context ended") })
 	}
 }
 
