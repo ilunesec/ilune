@@ -22,19 +22,29 @@ export const isComplete = (run: Run) => COMPLETE.has(run.state);
 const notBefore = (time: string, since: string | undefined) =>
   since !== undefined && Date.parse(time) >= Date.parse(since);
 
-/** The newest run of the source that the control plane received since then. */
-export const runSince = (runs: Run[], since: string | undefined) =>
-  runs.find((run) => notBefore(run.created_at, since));
+/**
+ * The runs that can be this scanner's, newest first. For a new scanner, those that the control
+ * plane received since it was created. For one that exists, those newer than `after`, the newest
+ * run when it took the source.
+ */
+export function ownRuns(runs: Run[], scanner: Scanner | undefined, after: string | undefined) {
+  if (after === undefined)
+    return runs.filter((run) => notBefore(run.created_at, scanner?.created_at));
+  const known = runs.findIndex((run) => run.id === after);
+  return known === -1 ? runs : runs.slice(0, known);
+}
 
 export interface Seen {
   scanner: Scanner;
   source: string;
-  /** The source's runs, newest first. */
+  /** The runs that can be this scanner's, newest first. */
   runs: Run[];
   /** Whether only an upload tells Ilune about the scanner, as from a pipeline. */
   pipeline: boolean;
   /** Whether another scanner reads the source too, so its runs may not be this scanner's. */
   shared: boolean;
+  /** Whether the scanner was running before it took this source. */
+  existing: boolean;
 }
 
 /** This scanner's sign-in result, if it says more than a run would. */
@@ -52,14 +62,16 @@ function fromSignIn({ scanner, source, pipeline, shared }: Seen): Outcome | unde
 function fromScanner(seen: Seen): Outcome {
   const signedIn = fromSignIn(seen);
   if (signedIn !== undefined) return signedIn;
-  const { scanner, source, pipeline } = seen;
+  const { scanner, source, pipeline, existing } = seen;
   if (pipeline || scanner.last_contact_at === undefined) return { kind: "waiting" };
   const entry = scanner.sources.find((one) => one.id === source);
-  return entry?.state === "configured" ? { kind: "testing" } : { kind: "missing" };
+  if (entry?.state === "configured") return { kind: "testing" };
+  // Until it restarts, a scanner that was running still has its old file.
+  return { kind: existing ? "waiting" : "missing" };
 }
 
 export function outcomeOf(seen: Seen): Outcome {
-  const run = seen.shared ? undefined : runSince(seen.runs, seen.scanner.created_at);
+  const run = seen.shared ? undefined : seen.runs[0];
   if (run !== undefined && isComplete(run)) return { kind: "done", run };
   const own = fromScanner(seen);
   // The reason it could not sign in says more than the scan that failed for it.

@@ -1,7 +1,8 @@
 import { Command } from "@/setup/Command";
+import { DOCS } from "@/setup/credential";
 import { FileBox } from "@/setup/DockerSteps";
 
-const DOCS = "https://github.com/ilunesec/ilune/blob/main/docs/get-started/install.md";
+const BUILD = `${DOCS}/get-started/install/#3-build-the-ilune-scanner`;
 
 export interface ServerProps {
   file: string;
@@ -36,6 +37,18 @@ PrivateTmp=yes
 
 [Install]
 WantedBy=multi-user.target`;
+
+/** For a scanner that is set up already, in one of the two ways that this page offers. */
+export function RestartOnServer() {
+  return (
+    <>
+      <p>If it runs as a service, run:</p>
+      <Command text="sudo systemctl restart ilune-scanner" />
+      <p>If it runs in a terminal, stop it there, and then run:</p>
+      <Command text={RUN} />
+    </>
+  );
+}
 
 /** The commands that the person runs as an administrator, on their own server. */
 function copyFiles(certificate: string | undefined): string {
@@ -114,7 +127,7 @@ export function ServerSteps({ file, certificate, secretEnv }: ServerProps) {
       <li>
         <h2>Install ilune on that server</h2>
         <p>
-          <a href={`${DOCS}#3-build-the-ilune-scanner`} target="_blank" rel="noopener noreferrer">
+          <a href={BUILD} target="_blank" rel="noopener noreferrer">
             Install the ilune command
           </a>
           , then run the commands below on the server. You do not need administrator rights to test

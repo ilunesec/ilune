@@ -9,6 +9,7 @@ tools/*
 *.ndjson
 web/node_modules
 web/dist
+web/browser/results
 # Never send these to a build: the Compose scanner's settings, token and keys, and Compose's
 # passwords.
 deploy/scanner

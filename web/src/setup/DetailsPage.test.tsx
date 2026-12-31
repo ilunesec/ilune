@@ -96,6 +96,11 @@ const rows = async () => {
 };
 
 describe("the Entra ID setup page", () => {
+  it("says which clouds are not supported before the person starts", async () => {
+    renderApp(PATH, { controlPlane: plane() });
+    expect(await screen.findByText(/not Azure Government or Azure China/)).toBeVisible();
+  });
+
   it("lists the roles that the person needs", async () => {
     renderApp(PATH, { controlPlane: plane() });
     const roles = await screen.findByRole("region", { name: "Required roles" });
@@ -242,8 +247,11 @@ describe("the Entra ID form when the source is refused", () => {
       `/sources/${OTHER}`,
     );
     expect(
+      screen.getByRole("link", { name: "Connect another scanner to it" }).getAttribute("href"),
+    ).toMatch(/^\/sources\/[0-9a-f-]+\/connect\?another$/);
+    expect(
       screen.getByRole("link", { name: "Use a different application or credential for it" }),
-    ).toHaveAttribute("href", expect.stringContaining("entra.md#replace-the-credential"));
+    ).toHaveAttribute("href", "https://ilune.dev/docs/connect/entra/#replace-the-credential");
     expect(screen.getByText(/Set up a different tenant/)).toBeVisible();
   });
 

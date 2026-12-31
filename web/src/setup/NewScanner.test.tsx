@@ -224,6 +224,17 @@ describe("a scanner that the address names", () => {
   });
 });
 
+describe("while the token is being made", () => {
+  it("holds the place, which the address that is then written would drop", async () => {
+    renderApp(setUpWith("client_certificate"), {
+      controlPlane: plane({ "POST /scanners": () => new Promise<never>(() => undefined) }),
+    });
+    await screen.findByLabelText("Scanner name");
+    await createToken();
+    expect(screen.getByRole("radio", { name: "On another server" })).toBeDisabled();
+  });
+});
+
 describe("where a new scanner runs", () => {
   it("offers the three places with nothing below them, Docker first", async () => {
     renderApp(setUpWith("client_certificate"), { controlPlane: plane() });

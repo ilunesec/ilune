@@ -9,6 +9,12 @@ When paired with the [Microsoft Entra ID](entra.md) integration for the same `te
 links Azure role assignments, compute workloads, and effective Key Vault access directly to each
 Entra service principal, app registration, managed identity, and AI agent.
 
+!!! warning "Azure Government and Azure China are not supported"
+
+    Ilune works only with subscriptions in the global Microsoft cloud. It calls
+    `login.microsoftonline.com`, `management.azure.com` and `*.vault.azure.net`, and has no setting
+    for another cloud.
+
 ## Discovered resources and security boundary
 
 Ilune authenticates with a dedicated identity holding two read-only built-in Azure roles (**Reader**
@@ -372,8 +378,7 @@ assignments remain bound to the service principal and require no changes during 
 
 ## Limitations
 
-- Connect one Azure tenant per source entry, on the global Microsoft commercial cloud only (Azure
-  Government and Azure China are not yet supported).
+- Connect one Azure tenant per source entry.
 - Upgrade all Azure scanners alongside `ilune-server` (`0.4.0+` scopes vault areas per vault rather
   than per subscription, as described in
   [Upgrade](../operate/upgrade.md#upgrade-scanners-alongside-the-control-plane)).

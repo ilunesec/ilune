@@ -6,7 +6,9 @@ name: Smoke test
 # binaries or the stack are made from changes, and on every push to main. The binaries embed the
 # migrations, the API contract and the record schema. connectors/vault/SETUP.md is on the list
 # because the script gives the scanner the policy it shows. A change to web/ alone is left to the
-# push to main, because the scan does not use the web UI.
+# push to main, because the scan does not use the web UI. On a push to main and on a run by hand,
+# the script also signs in to the web UI in a browser and opens its pages (web/browser). Pull
+# requests skip that part.
 on:
   push:
     branches: [main]
@@ -25,6 +27,7 @@ on:
       - tools/smoke/**
       - connectors/vault/SETUP.md
       - .github/workflows/smoke.yml
+  workflow_dispatch:
 
 permissions: {}
 
@@ -55,4 +58,33 @@ jobs:
           shellcheck tools/smoke/run.sh
           go tool -modfile=tools/go.mod shfmt -i 2 -d tools/smoke/run.sh
       - name: Smoke test
+        if: github.event_name == 'pull_request'
         run: tools/smoke/run.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: github.event_name != 'pull_request'
+        with:
+          node-version: 24.22.2
+          package-manager-cache: false
+      - name: Install the browser test
+        if: github.event_name != 'pull_request'
+        working-directory: web
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Smoke test with the browser test
+        if: github.event_name != 'pull_request'
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: tools/smoke/run.sh --browser
+      # The script keeps screenshots and traces only after it has searched them for passwords
+      # and tokens.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && github.event_name != 'pull_request'
+        with:
+          name: browser-test
+          path: web/browser/results
+          if-no-files-found: ignore
+          retention-days: 7

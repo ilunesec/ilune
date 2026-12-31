@@ -53,8 +53,7 @@
 }
 
 .end-date,
-.add-source select,
-.credential-type select {
+.add-source select {
   font: inherit;
   color: var(--ink);
   background: var(--sheet);
@@ -64,8 +63,7 @@
 }
 
 .end-date:focus-visible,
-.add-source select:focus-visible,
-.credential-type select:focus-visible {
+.add-source select:focus-visible {
   outline: 2px solid transparent;
   border-color: var(--active);
   box-shadow: 0 0 0 1px var(--active);
@@ -132,6 +130,11 @@
   border: 0;
   padding: 0;
   margin: 20px 0 0;
+}
+
+.choose + .form,
+.choose + .inline {
+  margin-top: 16px;
 }
 
 .choose legend {
@@ -348,10 +351,6 @@ h2.group {
 .pick:disabled {
   cursor: default;
   opacity: 0.6;
-}
-
-.credential-type {
-  margin: 12px 0 0;
 }
 
 .code {

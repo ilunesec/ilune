@@ -2,10 +2,11 @@ import { useState } from "react";
 
 import { useHealth } from "@/identities/queries";
 import { Command } from "@/setup/Command";
+import { DOCS } from "@/setup/credential";
 import { FileBox } from "@/setup/DockerSteps";
 import { TOKEN_VARIABLE, releaseTag } from "@/setup/file";
 
-const DOCS = "https://github.com/ilunesec/ilune/blob/main/docs/get-started/pipeline.md";
+const GUIDE = `${DOCS}/get-started/pipeline/`;
 
 type Platform = "github" | "gitlab" | "other";
 
@@ -23,6 +24,8 @@ export interface PipelineProps {
   certificate: { file: string; secret: string } | undefined;
   secretEnv: string | undefined;
   federated: boolean;
+  /** Whether the pipeline runs a scanner already. `file` is then the source's entry. */
+  existing?: boolean;
 }
 
 const scanCommand = (source: string, output = "") =>
@@ -45,13 +48,24 @@ const GITHUB_TOKEN_LINES = [
   `export ${TOKEN_VARIABLE}`,
 ];
 
-function githubWorkflow(props: PipelineProps, tag: string): string {
+/** The step that scans the source and uploads the result. */
+function githubStep(props: PipelineProps): string {
   const secrets = ["ILUNE_TOKEN", props.certificate?.secret, props.secretEnv].filter(Boolean);
   const run = [
     ...writeCertificate(props, "github"),
     ...(props.federated ? GITHUB_TOKEN_LINES : []),
     scanCommand(props.source, '--output-dir "$RUNNER_TEMP" '),
   ];
+  return [
+    "      - name: Scan and upload",
+    "        env:",
+    ...secrets.map((name) => `          ${name}: \${{ secrets.${name} }}`),
+    "        run: |",
+    ...run.map((line) => `          ${line}`),
+  ].join("\n");
+}
+
+function githubWorkflow(props: PipelineProps, tag: string): string {
   return [
     "name: Ilune scan",
     "on:",
@@ -73,34 +87,34 @@ function githubWorkflow(props: PipelineProps, tag: string): string {
     "        run: |",
     `          go install github.com/ilunesec/ilune/cmd/ilune@${tag}`,
     '          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"',
-    "      - name: Scan and upload",
-    "        env:",
-    ...secrets.map((name) => `          ${name}: \${{ secrets.${name} }}`),
-    "        run: |",
-    ...run.map((line) => `          ${line}`),
+    githubStep(props),
   ].join("\n");
 }
 
+/** The lines of a GitLab job's script that scan the source. */
+function gitlabLines(props: PipelineProps): string[] {
+  return [...writeCertificate(props, "gitlab"), scanCommand(props.source)].map(
+    (line) => `    - ${line}`,
+  );
+}
+
+const ID_TOKENS = [
+  "  id_tokens:",
+  `    ${TOKEN_VARIABLE}:`,
+  "      aud: api://AzureADTokenExchange",
+];
+
 function gitlabJob(props: PipelineProps, tag: string): string {
-  const idToken = [
-    "  id_tokens:",
-    `    ${TOKEN_VARIABLE}:`,
-    "      aud: api://AzureADTokenExchange",
-  ];
-  const script = [
-    `go install github.com/ilunesec/ilune/cmd/ilune@${tag}`,
-    ...writeCertificate(props, "gitlab"),
-    scanCommand(props.source),
-  ];
   return [
     "ilune-scan:",
     "  image: golang:1",
     "  rules:",
     '    - if: $CI_PIPELINE_SOURCE == "schedule"',
     "  timeout: 75 minutes",
-    ...(props.federated ? idToken : []),
+    ...(props.federated ? ID_TOKENS : []),
     "  script:",
-    ...script.map((line) => `    - ${line}`),
+    `    - go install github.com/ilunesec/ilune/cmd/ilune@${tag}`,
+    ...gitlabLines(props),
   ].join("\n");
 }
 
@@ -126,7 +140,9 @@ const RUN_IT: Record<Platform, string> = {
 function Secrets(props: PipelineProps & { platform: Platform }) {
   const { certificate, secretEnv, platform } = props;
   const rows = [
-    ["ILUNE_TOKEN", "The scanner's token, from the top of this page", "Masked"],
+    ...(props.existing
+      ? []
+      : [["ILUNE_TOKEN", "The scanner's token, from the top of this page", "Masked"]]),
     ...(secretEnv === undefined
       ? []
       : [[secretEnv, "The client secret's Value, from Microsoft Entra ID", "Masked"]]),
@@ -164,6 +180,60 @@ function Secrets(props: PipelineProps & { platform: Platform }) {
   );
 }
 
+/** For a pipeline that runs a scanner already: what to add to it for this source. */
+function AddJob(props: PipelineProps & { platform: Platform }) {
+  const { platform, federated } = props;
+  if (platform === "github") {
+    return (
+      <li>
+        <h2>Add this step to the workflow</h2>
+        {federated ? (
+          <p>
+            Under <code>permissions</code>, the workflow needs <code>id-token: write</code>.
+          </p>
+        ) : null}
+        <Command text={githubStep(props)} />
+      </li>
+    );
+  }
+  if (platform === "gitlab") {
+    return (
+      <li>
+        <h2>Add these lines to the job in .gitlab-ci.yml</h2>
+        {federated ? (
+          <>
+            <p>To the job:</p>
+            <Command text={ID_TOKENS.join("\n")} />
+          </>
+        ) : null}
+        <p>
+          At the end of <code>script</code>:
+        </p>
+        <Command text={gitlabLines(props).join("\n")} />
+      </li>
+    );
+  }
+  return <OtherJob {...props} />;
+}
+
+function OtherJob(props: PipelineProps & { tag?: string }) {
+  return (
+    <li>
+      <h2>Add the scan to the pipeline</h2>
+      <p>
+        {props.tag === undefined ? "Run:" : `Install ilune ${props.tag} in the job, and then run:`}
+      </p>
+      <Command text={[...writeCertificate(props, "other"), scanCommand(props.source)].join("\n")} />
+      {props.federated ? (
+        <p>
+          Before the scan, set <code>{TOKEN_VARIABLE}</code> to an OIDC token from the platform,
+          with the audience <code>api://AzureADTokenExchange</code>.
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
 function Job(props: PipelineProps & { platform: Platform; tag: string }) {
   const { platform, tag } = props;
   if (platform === "github") {
@@ -182,21 +252,7 @@ function Job(props: PipelineProps & { platform: Platform; tag: string }) {
       </li>
     );
   }
-  return (
-    <li>
-      <h2>Add the scan to the pipeline</h2>
-      <p>Install ilune {tag} in the job, and then run:</p>
-      <Command
-        text={[...writeCertificate(props, platform), scanCommand(props.source)].join("\n")}
-      />
-      {props.federated ? (
-        <p>
-          Before the scan, set <code>{TOKEN_VARIABLE}</code> to an OIDC token from the platform,
-          with the audience <code>api://AzureADTokenExchange</code>.
-        </p>
-      ) : null}
-    </li>
-  );
+  return <OtherJob {...props} />;
 }
 
 /** A scan in a pipeline, on the platform that the person picks. It needs no GitHub CLI. */
@@ -220,21 +276,41 @@ export function PipelineSteps(props: PipelineProps) {
         ))}
       </fieldset>
       <ol className="do">
-        <li>
-          <h2>Commit this file as ilune/ilune.yaml</h2>
-          <p>Put it in the repository that the pipeline runs from. It holds no secrets.</p>
-          <FileBox file={props.file} />
-        </li>
-        <Job {...props} platform={platform} tag={tag} />
-        <li>
-          <h2>Store the secrets</h2>
-          <Secrets {...props} platform={platform} />
-        </li>
+        {props.existing ? (
+          <>
+            <li>
+              <h2>Add this source to ilune/ilune.yaml</h2>
+              <p>
+                Paste it at the end of the file, under <code>sources</code>. Leave the rest of the
+                file as it is.
+              </p>
+              <Command text={props.file} />
+            </li>
+            <AddJob {...props} platform={platform} />
+          </>
+        ) : (
+          <>
+            <li>
+              <h2>Commit this file as ilune/ilune.yaml</h2>
+              <p>Put it in the repository that the pipeline runs from. It holds no secrets.</p>
+              <FileBox file={props.file} />
+            </li>
+            <Job {...props} platform={platform} tag={tag} />
+          </>
+        )}
+        {props.existing &&
+        props.certificate === undefined &&
+        props.secretEnv === undefined ? null : (
+          <li>
+            <h2>Store the secrets</h2>
+            <Secrets {...props} platform={platform} />
+          </li>
+        )}
         <li>
           <h2>Run the pipeline</h2>
           <p>{RUN_IT[platform]}</p>
           <p>
-            <a href={DOCS} target="_blank" rel="noopener noreferrer">
+            <a href={GUIDE} target="_blank" rel="noopener noreferrer">
               Full instructions for CI/CD pipelines
             </a>
           </p>

@@ -6,9 +6,11 @@ export type Method = "client_certificate" | "workload_identity" | "client_secret
 const FEDERATION =
   "https://learn.microsoft.com/entra/identity-platform/how-to-add-credentials?tabs=federated-credential";
 
+/** The published documentation. A page's address is its file's name, without .md. */
+export const DOCS = "https://ilune.dev/docs";
+
 /** The integration's page in the documentation. */
-export const docsOf = (integration: string) =>
-  `https://github.com/ilunesec/ilune/blob/main/docs/connect/${integration}.md`;
+export const docsOf = (integration: string) => `${DOCS}/connect/${integration}/`;
 
 /** The name in the commands and examples: the typed one, if it is safe in a command. */
 export function exampleName(typed: string, integration: string): string {
