@@ -41,7 +41,9 @@ curl -s http://127.0.0.1:8080/api/v1/runs/<run_id> -H "Authorization: Bearer $to
 ```
 
 To test credential permissions interactively before running another full scan, run `ilune check` on
-the scanner host.
+the scanner host. Its output starts with a `Connectivity` section that lists each address that a
+scan calls as `connected`, `not connected` with the reason, or `not tested` with the reason.
+`connected` means only that the address answered, not that the scanner has permission.
 
 ## Inspect run warnings
 
@@ -75,7 +77,8 @@ expose internal proxy banners or IP addresses:
 | `timeout` | Connection or TLS handshake timed out | Firewall rules, outbound proxy variables (`HTTPS_PROXY`), and target load |
 
 If `cause` is omitted on an `unreachable` area (such as a missing network route or unreachable
-proxy), run `ilune check` directly on the scanner host to view the local transport error.
+proxy), run `ilune check` directly on the scanner host. Its `Connectivity` section says which
+address did not answer.
 
 When an area fails with `reason: "sign_in_failed"`, the scanner could not sign in to the source.
 The identity provider refused the credential, such as an expired client secret or a deleted

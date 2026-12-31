@@ -41,7 +41,7 @@ Use "ilune [command] --help" for more information about a command.
 
 ## ilune check
 
-Predict, for each source --source selects, which coverage units its credential can read, with why and what to do where Ilune can tell. For Azure it asks every subscription and every key vault, so it takes longer in a large tenant. Exits with the worst result among the sources: 3 when one could not be set up, 1 when a check failed or could not determine access to any area of a source.
+First try every address that a scan of the selected sources calls, and the server if the file names one, with no credential or token. "Connected" means only that the address answered: a key vault's firewall or a missing permission can still stop the scanner, and the results show it. Then predict, for each source --source selects, which coverage units its credential can read, with why and what to do where Ilune can tell. For Azure it asks every subscription and every key vault, so it takes longer in a large tenant. Exits with the worst result among the sources: 3 when one could not be set up, 1 when a check failed or could not determine access to any area of a source.
 
 ```text
 Usage:
@@ -54,7 +54,7 @@ Examples:
 
 Flags:
   -c, --config string    the scanner configuration (default $ILUNE_CONFIG, else ~/.config/ilune/ilune.yaml)
-      --json             write the predictions as JSON
+      --json             write the results as JSON
   -s, --source strings   the sources to use, by key: all, a key, keys separated by commas, or the flag repeated (default all)
 ```
 

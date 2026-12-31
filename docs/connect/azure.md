@@ -269,6 +269,29 @@ secrets, keys and certificates. It also reads the details of one key and one cer
 does, and never asks for a secret's value. It makes 16 requests at a time and waits up to 30
 seconds for each question to a vault, so it takes longer in a tenant with many vaults.
 
+The output starts with a `Connectivity` section. It lists every address that a scan calls, and the
+server if the file names one:
+
+```text
+Connectivity
+  ilune.example.com            connected
+  login.microsoftonline.com    connected
+  management.azure.com         connected
+  kv-payments.vault.azure.net  not connected: timed out; check the firewall or proxy
+```
+
+`connected` means only that the address answered. A key vault's firewall or a missing permission
+can still stop the scanner, and the lines for each area show that.
+
+- The names of the key vaults are known only after the sign-in. If the sign-in fails, or the vaults
+  cannot be listed, the section says that they were not tested.
+- A managed identity and the Azure CLI sign in without calling `login.microsoftonline.com` from
+  Ilune, so the section says that the sign-in was not tested. The results below show whether it
+  works. A federated token (`workload_identity`) is tested at `login.microsoftonline.com`, but
+  getting the token from your platform is not.
+- Behind a proxy, the addresses are marked `through the proxy`, and the proxy looks up the names.
+- The test sends a `HEAD` request with no credential or token.
+
 For each area, the line says what could not be read, why and what to do. Here long lines are
 wrapped:
 
@@ -293,6 +316,7 @@ wrapped:
   `vaults/<subscription_id>` line says why.
 
 At its start, `ilune run` tests only that the sign-in works, by listing the subscriptions.
+`ilune ping` and `ilune run` do not show the `Connectivity` section.
 
 Run the scan (or target a single area with `--area secrets/<vault_name>`) and upload the stream as
 shown in [Your first scan](../get-started/first-scan.md):

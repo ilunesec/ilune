@@ -31,7 +31,11 @@ func newCheckCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check",
 		Short: "Predict which areas each selected source's credential can read",
-		Long: "Predict, for each source --source selects, which coverage units its credential " +
+		Long: "First try every address that a scan of the selected sources calls, and the " +
+			"server if the file names one, with no credential or token. \"Connected\" means " +
+			"only that the address answered: a key vault's firewall or a missing permission " +
+			"can still stop the scanner, and the results show it. Then predict, for each " +
+			"source --source selects, which coverage units its credential " +
 			"can read, with why and what to do where Ilune can tell. For Azure it asks every " +
 			"subscription and every key vault, so it takes longer in a large tenant. Exits with " +
 			"the worst result among the sources: 3 when one could not be set up, 1 when a check " +
@@ -44,7 +48,7 @@ func newCheckCmd() *cobra.Command {
 		},
 	}
 	flags.add(cmd)
-	cmd.Flags().BoolVar(&asJSON, "json", false, "write the predictions as JSON")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "write the results as JSON")
 	return cmd
 }
 
@@ -54,8 +58,12 @@ type checkResult struct {
 	Integration string       `json:"integration"`
 	Predictions []prediction `json:"predictions"`
 	Error       string       `json:"error,omitempty"`
-	code        int
-	signIn      signInTest
+	// Connectivity is set only by ilune check.
+	Connectivity *connectivity `json:"connectivity,omitempty"`
+	code         int
+	signIn       signInTest
+	// seen is how the check's requests ended, by host.
+	seen map[string]observation
 }
 
 // prediction is one coverage unit's predicted access.
@@ -67,13 +75,15 @@ type prediction struct {
 
 // runCheck checks each selected source in turn and returns the worst exit code.
 func runCheck(ctx context.Context, flags sourceFlags, asJSON bool, stdout, stderr io.Writer) int {
-	sources, err := flags.selected()
+	file, sources, err := flags.load()
 	if err != nil {
 		return usageError(stderr, fmt.Errorf("ilune check: %w", err))
 	}
+	addresses := startConnectivity(ctx, file.Server, sources)
 	results, worst := checkAll(ctx, sources, stderr)
+	addresses.finish(results)
 	if !asJSON {
-		cli.WriteString(stdout, describeChecks(results))
+		cli.WriteString(stdout, describeConnectivity(results)+describeChecks(results))
 		return worst
 	}
 	encoder := json.NewEncoder(stdout)
@@ -144,6 +154,7 @@ func checkSource(
 		HTTP:   discovery.ReadOnly(client, meta.ReadOnlyPosts, meta.ReadOnlyTargets),
 	}
 	predictions, err := choose(ready.connector)(ctx, request)
+	result.seen = watch.hosts()
 	if err != nil {
 		result.Error, result.code = err.Error(), cli.ExitFailed
 		result.signIn.result = watch.result(false)

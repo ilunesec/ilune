@@ -49,11 +49,13 @@ type signInWatch struct {
 
 	mu                                                    sync.Mutex
 	answered, succeeded, unauthorized, noToken, down, odd int
+	// seen keeps, by host, an answer or else the last failure to get one.
+	seen map[string]observation
 }
 
 // watchSignIn returns a copy of client whose requests are counted.
 func watchSignIn(ctx context.Context, client *http.Client) (*http.Client, *signInWatch) {
-	watch := &signInWatch{base: client.Transport, check: ctx}
+	watch := &signInWatch{base: client.Transport, check: ctx, seen: map[string]observation{}}
 	if watch.base == nil {
 		watch.base = http.DefaultTransport
 	}
@@ -67,6 +69,7 @@ func (w *signInWatch) RoundTrip(request *http.Request) (*http.Response, error) {
 	response, err := w.base.RoundTrip(request)
 	if w.check.Err() == nil {
 		w.count(response, err)
+		w.see(request.URL.Host, response, err)
 	}
 	return response, err
 }
@@ -92,6 +95,30 @@ func (w *signInWatch) count(response *http.Response, err error) {
 	case response.StatusCode == http.StatusUnauthorized:
 		w.unauthorized++
 	}
+}
+
+// see records how a request to a host ended. A failure to get a token says nothing about the
+// host, so it only records that the host is one that the source calls.
+func (w *signInWatch) see(host string, response *http.Response, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	switch {
+	case errors.As(err, new(*fetch.SignInError)):
+		if _, ok := w.seen[host]; !ok {
+			w.seen[host] = observation{}
+		}
+	case err == nil:
+		w.seen[host] = observation{status: response.StatusCode}
+	case w.seen[host].status == 0:
+		w.seen[host] = observation{err: err}
+	}
+}
+
+// hosts returns what the check's requests showed about each host.
+func (w *signInWatch) hosts() map[string]observation {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return maps.Clone(w.seen)
 }
 
 // result returns what the check proves about signing in, or "" if it proves

@@ -251,6 +251,10 @@ Verify area access with `ilune check`:
 ilune check --source my-tenant
 ```
 
+The output starts with a `Connectivity` section, which says whether
+`login.microsoftonline.com`, `graph.microsoft.com` and the server answered, or why not.
+`connected` means only that the address answered, not that the scanner has permission.
+
 On an Entra ID P1 or P2 tenant with the four permissions from step 2, `ilune check` reports:
 
 ```text
