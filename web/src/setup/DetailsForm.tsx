@@ -86,6 +86,8 @@ function Choices({ other, integration }: { other: Other; integration: string }) 
 function TextField(props: {
   integration: string;
   optional?: boolean;
+  /** A list of IDs has no limit of its own. */
+  maxLength?: number;
   id: Field;
   label: string;
   hint: ReactNode;
@@ -105,7 +107,7 @@ function TextField(props: {
         id={id}
         value={props.value}
         placeholder={props.placeholder}
-        maxLength={200}
+        maxLength={props.maxLength}
         autoComplete="off"
         spellCheck={false}
         aria-required={props.optional !== true}
@@ -249,6 +251,7 @@ export function DetailsForm(props: {
       <form className="form" noValidate onSubmit={submit}>
         <TextField
           {...field("name")}
+          maxLength={200}
           label="Source name"
           placeholder={azure ? "ilune-contoso-azure" : "ilune-contoso-prod"}
           hint={nameHint(existing)}

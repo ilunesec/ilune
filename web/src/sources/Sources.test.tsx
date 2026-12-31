@@ -601,8 +601,6 @@ describe("areas read by an earlier scan", () => {
   });
 });
 
-/** Lets the test decide when a reply arrives. */
-
 describe("a purge in progress", () => {
   it("offers Refresh rather than refreshing on its own", async () => {
     const purging = {

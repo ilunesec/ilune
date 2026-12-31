@@ -92,11 +92,6 @@
   border-bottom: 1px solid var(--rule-soft);
 }
 
-.perm small {
-  grid-column: 1 / -1;
-  color: var(--ink-2);
-}
-
 .confirm-inline {
   display: grid;
   gap: 8px;

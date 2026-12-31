@@ -126,6 +126,14 @@ describe("the Azure form", () => {
     });
   });
 
+  it("takes more subscriptions than a name could hold", async () => {
+    const many = Array.from({ length: 8 }, () => CLIENT).join(", ");
+    renderApp(PATH, { controlPlane: plane() });
+    await fillIn();
+    await enter(subscriptions(), many);
+    expect(subscriptions()).toHaveValue(many);
+  });
+
   it("leaves empty subscriptions out, which means every one", async () => {
     const control = plane();
     renderApp(PATH, { controlPlane: control });
