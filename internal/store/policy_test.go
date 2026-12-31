@@ -51,7 +51,12 @@ func outsideSelects(expr string) string {
 // A setting read outside a subquery is evaluated for every row that a query
 // reads.
 func TestPoliciesReadSettingsOncePerQuery(t *testing.T) {
-	s := openTestStore(t)
+	// A schema of its own, because tests of other packages add a policy to the shared one and drop
+	// it again while this reads.
+	s, provider := storeBefore(t, settingsOncePerQuery)
+	if _, err := provider.Up(context.Background()); err != nil {
+		t.Fatalf("migrate up: %v", err)
+	}
 	for _, policy := range policies(t, s) {
 		if strings.Contains(outsideSelects(policy), "current_setting") {
 			t.Errorf("current_setting outside a SELECT:\n%s", policy)
