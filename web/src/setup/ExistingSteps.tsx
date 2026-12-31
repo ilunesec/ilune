@@ -148,7 +148,7 @@ export function ExistingSteps(props: Asked) {
       </p>
     );
   }
-  if (entry.data === undefined || entry.isPlaceholderData) {
+  if (entry.data === undefined) {
     return <p className="nogap">Writing the entry…</p>;
   }
   const { entry: text, secret_env: secretEnv } = entry.data;

@@ -110,15 +110,26 @@ export function useProduct(integration: string): string {
   return found?.display_name ?? integrationLabel(integration);
 }
 
+function whereToCheck(place: Place, existing: boolean): string {
+  if (place === "docker") {
+    return "On the Ilune server, run this command in the folder that you installed Ilune from.";
+  }
+  return existing
+    ? "On the server that runs the scanner, run these commands in the folder of its scanner.env. " +
+        "As a service, that is /etc/ilune, and you need administrator rights."
+    : "On the server that runs the scanner, run these commands.";
+}
+
 /** How to read the whole error, which a scanner never sends to Ilune. */
-function FullError({ source, place }: { source: Source; place: Place }) {
+function FullError(props: { source: Source; place: Place; existing: boolean }) {
+  const { source, place, existing } = props;
   const entry = useScannerEntry(place === "ci" ? undefined : source.id, undefined);
   const key = entry.data === undefined ? "<source>" : entryKey(entry.data.entry);
   const check =
     place === "docker"
       ? `${COMPOSE} -f deploy/compose.build.yaml --profile scanner run --rm --no-deps ` +
         `ilune-scanner \\\n  check --config /etc/ilune/ilune.yaml --source ${key}`
-      : "cd ~/ilune-scanner\nset -a; . ./scanner.env; set +a\n" +
+      : `${existing ? "" : "cd ~/ilune-scanner\n"}set -a; . ./scanner.env; set +a\n` +
         `ilune check --config ilune.yaml --source ${key}`;
   return (
     <details>
@@ -127,11 +138,7 @@ function FullError({ source, place }: { source: Source; place: Place }) {
         <p>Check the pipeline job log for errors.</p>
       ) : (
         <>
-          <p>
-            {place === "docker"
-              ? "On the Ilune server, run this command in the folder that you installed Ilune from."
-              : "On the server that runs the scanner, run these commands."}
-          </p>
+          <p>{whereToCheck(place, existing)}</p>
           <Command text={check} />
         </>
       )}
@@ -252,7 +259,7 @@ function Failure(props: StatusProps & { result: string }) {
       ) : (
         <Restart place={place} existing={props.after !== undefined} />
       )}
-      <FullError source={source} place={place} />
+      <FullError source={source} place={place} existing={props.after !== undefined} />
     </>
   );
 }
@@ -345,7 +352,7 @@ function Testing(props: StatusProps) {
         </p>
       </Notice>
       <Restart place={place} existing={props.after !== undefined} />
-      <FullError source={source} place={place} />
+      <FullError source={source} place={place} existing={props.after !== undefined} />
     </>
   );
 }

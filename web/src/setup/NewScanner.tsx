@@ -157,7 +157,7 @@ function Steps(props: {
     );
   }
   // The previous entry names another path or type, so it is not offered.
-  if (entry.data === undefined || entry.isPlaceholderData) {
+  if (entry.data === undefined) {
     return <p className="nogap">Writing the file…</p>;
   }
   const { entry: text, secret_env: secretEnv } = entry.data;

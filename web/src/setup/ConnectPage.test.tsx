@@ -278,6 +278,9 @@ describe("the result of a scanner that exists", () => {
     const replace = commands().find((text) => text.startsWith("sed -i")) ?? "";
     expect(replace).toContain("ILUNE_CONTOSO_SECRET=");
     expect(replace).not.toContain("cd ~/ilune-scanner");
+    const check = commands().find((text) => text.includes("ilune check")) ?? "";
+    expect(check).toContain("--source contoso");
+    expect(check).not.toContain("cd ~/ilune-scanner");
     expect(commands()).toContain("sudo systemctl restart ilune-scanner");
   });
 
