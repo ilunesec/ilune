@@ -10,9 +10,9 @@ import {
 } from "@/identities/queries";
 import { integrationOfKind, kindInSentence } from "@/identities/vocabulary";
 import { type Area, areasOf } from "@/sources/coverage";
-import { PERMISSION_NOTES, areaLabel, reasonText } from "@/sources/vocabulary";
+import { PERMISSION_NOTES, SIGN_IN_LICENCE, areaLabel, reasonText } from "@/sources/vocabulary";
 
-const COVERAGE_NOT_LOADED = "Ilune could not load which areas were read.";
+export const COVERAGE_NOT_LOADED = "Ilune could not load which areas were read.";
 
 /**
  * Entra ID records a sign-in for each service principal. No scan records one for these kinds,
@@ -46,25 +46,33 @@ function missingPermissions(area: string, integration: Integration, read: Set<st
   return needed.filter((permission) => !granted.has(permission));
 }
 
-function grant(permissions: string[]): string {
+/** What the reader wants: to see a fact, or to have a check run. Starts the advice. */
+type Aim = "To see this" | "To run this check";
+
+function grant(permissions: string[], aim: Aim): string {
   const notes = permissions.flatMap((permission) => PERMISSION_NOTES[permission] ?? []);
   const names = permissions.join(" and ");
   const ask =
     permissions.length === 1
-      ? `To see this, grant ${names}.`
-      : `To see this, Ilune needs ${names}. Grant the ones that are missing.`;
+      ? `${aim}, grant ${names}.`
+      : `${aim}, Ilune needs ${names}. Grant the ones that are missing.`;
   return [ask, ...notes].join(" ");
 }
 
 /** What the reader can do to have an unread area read, if a permission or licence decides it. */
-function fixFor(unread: Area, areas: Area[], integration: Integration): string | undefined {
+function fixFor(
+  unread: Area,
+  areas: Area[],
+  integration: Integration,
+  aim: Aim,
+): string | undefined {
   if (unread.reasons.includes("permission_missing")) {
     const read = new Set(areas.filter((area) => area.read).map((area) => area.id));
     const missing = missingPermissions(unread.id, integration, read);
-    if (missing.length > 0) return grant(missing);
+    if (missing.length > 0) return grant(missing, aim);
   }
   if (!unread.reasons.includes("licence_required")) return undefined;
-  return "To see this, the tenant needs Microsoft Entra ID P1 or P2.";
+  return `${aim}, the tenant needs ${SIGN_IN_LICENCE}.`;
 }
 
 function notRead(name: string, reason: string | undefined): string {
@@ -73,29 +81,60 @@ function notRead(name: string, reason: string | undefined): string {
     : `${name} was not read. ${reasonText(reason)}`;
 }
 
-/**
- * Why a source's scans left an identity's last use unknown. It only says what the coverage and
- * the integration's areas show.
- */
-function unknownUseReason(health: SourceHealth, integration: Integration): string {
-  const usage = new Set(
+/** Why an area was not read and what to do about it, from its coverage. */
+export function areaReason(area: Area, areas: Area[], integration: Integration, aim: Aim): string {
+  const name = areaLabel(integration.id, area.id);
+  if (!area.covered) return `No scan has read ${name.toLowerCase()} yet.`;
+  return fixFor(area, areas, integration, aim) ?? notRead(name, area.reasons[0]);
+}
+
+/** The areas that record the use of identities, not of the credentials they hold. */
+function usageAreas(integration: Integration): Set<string> {
+  return new Set(
     integration.units
       .filter((unit) => unit.produces.includes("usage") && !CREDENTIAL_USE_AREAS.has(unit.id))
       .map((unit) => unit.id),
   );
+}
+
+/** Whether a scan can record the use of this kind of identity. */
+export function readsUse(kind: string, integration: Integration): boolean {
+  return !KINDS_WITHOUT_USE.has(kind) && usageAreas(integration).size > 0;
+}
+
+function unreadUsageArea(areas: Area[], usage: Set<string>): Area | undefined {
+  return areas.find((area) => usage.has(area.id) && !area.read);
+}
+
+/**
+ * Whether every area that records the use of identities was read completely. The checks judge a
+ * use only from such an area.
+ */
+export function usageReadCompletely(health: SourceHealth, integration: Integration): boolean {
+  return unreadUsageArea(areasOf(health, integration), usageAreas(integration)) === undefined;
+}
+
+/**
+ * Why a source's scans left an identity's last use unknown. It only says what the coverage and
+ * the integration's areas show.
+ */
+export function unknownUseReason(
+  health: SourceHealth,
+  integration: Integration,
+  aim: Aim = "To see this",
+): string {
+  const usage = usageAreas(integration);
   if (usage.size === 0) {
     return `Ilune does not read last use from ${integration.display_name}.`;
   }
   const areas = areasOf(health, integration);
-  const unread = areas.find((area) => usage.has(area.id) && !area.read);
+  const unread = unreadUsageArea(areas, usage);
   if (unread === undefined) {
     return usage.has("sign_in_activity")
       ? "The sign-in report has no entry for it."
       : "The scan recorded no use for it.";
   }
-  const name = areaLabel(integration.id, unread.id);
-  if (!unread.covered) return `No scan has read ${name.toLowerCase()} yet.`;
-  return fixFor(unread, areas, integration) ?? notRead(name, unread.reasons[0]);
+  return areaReason(unread, areas, integration, aim);
 }
 
 /** Reads the coverage, so only a page whose reason depends on it asks for it. */

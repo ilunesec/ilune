@@ -37,6 +37,19 @@ export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count.toLocaleString("en-GB")} ${count === 1 ? one : many}`;
 }
 
+/**
+ * A count that may miss records from areas that were not read. It is never shown as zero then.
+ * `text` is how the count reads when it is complete, such as "2 credentials".
+ */
+export function counted(
+  count: number,
+  complete: boolean,
+  text = count.toLocaleString("en-GB"),
+): string {
+  if (complete) return text;
+  return count === 0 ? "Unknown" : `At least ${text}`;
+}
+
 /** For a time that is still ahead. 0 days can end tomorrow, so it does not read as today. */
 export function inDays(days: number): string {
   return days === 0 ? "in less than a day" : `in ${plural(days, "day")}`;

@@ -3,14 +3,16 @@ import { Link } from "react-router";
 
 import type { components } from "@/api/schema";
 import { useIntegrations } from "@/identities/queries";
+import { integrationLabel } from "@/identities/vocabulary";
 import { Command } from "@/setup/Command";
 import { SCRIPT } from "@/setup/DockerSteps";
 import type { Method } from "@/setup/credential";
 import { type Place, certificateName, entryKey } from "@/setup/file";
 import { type Outcome, type Run, isComplete, outcomeOf, ownRuns, unread } from "@/setup/outcome";
 import { RUN, Service, save } from "@/setup/ServerSteps";
+import { CheckIcon } from "@/shell/icons";
 import { type Scanner, useLatestRuns, useScannerEntry, useScanners } from "@/sources/queries";
-import { areaLabel, reasonText, scheduleLabel } from "@/sources/vocabulary";
+import { SIGN_IN_LICENCE, areaLabel, reasonText, scheduleLabel } from "@/sources/vocabulary";
 
 type Source = components["schemas"]["Source"];
 
@@ -60,7 +62,6 @@ function useOwnRuns({ source, scanner, shared, after }: Watched) {
 export function useOutcome(watched: Watched) {
   const { source, scanner, place, shared, after } = watched;
   const { list, finished, error } = useOwnRuns(watched);
-  useScanners({ watching: scanner !== undefined && !finished });
   const outcome =
     scanner === undefined || list === undefined
       ? undefined
@@ -72,6 +73,9 @@ export function useOutcome(watched: Watched) {
           shared,
           existing: after !== undefined,
         });
+  // The page says no more about a shared source than that the sign-in works.
+  const settled = finished || (shared && outcome?.kind === "signed_in");
+  useScanners({ watching: scanner !== undefined && !settled });
   return { outcome, error };
 }
 
@@ -88,10 +92,11 @@ interface StatusProps extends Watched {
 const COMPOSE = "docker compose -f deploy/compose.yaml";
 
 /** A result. Only its title is announced when it changes, not the commands below it. */
-function Notice(props: { title: string; warn?: boolean; children: ReactNode }) {
+function Notice(props: { title: string; tone?: "warn" | "good"; children: ReactNode }) {
   return (
-    <div className={props.warn === true ? "note warn" : "note"}>
+    <div className={props.tone === undefined ? "note" : `note ${props.tone}`}>
       <output>
+        {props.tone === "good" ? <CheckIcon className="mark" /> : null}
         <strong>{props.title}</strong>
       </output>
       {props.children}
@@ -102,12 +107,12 @@ function Notice(props: { title: string; warn?: boolean; children: ReactNode }) {
 /** The name that the person knows the source's kind by. */
 export function useProduct(integration: string): string {
   const found = useIntegrations().data?.find((one) => one.id === integration);
-  return found?.display_name ?? "the source";
+  return found?.display_name ?? integrationLabel(integration);
 }
 
 /** How to read the whole error, which a scanner never sends to Ilune. */
 function FullError({ source, place }: { source: Source; place: Place }) {
-  const entry = useScannerEntry(source.id, undefined);
+  const entry = useScannerEntry(place === "ci" ? undefined : source.id, undefined);
   const key = entry.data === undefined ? "<source>" : entryKey(entry.data.entry);
   const check =
     place === "docker"
@@ -234,7 +239,7 @@ function Failure(props: StatusProps & { result: string }) {
   const variable = result === "sign_in_failed" && place !== "ci" ? entry.data?.secret_env : "";
   return (
     <>
-      <Notice title={title} warn>
+      <Notice title={title} tone="warn">
         <p>{text}</p>
       </Notice>
       {variable ? (
@@ -328,7 +333,7 @@ function Testing(props: StatusProps) {
     source.integration === "azure" ? "the Reader role is assigned" : "admin consent is granted";
   return (
     <>
-      <Notice title="The sign-in is not confirmed" warn>
+      <Notice title="The sign-in is not confirmed" tone="warn">
         <p>
           The scanner is connected, but could not confirm the sign-in. Verify that {grant}, and then
           restart the scanner.
@@ -343,7 +348,7 @@ function Testing(props: StatusProps) {
 function Missing({ source, place }: StatusProps) {
   return (
     <>
-      <Notice title="The scanner's file does not have this source" warn>
+      <Notice title="The scanner's file does not have this source" tone="warn">
         <p>
           The scanner is connected, but its ilune.yaml does not name {source.name}. Verify that it
           has the file from this page.
@@ -352,6 +357,15 @@ function Missing({ source, place }: StatusProps) {
       <Restart place={place} />
     </>
   );
+}
+
+function whyNotRead(gap: ReturnType<typeof unread>[number], integration: string): string {
+  if (gap.reason === undefined) return "No reason was given.";
+  // Only the reports of Entra ID need a licence.
+  if (gap.reason === "licence_required" && integration === "entra") {
+    return `It requires ${SIGN_IN_LICENCE}.`;
+  }
+  return reasonText(gap.reason, gap.cause);
 }
 
 /** What a run did not read, and why. */
@@ -366,8 +380,7 @@ function NotRead({ run, integration }: { run: Run; integration: string }) {
         {gaps.map((gap) => (
           <li key={[gap.area, gap.reason, gap.cause].join(" ")}>
             <strong>{areaLabel(integration, gap.area)}</strong>
-            {gap.of.length === 0 ? "" : ` in ${gap.of.join(", ")}`}.{" "}
-            {gap.reason === undefined ? "No reason was given." : reasonText(gap.reason, gap.cause)}
+            {gap.of.length === 0 ? "" : ` in ${gap.of.join(", ")}`}. {whyNotRead(gap, integration)}
           </li>
         ))}
       </ul>
@@ -390,7 +403,7 @@ function nextScan({ source, place }: StatusProps): string {
 function Done(props: StatusProps & { run: Run }) {
   const { source, run } = props;
   return (
-    <Notice title="The first scan is complete">
+    <Notice title="The first scan is complete" tone="good">
       <p>{nextScan(props)}</p>
       <NotRead run={run} integration={source.integration} />
       <p>
@@ -410,7 +423,7 @@ const ENDED: Partial<Record<Run["state"], string>> = {
 function Incomplete(props: StatusProps & { run: Run }) {
   const { source, run, place } = props;
   return (
-    <Notice title={ENDED[run.state] ?? "The first scan is not complete"} warn>
+    <Notice title={ENDED[run.state] ?? "The first scan is not complete"} tone="warn">
       <NotRead run={run} integration={source.integration} />
       <p>
         <Link to={`/runs/${run.id}`}>See the scan&apos;s details</Link>. After you fix the cause,{" "}
@@ -435,7 +448,7 @@ function SignedIn(props: StatusProps) {
   const running = props.outcome.kind === "signed_in" && props.outcome.running === true;
   const next = running || (!shared && asked) ? "The first scan is running." : afterSignIn(props);
   return (
-    <Notice title={`Signed in to ${source.name}`}>
+    <Notice title={`Signed in to ${source.name}`} tone="good">
       <p>{shared ? next : `${next} You can leave this page.`}</p>
     </Notice>
   );

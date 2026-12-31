@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { scannerFile } from "@/setup/file";
 import { fakeControlPlane, renderApp } from "@/test/render";
 
 const SOURCE = "11111111-1111-4111-8111-111111111111";
@@ -200,6 +201,14 @@ describe("a scanner that the address names", () => {
     expect(screen.queryByRole("button", { name: "Get a new token" })).toBeNull();
   });
 
+  it("offers a new token for one that connected before but has gone quiet", async () => {
+    renderApp(address, {
+      controlPlane: plane(listed({ last_contact_at: "2026-12-01T08:00:00Z", late: true })),
+    });
+    expect(await screen.findByRole("button", { name: "Get a new token" })).toBeVisible();
+    expect(screen.queryByText(/is connected to Ilune/)).toBeNull();
+  });
+
   it("says why no new token was made", async () => {
     renderApp(address, {
       controlPlane: plane({
@@ -235,6 +244,12 @@ describe("where a new scanner runs", () => {
       "Where will the scanner run?In Docker, with IluneOn another serverIn a CI/CD pipeline",
     );
     expect(within(places).getByRole("radio", { name: "In Docker, with Ilune" })).toBeChecked();
+  });
+
+  it("never allows http for a scanner elsewhere, because it would send its token", () => {
+    const file = scannerFile("server", "http://ilune.example.test", "contoso:\n");
+    expect(file).toContain('url: "http://ilune.example.test"');
+    expect(file).not.toContain("plain_http");
   });
 
   it("says nothing about another scanner when the workspace has none", async () => {

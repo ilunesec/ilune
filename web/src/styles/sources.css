@@ -532,3 +532,14 @@ h2.group {
     grid-template-columns: 1fr;
   }
 }
+
+.note.good {
+  border-color: var(--chart-good);
+}
+
+.note.good output {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--chart-good-ink);
+}

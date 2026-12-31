@@ -284,6 +284,8 @@ describe("the choice of scanner", () => {
     await userEvent.click(await screen.findByRole("radio", { name: "A new scanner" }));
     await userEvent.click(screen.getByRole("button", { name: "Create token" }));
     expect(screen.getByRole("radio", { name: "ci-runner" })).toBeDisabled();
+    // Its place too, because the new scanner's ID is written to the same address.
+    expect(screen.getByRole("radio", { name: "On another server" })).toBeDisabled();
   });
 
   it("goes back to the first one when the chosen scanner is gone", async () => {

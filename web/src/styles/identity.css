@@ -839,3 +839,20 @@
   text-decoration-color: var(--rule);
   text-underline-offset: 3px;
 }
+
+.notrun {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.notrun li {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--rule-soft);
+}
+.notrun strong {
+  display: block;
+  font-weight: 600;
+}
+.notrun span {
+  color: var(--ink-2);
+}

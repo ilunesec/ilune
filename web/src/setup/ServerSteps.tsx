@@ -64,10 +64,7 @@ export function Service({ certificate }: { certificate: string | undefined }) {
   const copies = certificate === undefined ? "" : ` ~/ilune-scanner/${certificate}`;
   return (
     <>
-      <p>
-        Do this after the test. A service starts again when the server restarts. You need
-        administrator rights.
-      </p>
+      <p>A service starts again when the server restarts. You need administrator rights.</p>
       <details>
         <summary>Show the steps</summary>
         <p>For Linux with systemd.</p>
@@ -170,6 +167,7 @@ export function ServerSteps({ file, certificate, secretEnv }: ServerProps) {
       </li>
       <li>
         <h2>Run the scanner as a service</h2>
+        <p>Do this after the test.</p>
         <Service certificate={certificate} />
       </li>
     </ol>

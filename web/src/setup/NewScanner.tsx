@@ -112,10 +112,7 @@ function AddressField(props: {
     <div className="form">
       <label>
         Address of Ilune
-        <small>
-          The address that the scanner can reach, such as https://ilune.example.com. An address with
-          http sends the token without encryption.
-        </small>
+        <small>The address that the scanner can reach, such as https://ilune.example.com.</small>
         <input
           type="url"
           value={props.value}
@@ -197,21 +194,25 @@ function Steps(props: {
   );
 }
 
+const isSecure = (address: string) => address.startsWith("https:");
+
 /** Why no file is written for the address that was typed. */
 function problemWith(typed: string, parsed: string | undefined, local: boolean) {
   if (local) return "localhost and 127.0.0.1 work only on the computer that runs Ilune.";
-  if (typed === "" || parsed !== undefined) return undefined;
-  return "Start the address with https:// or http://, with no user name or query.";
+  if (typed === "") return undefined;
+  if (parsed === undefined) return "Start the address with https://, with no user name or query.";
+  if (isSecure(parsed)) return undefined;
+  return "Start the address with https://. The scanner sends its token to this address.";
 }
 
-/** The address as the browser has it, unless only this computer can reach that one. */
+/** The address as the browser has it, unless a scanner elsewhere cannot use that one. */
 function useAddress() {
   const { apiBase } = useServices().config;
   const own = apiBase || window.location.origin;
-  const [typed, setTyped] = useState(isLoopback(own) ? "" : own);
+  const [typed, setTyped] = useState(isSecure(own) && !isLoopback(own) ? own : "");
   const parsed = parseAddress(typed.trim());
   const local = parsed !== undefined && isLoopback(parsed);
-  const address = local ? undefined : parsed;
+  const address = local || parsed === undefined || !isSecure(parsed) ? undefined : parsed;
   return { typed, setTyped, address, problem: problemWith(typed.trim(), parsed, local) };
 }
 

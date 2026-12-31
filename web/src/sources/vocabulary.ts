@@ -145,9 +145,12 @@ export const ENVIRONMENTS = [
   "development",
 ] as const satisfies readonly components["schemas"]["Environment"][];
 
+/** The licence without which Entra ID gives no sign-in reports. */
+export const SIGN_IN_LICENCE = "Microsoft Entra ID P1 or P2";
+
 /** What /integrations does not say about a permission, in the words of the integration pages. */
 export const PERMISSION_NOTES: Record<string, string> = {
-  "AuditLog.Read.All": "The tenant also needs Microsoft Entra ID P1 or P2.",
+  "AuditLog.Read.All": `The tenant also needs ${SIGN_IN_LICENCE}.`,
   "User.Read.All":
     "Also adds the names of human owners, and whether their account is enabled or disabled.",
 };

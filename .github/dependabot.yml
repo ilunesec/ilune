@@ -14,6 +14,11 @@ updates:
     groups:
       go-dependencies:
         group-by: dependency-name
+    ignore:
+      # pflag 1.1 prints each switch in the help as --json[=true|false], with no way to turn that
+      # off. Security updates still arrive.
+      - dependency-name: github.com/spf13/pflag
+        update-types: ["version-update:semver-minor"]
 
   # `/` covers the workflows but not the composite actions, so their folders are listed too.
   - package-ecosystem: github-actions

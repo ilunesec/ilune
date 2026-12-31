@@ -104,6 +104,9 @@ function controlPlane(routes: Record<string, object>, me: object = operator) {
   });
 }
 
+const requested = (plane: ReturnType<typeof controlPlane>) =>
+  plane.requests.map((request) => new URL(request.url).pathname);
+
 const appRoutes = {
   [`GET /identities/${APP}`]: {
     object_id: APP,
@@ -183,6 +186,13 @@ const appRoutes = {
   },
 };
 
+// A service principal can hold grants. An app registration cannot.
+const principal = { ...appSummary, kind: "entra.service_principal" };
+const principalRoutes = {
+  ...appRoutes,
+  [`GET /identities/${APP}`]: { ...appRoutes[`GET /identities/${APP}`], summaries: [principal] },
+};
+
 const neverExpiring = (key: string, kind: string) => ({
   record: record({ type: "credential", key, kind, content: { kind, expiry: "none" } }),
   usage: { known: false },
@@ -213,6 +223,14 @@ describe("an identity's credentials with no end date", () => {
   });
 });
 
+/** Every area read, so that no box of the graph says there may be more access. */
+const everyAreaRead = () =>
+  controlPlane({
+    ...appRoutes,
+    "GET /integrations": [entraWithGrants],
+    "GET /health": tenantHealth(true),
+  });
+
 describe("an identity's page", () => {
   it("shows what it is, what needs attention and who owns it", async () => {
     renderApp(`/identities/${APP}`, { controlPlane: controlPlane(appRoutes) });
@@ -226,18 +244,18 @@ describe("an identity's page", () => {
     expect(screen.getByRole("tab", { name: "Credentials (1)" })).toBeVisible();
   });
 
-  it("reads the source list but not health or integrations, which it does not show", async () => {
+  it("reads health and integrations, which say whether its numbers are complete", async () => {
     const plane = controlPlane(appRoutes);
     renderApp(`/identities/${APP}`, { controlPlane: plane });
     expect(await screen.findByText(/in contoso tenant/)).toBeVisible();
-    const paths = plane.requests.map((request) => new URL(request.url).pathname);
-    expect(paths).toContain("/api/v1/sources");
-    expect(paths).not.toContain("/api/v1/health");
-    expect(paths).not.toContain("/api/v1/integrations");
+    await waitFor(() => expect(requested(plane)).toContain("/api/v1/health"));
+    expect(requested(plane)).toContain("/api/v1/integrations");
+    expect(requested(plane)).toContain("/api/v1/sources");
   });
 
   it("explains each finding and what to do, and lists credentials, access and history", async () => {
-    renderApp(`/identities/${APP}`, { controlPlane: controlPlane(appRoutes) });
+    // A service principal, because an app registration holds no grants.
+    renderApp(`/identities/${APP}`, { controlPlane: controlPlane(principalRoutes) });
     await userEvent.click(await screen.findByRole("tab", { name: "Findings (1)" }));
     expect(screen.getByText(/past its expiry date/)).toBeVisible();
     expect(screen.getByText(/Remove the expired credential/)).toBeVisible();
@@ -248,7 +266,8 @@ describe("an identity's page", () => {
     expect(credential).toHaveTextContent("Last use unknown");
     expect(credential).toHaveTextContent("1 Jan 2019");
 
-    await userEvent.click(screen.getByRole("tab", { name: "Access (1)" }));
+    // The fake control plane says nothing of what was read, so the count may be short.
+    await userEvent.click(screen.getByRole("tab", { name: "Access (at least 1)" }));
     expect(await screen.findByRole("row", { name: /Directory.ReadWrite.All/ })).toHaveTextContent(
       "Privileged",
     );
@@ -258,7 +277,7 @@ describe("an identity's page", () => {
   });
 
   it("draws the access graph: owners and credentials in, permissions out, details on select", async () => {
-    renderApp(`/identities/${APP}?tab=graph`, { controlPlane: controlPlane(appRoutes) });
+    renderApp(`/identities/${APP}?tab=graph`, { controlPlane: everyAreaRead() });
     const graph = await screen.findByRole("region", { name: "Access graph" });
     const owner = await within(graph).findByRole("button", {
       name: "Owner: Alice Moreau. Show details",
@@ -681,65 +700,165 @@ describe("a stored entry's validity and details", () => {
   });
 });
 
-describe("a storage account's page", () => {
-  const accountSummary = {
-    ...base,
+const accountSummary = {
+  ...base,
+  object_id: ACCOUNT,
+  record_type: "identity",
+  key: "azure-resource:/storageaccounts/stpay",
+  kind: "azure.storage_account",
+  display_name: "stpay",
+  owner_state: "not_recorded",
+  credentials: { count: 1 },
+};
+const accountRoutes = {
+  [`GET /identities/${ACCOUNT}`]: {
     object_id: ACCOUNT,
-    record_type: "identity",
-    key: "azure-resource:/storageaccounts/stpay",
-    kind: "azure.storage_account",
-    display_name: "stpay",
-    owner_state: "not_recorded",
-    credentials: { count: 1 },
-  };
-  const routes = {
-    [`GET /identities/${ACCOUNT}`]: {
-      object_id: ACCOUNT,
-      key: accountSummary.key,
-      summaries: [accountSummary],
-      credentials: [
-        {
-          record: record({
-            type: "credential",
-            key: "azure-storage-key:stpay/key1",
+    key: accountSummary.key,
+    summaries: [accountSummary],
+    credentials: [
+      {
+        record: record({
+          type: "credential",
+          key: "azure-storage-key:stpay/key1",
+          kind: "key",
+          content: {
             kind: "key",
-            content: {
-              kind: "key",
-              expiry: "none",
-              created_at: "2025-03-02T00:00:00Z",
-              identifiers: { key_name: "key1" },
-            },
-          }),
-          usage: { known: false },
-        },
-      ],
-      findings: [],
-    },
-    [`GET /objects/${ACCOUNT}`]: {
-      object_id: ACCOUNT,
-      key: accountSummary.key,
-      records: [
-        record({
-          type: "identity",
-          key: accountSummary.key,
-          kind: "azure.storage_account",
-          content: { attributes: { allow_shared_key_access: true } },
+            expiry: "none",
+            created_at: "2025-03-02T00:00:00Z",
+            identifiers: { key_name: "key1" },
+          },
         }),
-      ],
-      outgoing: [],
-      incoming: [],
-    },
-    [`GET /objects/${ACCOUNT}/owners`]: [],
-    "GET /events": { events: [] },
-  };
+        usage: { known: false },
+      },
+    ],
+    findings: [],
+  },
+  [`GET /objects/${ACCOUNT}`]: {
+    object_id: ACCOUNT,
+    key: accountSummary.key,
+    records: [
+      record({
+        type: "identity",
+        key: accountSummary.key,
+        kind: "azure.storage_account",
+        content: { attributes: { allow_shared_key_access: true } },
+      }),
+    ],
+    outgoing: [],
+    incoming: [],
+  },
+  [`GET /objects/${ACCOUNT}/owners`]: [],
+  "GET /events": { events: [] },
+};
 
+describe("a storage account's page", () => {
   it("lists the ways in rather than what it signs in with", async () => {
-    renderApp(`/identities/${ACCOUNT}`, { controlPlane: controlPlane(routes) });
+    renderApp(`/identities/${ACCOUNT}`, { controlPlane: controlPlane(accountRoutes) });
     const ways = await screen.findByRole("region", { name: "Ways in" });
     expect(within(ways).getByText("key1")).toBeVisible();
     expect(within(ways).getByText(/either key gives full access/)).toBeVisible();
     expect(within(ways).getByText("No lifetime limit set")).toBeVisible();
     expect(screen.queryByRole("tab", { name: /Credentials/ })).toBeNull();
+  });
+});
+
+describe("a storage account's page when not everything was read", () => {
+  it("is not short over grant areas of its tenant that cannot grant on it", async () => {
+    const azure = sourceOf(SUBSCRIPTIONS, "contoso subscriptions", "azure", "t1");
+    const directory = sourceOf(TENANT, "contoso tenant", "entra", "t1");
+    const roles = {
+      ...entraWithGrants,
+      id: "azure",
+      units: [areaUnit("role_assignments", ["relationship"])],
+    };
+    renderApp(`/identities/${ACCOUNT}?tab=access`, {
+      controlPlane: controlPlane({
+        ...accountRoutes,
+        "GET /sources": [azure, directory],
+        "GET /integrations": [roles, entraWithGrants],
+        "GET /health": {
+          database: {},
+          scheduler: {},
+          api_tokens: {},
+          sources: [
+            healthOf(SUBSCRIPTIONS, "azure", "role_assignments", true),
+            healthOf(TENANT, "entra", "app_permissions", false),
+          ],
+        },
+        [`GET /identities/${ACCOUNT}`]: {
+          ...accountRoutes[`GET /identities/${ACCOUNT}`],
+          summaries: [{ ...accountSummary, source_id: SUBSCRIPTIONS }],
+        },
+      }),
+    });
+    expect(await screen.findByText("Ilune found no grant that lets anyone in.")).toBeVisible();
+    expect(screen.queryByText(/may be incomplete/)).toBeNull();
+  });
+
+  it("shows unknown, not none, on the graph when a grant area was not read", async () => {
+    renderApp(`/identities/${ACCOUNT}?tab=graph`, {
+      controlPlane: controlPlane({
+        "GET /integrations": [entraWithGrants],
+        "GET /health": tenantHealth(false),
+        ...accountRoutes,
+      }),
+    });
+    expect(await screen.findByRole("button", { name: /^Roles: Unknown/ })).toBeVisible();
+  });
+
+  it("does not say that nothing lets anyone in while the coverage loads", async () => {
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    renderApp(`/identities/${ACCOUNT}?tab=access`, {
+      controlPlane: controlPlane({
+        "GET /integrations": [entraWithGrants],
+        ...accountRoutes,
+        "GET /health": async () => {
+          await held;
+          return { status: 200, body: tenantHealth(true) };
+        },
+      }),
+    });
+    expect(await screen.findByRole("tab", { name: /Access/ })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("tabpanel")).toHaveTextContent("Loading…"));
+    expect(screen.queryByText(/no grant that lets anyone in/)).toBeNull();
+    release?.();
+    expect(await screen.findByText("Ilune found no grant that lets anyone in.")).toBeVisible();
+  });
+
+  it("says its access list may be short when a grant area was not read", async () => {
+    renderApp(`/identities/${ACCOUNT}?tab=access`, {
+      controlPlane: controlPlane({
+        "GET /integrations": [entraWithGrants],
+        "GET /health": tenantHealth(false),
+        ...accountRoutes,
+      }),
+    });
+    expect(await screen.findByText(/This list may be incomplete/)).toBeVisible();
+    expect(screen.getByText(/among the access it could read/)).toBeVisible();
+  });
+
+  it("does not show zero roles when its relationships could not be loaded", async () => {
+    renderApp(`/identities/${ACCOUNT}?tab=access`, {
+      controlPlane: controlPlane({
+        "GET /integrations": [entraWithGrants],
+        "GET /health": tenantHealth(true),
+        ...accountRoutes,
+        [`GET /objects/${ACCOUNT}`]: () => ({
+          status: 503,
+          body: { title: "Unavailable", status: 503 },
+        }),
+      }),
+    });
+    // The count first reads Unknown while it loads, so wait for the failure.
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    const ways = await screen.findByRole("region", { name: "Ways in" });
+    await waitFor(() =>
+      expect(within(ways).getByRole("button", { name: "Unknown on this resource" })).toBeVisible(),
+    );
   });
 });
 
@@ -997,7 +1116,7 @@ const tenantHealth = (permissionsRead: boolean) => ({
 });
 const withGrants = (outgoing: unknown[], permissionsRead = false) =>
   controlPlane({
-    ...appRoutes,
+    ...principalRoutes,
     "GET /integrations": [entraWithGrants],
     "GET /health": tenantHealth(permissionsRead),
     [`GET /objects/${APP}`]: { ...appRoutes[`GET /objects/${APP}`], outgoing },
@@ -1033,7 +1152,7 @@ describe("an identity's access when its source's coverage cannot be loaded", () 
   it("says it cannot tell whether the list is complete", async () => {
     renderApp(`/identities/${APP}?tab=access`, {
       controlPlane: controlPlane({
-        ...appRoutes,
+        ...principalRoutes,
         "GET /integrations": [entraWithGrants],
         "GET /health": healthDown,
         [`GET /objects/${APP}`]: { ...appRoutes[`GET /objects/${APP}`], outgoing: [] },
@@ -1082,7 +1201,7 @@ describe("an identity whose grants another source of its tenant records", () => 
     };
     renderApp(`/identities/${APP}?tab=access`, {
       controlPlane: controlPlane({
-        ...appRoutes,
+        ...principalRoutes,
         "GET /sources": [
           sourceOf(TENANT, "contoso tenant", "entra", "t-contoso"),
           sourceOf(SUBSCRIPTIONS, "contoso subscriptions", "azure", "T-CONTOSO"),
@@ -1113,7 +1232,7 @@ describe("an identity whose source the source list no longer holds", () => {
   it("says it cannot tell whether the list is complete", async () => {
     renderApp(`/identities/${APP}?tab=access`, {
       controlPlane: controlPlane({
-        ...appRoutes,
+        ...principalRoutes,
         "GET /sources": [],
         "GET /integrations": [entraWithGrants],
         "GET /health": tenantHealth(true),
@@ -1261,5 +1380,279 @@ describe("why an identity's last use is unknown", () => {
     const card = await lastUsed();
     expect(card).toHaveTextContent("No use in window");
     expect(card).not.toHaveTextContent("Unknown");
+  });
+});
+
+const card = async (label: string) =>
+  (await screen.findByText(label)).closest(".ocard") as HTMLElement;
+
+const holding = (count: number, permissionsRead: boolean) => {
+  const outgoing = count === 0 ? [] : appRoutes[`GET /objects/${APP}`].outgoing;
+  const summary = { ...principal, grants: { count, privileged: count } };
+  renderApp(`/identities/${APP}`, {
+    controlPlane: controlPlane({
+      ...appRoutes,
+      "GET /integrations": [entraWithGrants],
+      "GET /health": tenantHealth(permissionsRead),
+      [`GET /identities/${APP}`]: {
+        ...appRoutes[`GET /identities/${APP}`],
+        summaries: [summary],
+      },
+      [`GET /objects/${APP}`]: { ...appRoutes[`GET /objects/${APP}`], outgoing },
+    }),
+  });
+};
+
+describe("numbers of an identity whose areas were not all read", () => {
+  it("shows none for an app registration, which holds no grants", async () => {
+    renderApp(`/identities/${APP}?tab=access`, {
+      controlPlane: controlPlane({
+        ...appRoutes,
+        "GET /integrations": [entraWithGrants],
+        "GET /health": tenantHealth(false),
+        [`GET /objects/${APP}`]: { ...appRoutes[`GET /objects/${APP}`], outgoing: [] },
+      }),
+    });
+    expect(await screen.findByText("No access recorded.")).toBeVisible();
+    expect(screen.queryByText(/may be incomplete/)).toBeNull();
+  });
+
+  it("says at least how many grants it holds, and which areas were not read", async () => {
+    holding(1, false);
+    const grants = await card("Permissions and roles");
+    await waitFor(() => expect(grants).toHaveTextContent("At least 1At least 1 privileged"));
+    expect(grants).toHaveTextContent("Not read completely: App permissions in contoso tenant.");
+    expect(screen.getByRole("tab", { name: "Access (at least 1)" })).toBeVisible();
+  });
+
+  it("never shows zero for grants it did not read", async () => {
+    holding(0, false);
+    const grants = await card("Permissions and roles");
+    await waitFor(() => expect(within(grants).getByText("Unknown")).toBeVisible());
+    expect(within(grants).queryByText("0")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Access" })).toBeVisible();
+  });
+
+  it("shows the number alone once every area was read", async () => {
+    holding(1, true);
+    const grants = await card("Permissions and roles");
+    await waitFor(() => expect(grants).toHaveTextContent("11 privileged"));
+    expect(grants).not.toHaveTextContent("At least");
+    expect(screen.getByRole("tab", { name: "Access (1)" })).toBeVisible();
+  });
+
+  it.each([
+    [1, "At least 1 credential"],
+    [0, "Unknown"],
+  ])("says so for %i credentials of an unverified record", async (count, text) => {
+    const summary = { ...appSummary, unverified: true, credentials: { count } };
+    principalPage({
+      [`GET /identities/${APP}`]: { ...appRoutes[`GET /identities/${APP}`], summaries: [summary] },
+    });
+    expect(await card("Credentials")).toHaveTextContent(text);
+  });
+});
+
+const entry = async (effective_access: unknown[]) => {
+  const detail = entryRoutes[`GET /identities/${SECRET}`];
+  renderApp(`/identities/${SECRET}`, {
+    controlPlane: controlPlane({
+      ...entryRoutes,
+      [`GET /identities/${SECRET}`]: {
+        ...detail,
+        inherited_access_unread: true,
+        effective_access,
+      },
+    }),
+  });
+  return card("Has access");
+};
+
+describe("the access to an entry whose inherited access was not read", () => {
+  it("says at least how many have access", async () => {
+    const access = entryRoutes[`GET /identities/${SECRET}`].effective_access;
+    expect(await entry(access)).toHaveTextContent(`At least ${access.length}`);
+  });
+
+  it("never shows zero", async () => {
+    expect(within(await entry([])).getByText("Unknown")).toBeVisible();
+  });
+});
+
+describe("the graph's empty boxes when access was not all read", () => {
+  it("does not say an identity has no access", async () => {
+    renderApp(`/identities/${APP}?tab=graph`, { controlPlane: withGrants([]) });
+    expect(await screen.findByRole("button", { name: /^Access: Unknown/ })).toBeVisible();
+  });
+
+  it("does not say nobody has access to an entry whose inherited access was not read", async () => {
+    const detail = entryRoutes[`GET /identities/${SECRET}`];
+    renderApp(`/identities/${SECRET}?tab=graph`, {
+      controlPlane: controlPlane({
+        ...entryRoutes,
+        [`GET /identities/${SECRET}`]: {
+          ...detail,
+          inherited_access_unread: true,
+          effective_access: [],
+        },
+      }),
+    });
+    expect(await screen.findByRole("button", { name: /^Has access: Unknown/ })).toBeVisible();
+  });
+});
+
+describe("the graph of an unverified storage account", () => {
+  it("does not count its shared keys as all of them", async () => {
+    const detail = accountRoutes[`GET /identities/${ACCOUNT}`];
+    renderApp(`/identities/${ACCOUNT}?tab=graph`, {
+      controlPlane: controlPlane({
+        ...accountRoutes,
+        [`GET /identities/${ACCOUNT}`]: {
+          ...detail,
+          summaries: [{ ...accountSummary, unverified: true }],
+        },
+      }),
+    });
+    expect(await screen.findByText("At least 1 key")).toBeVisible();
+  });
+});
+
+const overviewCard = async (label: string) =>
+  (await screen.findByText(label)).closest(".ocard") as HTMLElement;
+
+/** The service principal's page with grants of which none is privileged, or with no credential. */
+function principalShowing(tab: string, summary: object, permissionsRead = false) {
+  renderApp(`/identities/${APP}?tab=${tab}`, {
+    controlPlane: controlPlane({
+      ...principalRoutes,
+      "GET /integrations": [entraWithGrants],
+      "GET /health": tenantHealth(permissionsRead),
+      [`GET /identities/${APP}`]: {
+        ...principalRoutes[`GET /identities/${APP}`],
+        summaries: [{ ...principal, ...summary }],
+        credentials: [],
+      },
+    }),
+  });
+}
+
+describe("what was not read is not shown as absent", () => {
+  it("says the privileged count is unknown when the grants read hold none", async () => {
+    principalShowing("overview", { grants: { count: 3, privileged: 0 } });
+    const box = await overviewCard("Permissions and roles");
+    await waitFor(() => expect(box).toHaveTextContent("At least 3Privileged: unknown"));
+  });
+
+  it("says nothing about privilege once every grant area was read", async () => {
+    principalShowing("overview", { grants: { count: 3, privileged: 0 } }, true);
+    const box = await overviewCard("Permissions and roles");
+    await waitFor(() => expect(within(box).getByText("3")).toBeVisible());
+    expect(box).not.toHaveTextContent("rivileged: unknown");
+  });
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])("marks a graph with grants when areas were read: %s", async (read, marked) => {
+    principalShowing("graph", {}, read);
+    expect(await screen.findByRole("button", { name: /Directory.ReadWrite.All/ })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^More access: Unknown/ }) !== null).toBe(marked),
+    );
+  });
+
+  it("does not say an unverified identity has no credential", async () => {
+    principalShowing("graph", { unverified: true, credentials: { count: 0 } });
+    expect(await screen.findByRole("button", { name: /^Credentials: Unknown/ })).toBeVisible();
+    await userEvent.click(screen.getByRole("tab", { name: "Credentials" }));
+    expect(screen.getByText(/so there may be credentials/)).toBeVisible();
+    expect(screen.queryByText("No credentials recorded.")).toBeNull();
+  });
+
+  it("does not suggest that a managed identity may hold one", async () => {
+    principalShowing("credentials", {
+      unverified: true,
+      credentials: { count: 0 },
+      kind: "entra.managed_identity",
+    });
+    expect(await screen.findByText("No credentials recorded.")).toBeVisible();
+  });
+});
+
+describe("the overview of an unverified storage account with no key recorded", () => {
+  it("does not say that no shared key is recorded", async () => {
+    const detail = accountRoutes[`GET /identities/${ACCOUNT}`];
+    renderApp(`/identities/${ACCOUNT}`, {
+      controlPlane: controlPlane({
+        ...accountRoutes,
+        [`GET /identities/${ACCOUNT}`]: {
+          ...detail,
+          summaries: [{ ...accountSummary, unverified: true }],
+          credentials: [],
+        },
+      }),
+    });
+    const ways = (await screen.findByRole("heading", { name: "Ways in" })).closest("section");
+    expect(ways).toHaveTextContent("Shared keysUnknown");
+    expect(ways).not.toHaveTextContent("None recorded");
+  });
+});
+
+describe("the tabs while the record's relationships did not load", () => {
+  it("shows no zero for credentials", async () => {
+    renderApp(`/identities/${APP}`, {
+      controlPlane: controlPlane({
+        ...appRoutes,
+        [`GET /identities/${APP}`]: { ...appRoutes[`GET /identities/${APP}`], credentials: [] },
+        [`GET /objects/${APP}`]: () => ({ status: 503, body: { title: "Unavailable" } }),
+      }),
+    });
+    expect(await screen.findByRole("tab", { name: "Credentials" })).toBeVisible();
+    expect(screen.queryByRole("tab", { name: "Credentials (0)" })).toBeNull();
+  });
+});
+
+describe("how many have access to an entry whose inherited access was not read", () => {
+  it.each([
+    ["counts only what the latest scan read", [true, false], "At least 1"],
+    ["is unknown when all of it is from an earlier read", [true, true], "Unknown"],
+  ])("%s", async (_, earlier, shown) => {
+    const detail = entryRoutes[`GET /identities/${SECRET}`];
+    renderApp(`/identities/${SECRET}`, {
+      controlPlane: controlPlane({
+        ...entryRoutes,
+        [`GET /identities/${SECRET}`]: {
+          ...detail,
+          inherited_access_unread: true,
+          effective_access: detail.effective_access.map((access, n) => ({
+            ...access,
+            earlier_read: earlier[n],
+          })),
+        },
+      }),
+    });
+    expect(await overviewCard("Has access")).toHaveTextContent(`${shown}Has access`);
+  });
+
+  it("marks the graph as possibly short beside the grantees it lists", async () => {
+    const detail = entryRoutes[`GET /identities/${SECRET}`];
+    renderApp(`/identities/${SECRET}?tab=graph`, {
+      controlPlane: controlPlane({
+        ...entryRoutes,
+        [`GET /identities/${SECRET}`]: {
+          ...detail,
+          inherited_access_unread: true,
+          effective_access: detail.effective_access.map((access, n) => ({
+            ...access,
+            earlier_read: n === 0,
+          })),
+        },
+      }),
+    });
+    expect(await screen.findByRole("button", { name: /^More access: Unknown/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /billing-api/ })).toHaveTextContent(
+      "Key Vault Secrets User, from an earlier read",
+    );
+    expect(screen.getAllByText(/from an earlier read/)).toHaveLength(1);
   });
 });

@@ -81,10 +81,19 @@ describe("the address for a scanner elsewhere", () => {
     await userEvent.paste("not an address");
     expect(screen.queryByText(/^server:/, { selector: "pre" })).toBeNull();
     await userEvent.clear(field);
+    await userEvent.paste("https://ilune.internal:8443/");
+    const file = await command(/^server:/);
+    expect(file).toContain('url: "https://ilune.internal:8443"');
+    expect(file).not.toContain("plain_http");
+  });
+
+  it("writes no file for http, because the scanner would send its token to it", async () => {
+    open("client_certificate");
+    await userEvent.click(await screen.findByRole("radio", { name: "On another server" }));
+    await userEvent.click(screen.getByLabelText(/^Address of Ilune/));
     await userEvent.paste("http://ilune.internal:8080/");
-    expect(await command(/^server:/)).toContain(
-      'url: "http://ilune.internal:8080"\n  plain_http: true',
-    );
+    expect(screen.getByText(/The scanner sends its token to this address/)).toBeVisible();
+    expect(screen.queryByText(/^server:/, { selector: "pre" })).toBeNull();
   });
 
   it.each([

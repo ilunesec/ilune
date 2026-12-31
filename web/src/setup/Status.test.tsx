@@ -1,4 +1,5 @@
 import { act, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeControlPlane, renderApp } from "@/test/render";
@@ -303,6 +304,15 @@ describe("the first scan", () => {
     expect(steps()).toBeNull();
   });
 
+  it("names the licence that sign-in activity needs", async () => {
+    const unit = { ...skipped("sign_in_activity/tenant"), reason: "licence_required" };
+    open({ runs: [run("complete_with_warnings", { coverage: [unit] })] });
+    expect(await title("The first scan is complete")).toBeVisible();
+    expect(screen.getByRole("listitem")).toHaveTextContent(
+      "Sign-in activity. It requires Microsoft Entra ID P1 or P2.",
+    );
+  });
+
   it("says when a pipeline scans again", async () => {
     open({ runs: [run("complete")] }, "ci");
     expect(await screen.findByText(/each time the pipeline runs/)).toBeVisible();
@@ -383,8 +393,9 @@ describe("while the page is open", () => {
   });
 
   it("keeps the place in the address", async () => {
-    const { router } = open({}, "server");
+    const { router } = open({});
     await title("Waiting for the scanner to start");
+    await userEvent.click(screen.getByRole("radio", { name: "On another server" }));
     expect(router.state.location.search).toBe(`?scanner=${SCANNER}&place=server`);
   });
 });
