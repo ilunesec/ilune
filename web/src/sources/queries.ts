@@ -14,6 +14,7 @@ import { useServices } from "@/app/context";
 export type Source = components["schemas"]["Source"];
 type NewSource = components["schemas"]["NewSource"];
 export type Scanner = components["schemas"]["Scanner"];
+type Run = components["schemas"]["Run"];
 
 const POLL_MS = 10_000;
 
@@ -44,8 +45,11 @@ export function reloadAfterScans(client: QueryClient, before: Scanner[], after: 
   });
 }
 
-/** Includes retired scanners. The lists say which sources each may scan. */
-export function useScanners() {
+/**
+ * Includes retired scanners. The lists say which sources each may scan. With `watching`, it asks
+ * again even while no scan is pending, to see a scanner that has not been in contact yet.
+ */
+export function useScanners({ watching = false } = {}) {
   const { api } = useServices();
   const client = useQueryClient();
   return useQuery({
@@ -55,7 +59,7 @@ export function useScanners() {
       reloadAfterScans(client, client.getQueryData<Scanner[]>(["scanners"]) ?? [], scanners);
       return scanners;
     },
-    refetchInterval: (query) => pollWhilePending(query.state.data ?? []),
+    refetchInterval: (query) => (watching ? POLL_MS : pollWhilePending(query.state.data ?? [])),
   });
 }
 
@@ -236,6 +240,18 @@ export function useIdentityCount(id: string) {
 }
 
 const RUNS_PAGE = 20;
+
+/** The source's latest runs, newest first. It asks again until `settled` says they will not change. */
+export function useLatestRuns(id: string, settled: (runs: Run[]) => boolean) {
+  const { api } = useServices();
+  return useQuery({
+    queryKey: ["runs", id, "latest"],
+    queryFn: async () =>
+      unwrap(await api.GET("/runs", { params: { query: { source_id: id, limit: RUNS_PAGE } } }))
+        .runs,
+    refetchInterval: (query) => (settled(query.state.data ?? []) ? false : POLL_MS),
+  });
+}
 
 /** Newest first, a page at a time. Without an ID, the runs of every source. */
 export function useSourceRuns(id: string | undefined) {

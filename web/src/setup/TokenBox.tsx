@@ -43,9 +43,6 @@ function Token({ token }: { token: CreatedToken }) {
 function TokenGone({ scanner }: { scanner: Scanner }) {
   const replace = useReplaceScannerToken(scanner.id);
   if (replace.data !== undefined) return <Token token={replace.data} />;
-  if (scanner.last_contact_at !== undefined) {
-    return <p>The scanner is connected to Ilune. No new token is required.</p>;
-  }
   return (
     <>
       <p>
@@ -147,7 +144,9 @@ export function TokenBox(props: {
 }) {
   const { add, existing } = props;
   let content = <CreateScanner source={props.source} add={add} />;
-  if (add.data !== undefined) content = <Token token={add.data.token} />;
+  if (existing?.last_contact_at !== undefined) {
+    content = <p>The scanner is connected to Ilune. No new token is required.</p>;
+  } else if (add.data !== undefined) content = <Token token={add.data.token} />;
   else if (existing !== undefined) content = <TokenGone scanner={existing} />;
   return (
     <section className="token-box" aria-labelledby="scanner-token">

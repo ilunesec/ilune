@@ -4,8 +4,9 @@ import { useParams, useSearchParams } from "react-router";
 import type { components } from "@/api/schema";
 import { useAddScanner } from "@/scans/queries";
 import { AddToScanner } from "@/setup/AddToScanner";
-import { NewScanner } from "@/setup/NewScanner";
+import { NewScanner, useSetup } from "@/setup/NewScanner";
 import { SetupPage } from "@/setup/SetupPage";
+import { Status, isPast, useOutcome, useProduct } from "@/setup/Status";
 import { type Scanner, useScanners, useSource } from "@/sources/queries";
 
 type Source = components["schemas"]["Source"];
@@ -17,6 +18,7 @@ export interface ConnectState {
 }
 
 const NEW = "new";
+const TITLE = "Connect a scanner";
 
 function Which(props: {
   scanners: Scanner[];
@@ -61,29 +63,88 @@ function choiceOf(picked: string | undefined, active: Scanner[]): string {
   return (listed ? picked : active[0]?.id) ?? NEW;
 }
 
-function Choice({ source, scanners }: { source: Source; scanners: Scanner[] }) {
+/** Whether a scanner besides `own` reads the source already. */
+const readBesides = (active: Scanner[], source: string, own: string | undefined) =>
+  active.some((one) => one.id !== own && one.sources.some((read) => read.id === source));
+
+/** What this page knows about the scanners: the one picked, and the one it created. */
+function useChoice(source: Source, scanners: Scanner[]) {
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const active = scanners.filter((scanner) => scanner.retired_at === undefined);
   const { add, created, settled } = useNewScanner(active);
   const choice = choiceOf(picked, active);
   const scanner = settled ? undefined : active.find((one) => one.id === choice);
   const own = add.data?.scanner.id ?? created?.id;
+  const ranBefore = active.some((one) => one.id !== own);
+  const shared = readBesides(active, source.id, own);
+  return { active, add, created, settled, choice, scanner, ranBefore, shared, setPicked };
+}
+
+type Setup = ReturnType<typeof useSetup>;
+
+/** The choice of a scanner and its steps. */
+function Steps(props: { source: Source; choice: ReturnType<typeof useChoice>; setup: Setup }) {
+  const { source, choice, setup } = props;
+  const { add, created, scanner } = choice;
   return (
     <>
-      {settled || active.length === 0 ? null : (
-        <Which scanners={active} picked={choice} locked={add.isPending} onPick={setPicked} />
+      {choice.settled || choice.active.length === 0 ? null : (
+        <Which
+          scanners={choice.active}
+          picked={choice.choice}
+          locked={add.isPending}
+          onPick={choice.setPicked}
+        />
       )}
       {scanner === undefined ? (
         <NewScanner
           source={source}
+          setup={setup}
           add={add}
           existing={created}
-          ranBefore={active.some((one) => one.id !== own)}
+          ranBefore={choice.ranBefore}
         />
       ) : (
         <AddToScanner key={scanner.id} source={source} scanner={scanner} />
       )}
     </>
+  );
+}
+
+/** A failure goes above the steps that it is about, and waiting below them. */
+const ABOVE = new Set<string | undefined>(["failed", "missing"]);
+
+/** What the new scanner has shown, with the page's title for it. */
+function useStatus(source: Source, choice: ReturnType<typeof useChoice>, setup: Setup) {
+  const { created: scanner, shared } = choice;
+  const { place, method } = setup;
+  const product = useProduct(source.integration);
+  const { outcome, error } = useOutcome({ source, scanner, place, shared });
+  const status =
+    scanner === undefined || outcome === undefined ? null : (
+      <Status {...{ source, scanner, place, method, shared, outcome }} />
+    );
+  const setUp = outcome?.kind === "signed_in" || outcome?.kind === "done";
+  return { outcome, error, status, title: setUp ? `${product} is set up` : TITLE };
+}
+
+/** The steps, with what the new scanner has shown. The steps go once it has signed in. */
+function Choice({ source, scanners }: { source: Source; scanners: Scanner[] }) {
+  const choice = useChoice(source, scanners);
+  const setup = useSetup();
+  const { outcome, error, status, title } = useStatus(source, choice, setup);
+  const above = ABOVE.has(outcome?.kind);
+  return (
+    <SetupPage title={title}>
+      {error === null ? null : (
+        <p className="problem" role="alert">
+          Ilune could not load the scans, so it cannot show the result: {error.message}
+        </p>
+      )}
+      {above ? status : null}
+      {isPast(outcome) ? null : <Steps source={source} choice={choice} setup={setup} />}
+      {above ? null : status}
+    </SetupPage>
   );
 }
 
@@ -94,22 +155,22 @@ function Connect({ id }: { id: string }) {
   if (source.data !== undefined && scanners.data !== undefined) {
     return <Choice source={source.data} scanners={scanners.data} />;
   }
-  if (failed !== undefined) {
-    return (
-      <p className="problem" role="alert">
-        Ilune could not load the {failed === source ? "source" : "scanners"}: {failed.error.message}
-      </p>
-    );
-  }
-  return <p className="nogap">Loading…</p>;
+  return (
+    <SetupPage title={TITLE}>
+      {failed === undefined ? (
+        <p className="nogap">Loading…</p>
+      ) : (
+        <p className="problem" role="alert">
+          Ilune could not load the {failed === source ? "source" : "scanners"}:{" "}
+          {failed.error.message}
+        </p>
+      )}
+    </SetupPage>
+  );
 }
 
 /** Connects a scanner to a source that was just set up. */
 export function ConnectPage() {
   const { id = "" } = useParams();
-  return (
-    <SetupPage title="Connect a scanner">
-      <Connect key={id} id={id} />
-    </SetupPage>
-  );
+  return <Connect key={id} id={id} />;
 }

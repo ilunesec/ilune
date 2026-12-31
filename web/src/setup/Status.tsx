@@ -1,0 +1,446 @@
+import { type ReactNode, useEffect, useState } from "react";
+import { Link } from "react-router";
+
+import type { components } from "@/api/schema";
+import { useIntegrations } from "@/identities/queries";
+import { Command } from "@/setup/Command";
+import { SCRIPT } from "@/setup/DockerSteps";
+import type { Method } from "@/setup/credential";
+import { type Place, certificateName, entryKey } from "@/setup/file";
+import { type Outcome, type Run, isComplete, outcomeOf, runSince, unread } from "@/setup/outcome";
+import { RUN, Service, save } from "@/setup/ServerSteps";
+import { type Scanner, useLatestRuns, useScannerEntry, useScanners } from "@/sources/queries";
+import { areaLabel, reasonText, scheduleLabel } from "@/sources/vocabulary";
+
+type Source = components["schemas"]["Source"];
+
+/** How long a sign-in test may take before the page says that it is not confirmed. */
+const TEST_MS = 5 * 60_000;
+
+/** True once the caller has been on the page that long. */
+function useOverdue(): boolean {
+  const [overdue, setOverdue] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setOverdue(true), TEST_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return overdue;
+}
+
+export interface Watched {
+  source: Source;
+  scanner: Scanner | undefined;
+  place: Place;
+  /** Whether another scanner reads the source already. */
+  shared: boolean;
+}
+
+/** Watches what the scanner shows. Undefined until there is a scanner and its runs are read. */
+export function useOutcome({ source, scanner, place, shared }: Watched) {
+  const since = scanner?.created_at;
+  const done = (runs: Run[]) => {
+    const run = runSince(runs, since);
+    return run !== undefined && isComplete(run);
+  };
+  const runs = useLatestRuns(source.id, (list) => shared || done(list));
+  const finished = !shared && done(runs.data ?? []);
+  useScanners({ watching: scanner !== undefined && !finished });
+  const outcome =
+    scanner === undefined || runs.data === undefined
+      ? undefined
+      : outcomeOf({
+          scanner,
+          source: source.id,
+          runs: runs.data,
+          pipeline: place === "ci",
+          shared,
+        });
+  return { outcome, error: runs.data === undefined ? runs.error : null };
+}
+
+/** Whether the sign-in worked or a scan ran, so that the steps are no longer needed. */
+export const isPast = (outcome: Outcome | undefined) =>
+  outcome !== undefined && ["signed_in", "done", "incomplete"].includes(outcome.kind);
+
+interface StatusProps extends Watched {
+  scanner: Scanner;
+  outcome: Outcome;
+  method: Method;
+}
+
+const COMPOSE = "docker compose -f deploy/compose.yaml";
+
+/** A result. Only its title is announced when it changes, not the commands below it. */
+function Notice(props: { title: string; warn?: boolean; children: ReactNode }) {
+  return (
+    <div className={props.warn === true ? "note warn" : "note"}>
+      <output>
+        <strong>{props.title}</strong>
+      </output>
+      {props.children}
+    </div>
+  );
+}
+
+/** The name that the person knows the source's kind by. */
+export function useProduct(integration: string): string {
+  const found = useIntegrations().data?.find((one) => one.id === integration);
+  return found?.display_name ?? "the source";
+}
+
+/** How to read the whole error, which a scanner never sends to Ilune. */
+function FullError({ source, place }: { source: Source; place: Place }) {
+  const entry = useScannerEntry(source.id, undefined);
+  const key = entry.data === undefined ? "<source>" : entryKey(entry.data.entry);
+  const check =
+    place === "docker"
+      ? `${COMPOSE} -f deploy/compose.build.yaml --profile scanner run --rm --no-deps ` +
+        `ilune-scanner \\\n  check --config /etc/ilune/ilune.yaml --source ${key}`
+      : "cd ~/ilune-scanner\nset -a; . ./scanner.env; set +a\n" +
+        `ilune check --config ilune.yaml --source ${key}`;
+  return (
+    <details>
+      <summary>See the full error</summary>
+      {place === "ci" ? (
+        <p>Check the pipeline job log for errors.</p>
+      ) : (
+        <>
+          <p>
+            {place === "docker"
+              ? "On the Ilune server, run this command in the folder that you installed Ilune from."
+              : "On the server that runs the scanner, run these commands."}
+          </p>
+          <Command text={check} />
+        </>
+      )}
+    </details>
+  );
+}
+
+/** Asks again for a client secret that was wrong, and restarts the scanner. */
+function NewSecret({ place, variable }: { place: Place; variable: string }) {
+  if (place === "docker") {
+    return (
+      <>
+        <p>
+          On the Ilune server, run this command in the folder that you installed Ilune from. It asks
+          for the client secret, and then restarts the scanner.
+        </p>
+        <Command text={`${SCRIPT} --replace ${variable}`} />
+      </>
+    );
+  }
+  const forget = `cd ~/ilune-scanner\nsed -i '/^${variable}=/d' scanner.env`;
+  return (
+    <>
+      <p>To enter a new client secret, run these commands:</p>
+      <Command text={`${forget}\n${save("Client secret", variable)}`} />
+      <p>Then restart the scanner:</p>
+      <Command text={RUN} />
+    </>
+  );
+}
+
+/** What to do after a fix. */
+function Restart({ place }: { place: Place }) {
+  if (place === "ci") return <p>Then run the pipeline again.</p>;
+  if (place === "server") {
+    return (
+      <>
+        <p>Then restart the scanner:</p>
+        <Command text={RUN} />
+      </>
+    );
+  }
+  return (
+    <>
+      <p>
+        Then restart the scanner. On the Ilune server, run this command in the folder that you
+        installed Ilune from.
+      </p>
+      <Command text={SCRIPT} />
+    </>
+  );
+}
+
+const CHECK: Record<Method, string> = {
+  client_secret:
+    "Verify the application (client) ID, the directory (tenant) ID and the client secret. Use " +
+    "the secret's Value, not the Secret ID.",
+  client_certificate:
+    "Verify the application (client) ID and the directory (tenant) ID. Verify that the " +
+    "certificate is uploaded to the app registration.",
+  workload_identity:
+    "Verify the application (client) ID and the directory (tenant) ID. Verify that the issuer " +
+    "and subject identifier of the federated credential match the pipeline.",
+};
+
+/** One message for each sign-in result that is not a success. */
+function failureText(props: StatusProps, result: string, product: string) {
+  const azure = props.source.integration === "azure";
+  if (result === "unreachable") {
+    const api = azure ? "management.azure.com" : "graph.microsoft.com";
+    return {
+      title: `The scanner could not reach ${product}`,
+      text:
+        "Verify that the scanner's network allows HTTPS connections to " +
+        `login.microsoftonline.com and ${api}.`,
+    };
+  }
+  if (result === "setup_failed") {
+    const needed =
+      props.method === "client_secret"
+        ? "the client secret is set"
+        : "the certificate file is in place";
+    return {
+      title: "The scanner's configuration is not complete",
+      text:
+        props.method === "workload_identity"
+          ? "Verify that ilune.yaml is unchanged."
+          : `Verify that ilune.yaml is unchanged and that ${needed}.`,
+    };
+  }
+  return { title: `The scanner could not sign in to ${product}`, text: CHECK[props.method] };
+}
+
+function Failure(props: StatusProps & { result: string }) {
+  const { source, place, result } = props;
+  const product = useProduct(source.integration);
+  const entry = useScannerEntry(source.id, props.method);
+  const { title, text } = failureText(props, result, product);
+  const variable = result === "sign_in_failed" && place !== "ci" ? entry.data?.secret_env : "";
+  return (
+    <>
+      <Notice title={title} warn>
+        <p>{text}</p>
+      </Notice>
+      {variable ? <NewSecret place={place} variable={variable} /> : <Restart place={place} />}
+      <FullError source={source} place={place} />
+    </>
+  );
+}
+
+/** Where the scanner says why it has not started or connected. */
+function NoResult({ place }: { place: Place }) {
+  return (
+    <details>
+      <summary>If no result appears</summary>
+      {place === "ci" ? <p>Check the pipeline job log for errors.</p> : null}
+      {place === "server" ? (
+        <p>
+          Check the output of <code>ilune run</code> for errors.
+        </p>
+      ) : null}
+      {place === "docker" ? (
+        <>
+          <p>
+            Check the scanner log for errors. On the Ilune server, run this command in the folder
+            that you installed Ilune from.
+          </p>
+          <Command text={`${COMPOSE} logs ilune-scanner`} />
+        </>
+      ) : null}
+    </details>
+  );
+}
+
+/** What follows a sign-in that works: a source may be read already, or have no schedule. */
+function afterSignIn({ source, shared }: Watched): string {
+  if (shared) return "The scanner then takes part in the source's next scheduled scan.";
+  if (source.schedule?.enabled === false) {
+    return "This source has no scheduled scans. You can request one on its page.";
+  }
+  return "The first scan then starts by itself.";
+}
+
+function Waiting(props: StatusProps) {
+  const { place } = props;
+  const pipeline = place === "ci";
+  return (
+    <>
+      <Notice
+        title={pipeline ? "Waiting for the pipeline to run" : "Waiting for the scanner to start"}
+      >
+        <p>
+          {pipeline
+            ? "Run the pipeline to test the connection. The result appears here when the scan " +
+              "is uploaded."
+            : `Start the scanner to test the connection. The result appears here. ${afterSignIn(props)}`}
+        </p>
+      </Notice>
+      <NoResult place={place} />
+    </>
+  );
+}
+
+/** Connected, but with no sign-in result: still testing, or not confirmed after 5 minutes. */
+function Testing(props: StatusProps) {
+  const { source, place } = props;
+  const overdue = useOverdue();
+  if (!overdue) {
+    return (
+      <Notice title="The scanner is connected. Testing the sign-in">
+        <p>This can take up to 5 minutes. {afterSignIn(props)}</p>
+      </Notice>
+    );
+  }
+  const grant =
+    source.integration === "azure" ? "the Reader role is assigned" : "admin consent is granted";
+  return (
+    <>
+      <Notice title="The sign-in is not confirmed" warn>
+        <p>
+          The scanner is connected, but could not confirm the sign-in. Verify that {grant}, and then
+          restart the scanner.
+        </p>
+      </Notice>
+      <Restart place={place} />
+      <FullError source={source} place={place} />
+    </>
+  );
+}
+
+function Missing({ source, place }: StatusProps) {
+  return (
+    <>
+      <Notice title="The scanner's file does not have this source" warn>
+        <p>
+          The scanner is connected, but its ilune.yaml does not name {source.name}. Verify that it
+          has the file from this page.
+        </p>
+      </Notice>
+      <Restart place={place} />
+    </>
+  );
+}
+
+/** What a run did not read, and why. */
+function NotRead({ run, integration }: { run: Run; integration: string }) {
+  const gaps = unread(run);
+  if (gaps.length === 0) return null;
+  const vaults = gaps.some((gap) => ["secrets", "keys", "certificates"].includes(gap.area));
+  return (
+    <>
+      <p>Not read:</p>
+      <ul className="asks">
+        {gaps.map((gap) => (
+          <li key={[gap.area, gap.reason, gap.cause].join(" ")}>
+            <strong>{areaLabel(integration, gap.area)}</strong>
+            {gap.of.length === 0 ? "" : ` in ${gap.of.join(", ")}`}.{" "}
+            {gap.reason === undefined ? "No reason was given." : reasonText(gap.reason, gap.cause)}
+          </li>
+        ))}
+      </ul>
+      {integration === "azure" && vaults ? (
+        <p>
+          For a key vault, verify that the application has access to it and that its firewall allows
+          the scanner.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function nextScan({ source, place }: StatusProps): string {
+  if (place === "ci") return "Ilune scans this source each time the pipeline runs.";
+  if (source.schedule?.enabled !== true) return "This source has no scheduled scans.";
+  return `Ilune scans this source ${scheduleLabel(source.schedule.interval_hours).toLowerCase()}.`;
+}
+
+function Done(props: StatusProps & { run: Run }) {
+  const { source, run } = props;
+  return (
+    <Notice title="The first scan is complete">
+      <p>{nextScan(props)}</p>
+      <NotRead run={run} integration={source.integration} />
+      <p>
+        <Link className="btn primary" to={`/identities?source_id=${source.id}`}>
+          View identities
+        </Link>
+      </p>
+    </Notice>
+  );
+}
+
+const ENDED: Partial<Record<Run["state"], string>> = {
+  failed: "The first scan failed",
+  cancelled: "The first scan was cancelled",
+};
+
+function Incomplete(props: StatusProps & { run: Run }) {
+  const { source, run, place } = props;
+  return (
+    <Notice title={ENDED[run.state] ?? "The first scan is not complete"} warn>
+      <NotRead run={run} integration={source.integration} />
+      <p>
+        <Link to={`/runs/${run.id}`}>See the scan&apos;s details</Link>. After you fix the cause,{" "}
+        {place === "ci" ? (
+          "run the pipeline again."
+        ) : (
+          <>
+            request a scan on the page of <Link to={`/sources/${source.id}`}>{source.name}</Link>.
+          </>
+        )}
+      </p>
+    </Notice>
+  );
+}
+
+/** The sign-in worked. The scan is running, or starts when Ilune asks for it. */
+function SignedIn(props: StatusProps) {
+  const { source, scanner, shared } = props;
+  const asked = scanner.scan_requests.some(
+    (request) => request.source_id === source.id && request.state === "pending",
+  );
+  const next = !shared && asked ? "The first scan is running." : afterSignIn(props);
+  return (
+    <Notice title={`Signed in to ${source.name}`}>
+      <p>{shared ? next : `${next} You can leave this page.`}</p>
+    </Notice>
+  );
+}
+
+function Result(props: StatusProps) {
+  const { outcome } = props;
+  switch (outcome.kind) {
+    case "waiting":
+      return <Waiting {...props} />;
+    case "testing":
+      return <Testing {...props} />;
+    case "missing":
+      return <Missing {...props} />;
+    case "failed":
+      return <Failure {...props} result={outcome.result} />;
+    case "signed_in":
+      return <SignedIn {...props} />;
+    case "done":
+      return <Done {...props} run={outcome.run} />;
+    default:
+      return <Incomplete {...props} run={outcome.run} />;
+  }
+}
+
+/** How to keep a scanner running once it works in a terminal. */
+function KeepRunning({ source, method }: StatusProps) {
+  const certificate = method === "client_certificate" ? certificateName(source.name) : undefined;
+  return (
+    <>
+      <h2>Run the scanner as a service</h2>
+      <p>
+        If the scanner runs in a terminal, it stops when you close the terminal or restart the
+        server, and scheduled scans stop too.
+      </p>
+      <Service certificate={certificate} />
+    </>
+  );
+}
+
+/** What the scanner has shown, and on another server, how to keep it running. */
+export function Status(props: StatusProps) {
+  return (
+    <>
+      <Result {...props} />
+      {isPast(props.outcome) && props.place === "server" ? <KeepRunning {...props} /> : null}
+    </>
+  );
+}

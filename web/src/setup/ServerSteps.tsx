@@ -10,11 +10,12 @@ export interface ServerProps {
 }
 
 /** Saves a secret in scanner.env without showing it or putting it in the shell's history. */
-const save = (label: string, name: string) =>
+export const save = (label: string, name: string) =>
   `printf '${label}: '; stty -echo; read -r secret; stty echo; echo; ` +
   `(umask 077; printf "${name}='%s'\\n" "$secret" >> scanner.env); unset secret`;
 
-const RUN = "cd ~/ilune-scanner\nset -a; . ./scanner.env; set +a\nilune run --config ilune.yaml";
+export const RUN =
+  "cd ~/ilune-scanner\nset -a; . ./scanner.env; set +a\nilune run --config ilune.yaml";
 
 const UNIT = `[Unit]
 Description=Ilune scanner
@@ -58,7 +59,7 @@ const START_SERVICE = [
   "systemctl status ilune-scanner",
 ].join("\n");
 
-function Service({ certificate }: { certificate: string | undefined }) {
+export function Service({ certificate }: { certificate: string | undefined }) {
   const copies = certificate === undefined ? "" : ` ~/ilune-scanner/${certificate}`;
   return (
     <>
