@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link, NavLink } from "react-router";
 
 import { plural } from "@/identities/format";
+import { useHealth, useIntegrations } from "@/identities/queries";
+import { CoverageNote } from "@/overview/CoverageNote";
 import { type Person, usePeople } from "@/people/queries";
 import { useDocumentTitle } from "@/screens/Screen";
 import { SearchIcon, SeverityMark } from "@/shell/icons";
@@ -65,6 +67,8 @@ export function PeoplePage() {
   useDocumentTitle("People");
   const [q, setQ] = useState("");
   const people = usePeople(q);
+  const health = useHealth();
+  const integrations = useIntegrations();
   const list = people.data ?? [];
   return (
     <div className="page people">
@@ -79,6 +83,7 @@ export function PeoplePage() {
         reach. People whose accounts are disabled or deleted come first: what they own needs a new
         owner.
       </p>
+      <CoverageNote health={health} integrations={integrations} />
       <label className="search">
         <SearchIcon />
         <input

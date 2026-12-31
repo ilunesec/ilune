@@ -270,7 +270,16 @@ function coverage(unread: string[]) {
         database: {},
         scheduler: {},
         api_tokens: {},
-        sources: [{ id: SOURCE, integration: "entra", areas }],
+        sources: [
+          {
+            id: SOURCE,
+            name: "contoso tenant",
+            integration: "entra",
+            latest_run: { id: "r", state: "partial", finished_at: "2026-11-03T08:00:00Z" },
+            held_units: [],
+            areas,
+          },
+        ],
       },
     },
   };
@@ -328,5 +337,17 @@ describe("a person's numbers when not every area was read", () => {
     );
     expect(await cardOf("Identities owned")).not.toHaveTextContent("At least");
     expect(screen.queryByText(/There may be more access than shown/)).toBeNull();
+  });
+});
+
+describe("the people list when not every area was read", () => {
+  it("says its numbers may not match every source", async () => {
+    renderApp("/identities/people", {
+      controlPlane: controlPlane(coverage(["agent_identities"])),
+    });
+    const note = await screen.findByText(/These counts may not match every source/);
+    expect(note.closest(".coverage-gaps")).toHaveTextContent(
+      "contoso tenant: not read completely: Agent identities",
+    );
   });
 });
