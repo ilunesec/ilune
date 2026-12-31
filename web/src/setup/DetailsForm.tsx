@@ -116,8 +116,11 @@ function TextField(props: {
 }
 
 /** What the person must keep from the Entra steps for the scanner. */
-function keepNote(method: Method, name: string): string | undefined {
-  if (method === "client_certificate") return `Keep ${name}.pem. The scanner needs it next.`;
+function keepNote(method: Method): string | undefined {
+  if (method === "client_certificate") {
+    // It names no file: the commands may have been copied before the name was typed.
+    return "Keep the .pem file with the private key. The scanner needs it next.";
+  }
   if (method === "client_secret") return "Keep the client secret. The scanner needs it next.";
   return undefined;
 }
@@ -176,8 +179,6 @@ function useSubmit(integration: Integration, draft: Draft, method: Method) {
 export function DetailsForm(props: {
   integration: Integration;
   method: Method;
-  /** The name in the Entra steps' commands, which the certificate's file has. */
-  fileName: string;
   draft: Draft;
   onChange: (draft: Draft) => void;
 }) {
@@ -246,7 +247,7 @@ export function DetailsForm(props: {
           <button type="submit" className="btn primary" disabled={pending}>
             {pending ? "Creating…" : "Next: connect a scanner"}
           </button>
-          <span className="muted">{keepNote(method, props.fileName)}</span>
+          <span className="muted">{keepNote(method)}</span>
         </span>
         {failed ? (
           <p className="form-error" role="alert">

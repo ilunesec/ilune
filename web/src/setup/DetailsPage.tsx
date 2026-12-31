@@ -39,13 +39,7 @@ function Details({ integration }: { integration: Integration }) {
       <Methods method={method} onChange={setMethod} />
       <div className="setup-columns">
         <EntraSteps integration={integration} method={method} name={name} />
-        <DetailsForm
-          integration={integration}
-          method={method}
-          fileName={name}
-          draft={draft}
-          onChange={setDraft}
-        />
+        <DetailsForm integration={integration} method={method} draft={draft} onChange={setDraft} />
       </div>
     </SetupPage>
   );

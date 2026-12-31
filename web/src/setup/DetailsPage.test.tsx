@@ -125,15 +125,22 @@ describe("the Entra ID setup page", () => {
     expect(radios[0]).toBeChecked();
     expect(methods).toHaveTextContent("Not recommended for production.");
     expect(screen.getByText(/-keyout ilune-contoso-prod\.pem/)).toBeVisible();
-    expect(screen.getByText(/^Keep ilune-contoso-prod\.pem\./)).toBeVisible();
+    const keep = "Keep the .pem file with the private key. The scanner needs it next.";
+    expect(screen.getByText(keep)).toBeVisible();
+    expect(screen.getByText(/Enter the same name under Source name/)).toHaveTextContent(
+      "the commands below use it",
+    );
     await userEvent.type(nameField(), "fabrikam");
     expect(screen.getByText(/-keyout fabrikam\.pem/)).toBeVisible();
+    // People copy the commands before they type the name, so the note names no file.
+    expect(screen.getByText(keep)).toBeVisible();
     await userEvent.click(within(methods).getByRole("radio", { name: /federation/ }));
     expect(screen.getByRole("link", { name: "Add a federated credential" })).toHaveAttribute(
       "href",
       expect.stringContaining("learn.microsoft.com"),
     );
     expect(screen.queryByText(/-keyout/)).toBeNull();
+    expect(screen.queryByText(/commands below/)).toBeNull();
   });
 
   it("keeps the certificate's subject within its 64 characters", async () => {

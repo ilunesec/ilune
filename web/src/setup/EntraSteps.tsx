@@ -127,7 +127,8 @@ export function EntraSteps(props: { integration: Integration; method: Method; na
           Under <strong>App registrations</strong>, select <strong>New registration</strong>. Enter
           a unique name, for example <code>{props.name}</code>, select the{" "}
           <strong>Single tenant only</strong> account type, and then select{" "}
-          <strong>Register</strong>.
+          <strong>Register</strong>. Enter the same name under Source name
+          {props.method === "client_certificate" ? ", and the commands below use it" : null}.
         </li>
         <li>
           Under <strong>API permissions</strong>, select <strong>Add a permission</strong> &gt;{" "}

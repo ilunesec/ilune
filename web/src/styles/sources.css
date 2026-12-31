@@ -123,26 +123,44 @@
   align-items: center;
 }
 
+.roles h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
 .roles ul {
+  margin: 6px 0 0;
   padding-left: 20px;
 }
 
+/* The choices stand side by side where there is room. */
 .choose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
   border: 0;
   padding: 0;
-  margin: 16px 0 0;
+  margin: 20px 0 0;
 }
 
 .choose legend {
+  font-size: 16px;
   font-weight: 600;
+  margin-bottom: 8px;
   padding: 0;
 }
 
 .choose label {
   display: flex;
+  flex: 0 1 290px;
   gap: 10px;
   align-items: baseline;
-  margin-top: 8px;
+}
+
+.choose p {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .choose small {
@@ -195,6 +213,13 @@
 
 /* On a phone, each permission is a block of its own, and a long name may wrap. */
 @media (max-width: 640px) {
+  /* The shared table has a minimum width that a phone does not have. */
+  .dt.needs,
+  .dt.needs tbody {
+    display: block;
+    min-width: 0;
+  }
+
   .dt.needs thead {
     position: absolute;
     clip-path: inset(50%);
@@ -202,6 +227,7 @@
 
   .dt.needs tr {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     border-bottom: 1px solid var(--rule-soft);
     padding: 8px 0;
   }
