@@ -109,7 +109,14 @@ function Elsewhere(props: { place: Place; address: string; file: string }) {
       {isLoopback(address) ? (
         <p className="note">
           <strong>Change the address.</strong> {address} works only on this computer. Set{" "}
-          <code>server.url</code> to the address that the scanner can reach Ilune at.
+          <code>server.url</code> to the address that the scanner can reach Ilune at. It must start
+          with <code>https</code>.
+        </p>
+      ) : null}
+      {!isLoopback(address) && address.startsWith("http:") ? (
+        <p className="note">
+          <strong>Use HTTPS.</strong> The scanner sends its token to {address}, so it refuses an
+          address without encryption. Set <code>server.url</code> to an <code>https</code> address.
         </p>
       ) : null}
       <FileBox file={props.file} />

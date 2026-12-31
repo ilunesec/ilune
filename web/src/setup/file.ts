@@ -27,8 +27,8 @@ export function isLoopback(address: string): boolean {
 function serverLines(place: Place, address: string): string[] {
   const url = place === "docker" ? BESIDE_ILUNE : address;
   const lines = [`  url: "${url}"`];
+  // Never for another place: the scanner then refuses http, so its token is not sent unencrypted.
   if (place === "docker") lines.push("  plain_http: true   # never leaves this computer");
-  else if (url.startsWith("http:")) lines.push("  plain_http: true   # sent without encryption");
   return lines;
 }
 

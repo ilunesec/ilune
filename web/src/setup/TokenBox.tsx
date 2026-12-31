@@ -43,7 +43,7 @@ function Token({ token }: { token: CreatedToken }) {
 function TokenGone({ scanner }: { scanner: Scanner }) {
   const replace = useReplaceScannerToken(scanner.id);
   if (replace.data !== undefined) return <Token token={replace.data} />;
-  if (scanner.last_contact_at !== undefined) {
+  if (scanner.last_contact_at !== undefined && !scanner.late) {
     return <p>The scanner is connected to Ilune. No new token is required.</p>;
   }
   return (
