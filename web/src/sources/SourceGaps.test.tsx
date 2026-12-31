@@ -37,6 +37,12 @@ const azure = {
   ],
 };
 
+/** An area of each key vault, with the two ways to be allowed to read it. */
+const vaultUnit = (id: string) => ({
+  ...unit(id, ["Key Vault Reader (RBAC vaults)", `${id}/list in an access policy`]),
+  instance: "vault",
+});
+
 const read = (area: string) => ({ area, read: true, run_id: "r1", reasons: [] });
 const unread = (area: string, reason = "permission_missing") => ({
   area,
@@ -108,6 +114,16 @@ describe("a source's unread areas", () => {
     render("entra", [read("applications"), unread("agent_blueprints")]);
     expect(await (await areas()).findByText(/Grant the ones that are missing\./)).toHaveTextContent(
       "Ilune needs AgentIdentityBlueprint.Read.All and AgentIdentity.Read.All.",
+    );
+  });
+
+  // A key vault area takes a role or an access policy, so reading one area in this way does not
+  // show which of the two is granted.
+  it("keeps both of a key vault area's permissions when another one was read", async () => {
+    const list = [{ ...azure, units: [vaultUnit("secrets"), vaultUnit("keys")] }];
+    render("azure", [read("keys"), unread("secrets")], [], list);
+    expect(await (await areas()).findByText(/Grant the ones that are missing\./)).toHaveTextContent(
+      "Key Vault Reader (RBAC vaults) and secrets/list in an access policy",
     );
   });
 

@@ -66,15 +66,20 @@ export function areasOf(
   });
 }
 
+/** The Azure areas with one unit for each key vault, such as "secrets/kv-payments". */
+const VAULT_AREAS = new Set(["secrets", "keys", "certificates"]);
+
 /**
  * The permissions of an area that no read area needs too. A permission that one area was read
  * with is granted, so it is not the missing one. If several are left, the scan does not say which
- * of them is missing.
+ * of them is missing. A key vault area takes a role or an access policy, so reading one does not
+ * show which of the two is granted.
  */
 function missingPermissions(area: string, integration: Integration, read: Set<string>): string[] {
-  const granted = new Set(
-    integration.units.filter((unit) => read.has(unit.id)).flatMap((unit) => unit.permissions),
+  const shown = integration.units.filter(
+    (unit) => read.has(unit.id) && !(integration.id === "azure" && VAULT_AREAS.has(unit.id)),
   );
+  const granted = new Set(shown.flatMap((unit) => unit.permissions));
   const needed = integration.units.find((unit) => unit.id === area)?.permissions ?? [];
   return needed.filter((permission) => !granted.has(permission));
 }
@@ -100,9 +105,6 @@ export function permissionFix(
   const missing = missingPermissions(unread.id, integration, read);
   return missing.length > 0 ? grant(missing) : undefined;
 }
-
-/** The Azure areas with one unit for each key vault, such as "secrets/kv-payments". */
-const VAULT_AREAS = new Set(["secrets", "keys", "certificates"]);
 
 /** Reasons that a vault's role assignment or firewall can explain. */
 const ACCESS_REASONS = new Set(["permission_missing", "unreachable"]);
