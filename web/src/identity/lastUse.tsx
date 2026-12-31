@@ -24,6 +24,9 @@ const KINDS_WITHOUT_USE = new Set([
   "entra.agent_user",
 ]);
 
+/** Areas that read the use of credentials, which says nothing about the identity that holds them. */
+const CREDENTIAL_USE_AREAS = new Set(["credential_activity", "token_usage"]);
+
 /** Why a kind never has a last use, or undefined if a scan may record one. */
 function kindWithoutUse(kind: string): string | undefined {
   if (!KINDS_WITHOUT_USE.has(kind)) return undefined;
@@ -69,10 +72,9 @@ function notRead(name: string, reason: string | undefined): string {
  * the integration's areas show.
  */
 function unknownUseReason(health: SourceHealth, integration: Integration): string {
-  // Credentials have an area of their own, which says nothing about the identity.
   const usage = new Set(
     integration.units
-      .filter((unit) => unit.produces.includes("usage") && unit.id !== "credential_activity")
+      .filter((unit) => unit.produces.includes("usage") && !CREDENTIAL_USE_AREAS.has(unit.id))
       .map((unit) => unit.id),
   );
   if (usage.size === 0) {

@@ -1184,6 +1184,27 @@ describe("why an identity's last use is unknown", () => {
     );
   });
 
+  it("does not ask for a permission that only shows the use of tokens", async () => {
+    const tokens = {
+      id: "token_usage",
+      required: false,
+      permissions: ["Read tokens"],
+      produces: ["usage"],
+    };
+    principalPage({
+      "GET /integrations": [{ ...entraWithGrants, units: [...entraWithGrants.units, tokens] }],
+      "GET /health": signInHealth([
+        appsRead,
+        { id: "token_usage", read: false, reasons: ["permission_missing"] },
+      ]),
+    });
+    const card = await lastUsed();
+    await waitFor(() =>
+      expect(card).toHaveTextContent("Ilune does not read last use from Microsoft Entra ID."),
+    );
+    expect(card).not.toHaveTextContent("Read tokens");
+  });
+
   it("says Ilune reads no use for a kind that does not sign in", async () => {
     principalPage({}, "entra.application");
     expect(await lastUsed()).toHaveTextContent(
