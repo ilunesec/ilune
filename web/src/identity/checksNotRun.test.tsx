@@ -204,6 +204,38 @@ describe("why the use check did not run", () => {
   });
 });
 
+// The server judges a use only from an area that was once read completely.
+describe("a last use from an area that was not read completely", () => {
+  const partly = [principals, area("sign_in_activity", false, "throttled"), roles];
+  const longAgo = { usage: { known: true, last_used_at: "2026-01-01T00:00:00Z" } };
+
+  it("leaves both use checks open when the use is old", async () => {
+    page({
+      summary: { ...longAgo, grants: { count: 1, privileged: 1 } },
+      areas: partly,
+      tab: "issues",
+    });
+    await waitFor(async () =>
+      expect(await lines()).toEqual([
+        expect.stringContaining(`${USE}Sign-in activity was not read.`),
+        expect.stringContaining(`${PRIVILEGED}Sign-in activity was not read.`),
+      ]),
+    );
+    expect(screen.getByText(NOT_RUN)).toBeVisible();
+  });
+
+  it.each([
+    ["the use is recent", usedToday],
+    ["a stale finding exists", stale],
+  ])("leaves no use check open when %s", async (_, summary) => {
+    page({ summary, areas: partly, tab: "issues" });
+    expect(await screen.findByRole("tab", { name: /Findings/ })).toBeVisible();
+    await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
+    expect(screen.queryByText(USE)).toBeNull();
+    expect(screen.queryByText(PRIVILEGED)).toBeNull();
+  });
+});
+
 const rolesUnread = [principals, signIns, area("directory_roles", false, "permission_missing")];
 
 describe("the privileged checks when a grant area was not read", () => {

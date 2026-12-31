@@ -600,13 +600,13 @@ const WITH_USE = [{ ...CONNECTORS[0], units: [...(CONNECTORS[0]?.units ?? []), u
 
 describe("the identities list's checks not run", () => {
   it.each([
-    ["some checks not run", { known: false }, "Nothing flagged, some checks not run"],
-    ["nothing flagged", { known: true }, "Nothing flagged"],
-  ])("says %s for a row without findings", async (_, usage, text) => {
+    ["some checks not run", { usage: { known: false } }, "Nothing flagged, some checks not run"],
+    ["nothing flagged", { usage: { known: true }, use: "recent" }, "Nothing flagged"],
+  ])("says %s for a row without findings", async (_, use, text) => {
     renderApp("/identities", {
       controlPlane: controlPlane({
         integrations: { status: 200, body: WITH_USE },
-        identities: () => ({ identities: [{ ...principal, usage }], total: 1 }),
+        identities: () => ({ identities: [{ ...principal, ...use }], total: 1 }),
       }),
     });
     const row = (await screen.findByRole("link", { name: "billing-api" })).closest("tr");

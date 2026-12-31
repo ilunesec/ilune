@@ -1570,6 +1570,39 @@ describe("what was not read is not shown as absent", () => {
   });
 });
 
+describe("the overview of an unverified storage account with no key recorded", () => {
+  it("does not say that no shared key is recorded", async () => {
+    const detail = accountRoutes[`GET /identities/${ACCOUNT}`];
+    renderApp(`/identities/${ACCOUNT}`, {
+      controlPlane: controlPlane({
+        ...accountRoutes,
+        [`GET /identities/${ACCOUNT}`]: {
+          ...detail,
+          summaries: [{ ...accountSummary, unverified: true }],
+          credentials: [],
+        },
+      }),
+    });
+    const ways = (await screen.findByRole("heading", { name: "Ways in" })).closest("section");
+    expect(ways).toHaveTextContent("Shared keysUnknown");
+    expect(ways).not.toHaveTextContent("None recorded");
+  });
+});
+
+describe("the tabs while the record's relationships did not load", () => {
+  it("shows no zero for credentials", async () => {
+    renderApp(`/identities/${APP}`, {
+      controlPlane: controlPlane({
+        ...appRoutes,
+        [`GET /identities/${APP}`]: { ...appRoutes[`GET /identities/${APP}`], credentials: [] },
+        [`GET /objects/${APP}`]: () => ({ status: 503, body: { title: "Unavailable" } }),
+      }),
+    });
+    expect(await screen.findByRole("tab", { name: "Credentials" })).toBeVisible();
+    expect(screen.queryByRole("tab", { name: "Credentials (0)" })).toBeNull();
+  });
+});
+
 describe("how many have access to an entry whose inherited access was not read", () => {
   it.each([
     ["counts only what the latest scan read", [true, false], "At least 1"],

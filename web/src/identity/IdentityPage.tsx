@@ -291,12 +291,15 @@ function tabCounts({
   detail,
   relationships,
   overview,
+  object,
 }: PanelData): Partial<Record<TabId, string | undefined>> {
   const access = layout === "identity" ? relationships.grantsOut.length : overview.effectiveAccess;
   const credentials = detail.credentials.length + relationships.trusts.length;
+  // The trusts among the credentials come from the object.
+  const allCredentials = object.isSuccess && !overview.summary.unverified;
   return {
     issues: tabCount(detail.findings.length, true),
-    credentials: tabCount(credentials, !overview.summary.unverified),
+    credentials: tabCount(credentials, allCredentials),
     access: tabCount(access, overview.accessComplete),
   };
 }
