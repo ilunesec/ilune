@@ -244,7 +244,7 @@ describe("the Entra ID form when the source is refused", () => {
     ).toMatch(/^\/sources\/[0-9a-f-]+\/connect\?another$/);
     expect(
       screen.getByRole("link", { name: "Use a different application or credential for it" }),
-    ).toHaveAttribute("href", expect.stringContaining("entra.md#replace-the-credential"));
+    ).toHaveAttribute("href", "https://ilune.dev/docs/connect/entra/#replace-the-credential");
     expect(screen.getByText(/Set up a different tenant/)).toBeVisible();
   });
 

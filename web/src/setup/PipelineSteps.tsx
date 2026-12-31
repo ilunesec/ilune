@@ -2,10 +2,11 @@ import { useState } from "react";
 
 import { useHealth } from "@/identities/queries";
 import { Command } from "@/setup/Command";
+import { DOCS } from "@/setup/credential";
 import { FileBox } from "@/setup/DockerSteps";
 import { TOKEN_VARIABLE, releaseTag } from "@/setup/file";
 
-const DOCS = "https://github.com/ilunesec/ilune/blob/main/docs/get-started/pipeline.md";
+const GUIDE = `${DOCS}/get-started/pipeline/`;
 
 type Platform = "github" | "gitlab" | "other";
 
@@ -307,7 +308,7 @@ export function PipelineSteps(props: PipelineProps) {
           <h2>Run the pipeline</h2>
           <p>{RUN_IT[platform]}</p>
           <p>
-            <a href={DOCS} target="_blank" rel="noopener noreferrer">
+            <a href={GUIDE} target="_blank" rel="noopener noreferrer">
               Full instructions for CI/CD pipelines
             </a>
           </p>

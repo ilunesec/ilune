@@ -1,7 +1,8 @@
 import { Command } from "@/setup/Command";
+import { DOCS } from "@/setup/credential";
 import { FileBox } from "@/setup/DockerSteps";
 
-const DOCS = "https://github.com/ilunesec/ilune/blob/main/docs/get-started/install.md";
+const BUILD = `${DOCS}/get-started/install/#3-build-the-ilune-scanner`;
 
 export interface ServerProps {
   file: string;
@@ -117,7 +118,7 @@ export function ServerSteps({ file, certificate, secretEnv }: ServerProps) {
       <li>
         <h2>Install ilune on that server</h2>
         <p>
-          <a href={`${DOCS}#3-build-the-ilune-scanner`} target="_blank" rel="noopener noreferrer">
+          <a href={BUILD} target="_blank" rel="noopener noreferrer">
             Install the ilune command
           </a>
           , then run the commands below on the server. You do not need administrator rights to test

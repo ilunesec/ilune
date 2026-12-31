@@ -1,12 +1,11 @@
 import { saveFile } from "@/app/saveFile";
 import { CopyButton } from "@/identity/parts";
 import { Command } from "@/setup/Command";
-import { docsOf } from "@/setup/credential";
+import { DOCS, docsOf } from "@/setup/credential";
 
 export const SCRIPT = "./deploy/scanner/start.sh";
 const START = `${SCRIPT} ~/ilune.yaml`;
-const INSTALL =
-  "https://github.com/ilunesec/ilune/blob/main/docs/get-started/install.md#4-run-a-scanner-beside-the-control-plane";
+const INSTALL = `${DOCS}/get-started/install/#4-run-a-scanner-beside-the-control-plane`;
 
 export interface FileProps {
   file: string;
