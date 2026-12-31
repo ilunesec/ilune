@@ -10,7 +10,7 @@ import {
   integrationLabel,
   integrationOfKind,
 } from "@/identities/vocabulary";
-import { lastUseNote, lastUsedText, notReadFrom } from "@/identity/lastUse";
+import { entryUse, lastUseNote, lastUsedText } from "@/identity/lastUse";
 import { OwnerPicker, RemoveOwner } from "@/identity/OwnerPicker";
 import { Card, CopyButton, Row, Section, SeverityLabel } from "@/identity/parts";
 import { personPath } from "@/people/PeoplePage";
@@ -420,7 +420,7 @@ export function EntryOverview(props: OverviewProps) {
         <Row label="Last changed">{dateOr(content.updated_at)}</Row>
       </Section>
       <Identifiers objectKey={summary.key} />
-      <Footer summary={summary} source={props.sourceName} note={notReadFrom(summary)} />
+      <Footer summary={summary} source={props.sourceName} note={entryUse(summary)} />
     </>
   );
 }
@@ -578,7 +578,7 @@ export function ResourceOverview(props: OverviewProps & { effectiveAccess: numbe
         onGoto={props.onGoto}
       />
       <Identifiers objectKey={summary.key} />
-      <Footer summary={summary} source={props.sourceName} note={notReadFrom(summary)} />
+      <Footer summary={summary} source={props.sourceName} note={entryUse(summary)} />
     </>
   );
 }

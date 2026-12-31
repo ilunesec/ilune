@@ -8,7 +8,7 @@ import {
   useHealth,
   useIntegrations,
 } from "@/identities/queries";
-import { integrationLabel, integrationOfKind, kindInSentence } from "@/identities/vocabulary";
+import { integrationOfKind, kindInSentence } from "@/identities/vocabulary";
 import { type Area, areasOf } from "@/sources/coverage";
 import { PERMISSION_NOTES, areaLabel, reasonText } from "@/sources/vocabulary";
 
@@ -78,7 +78,7 @@ function unknownUseReason(health: SourceHealth, integration: Integration): strin
       .map((unit) => unit.id),
   );
   if (usage.size === 0) {
-    return `Ilune does not read last use from ${integrationLabel(integration.id)}.`;
+    return `Ilune does not read last use from ${integration.display_name}.`;
   }
   const areas = areasOf(health, integration);
   const unread = areas.find((area) => usage.has(area.id) && !area.read);
@@ -116,8 +116,10 @@ export function lastUseNote(summary: IdentitySummary): ReactNode {
   return kindWithoutUse(summary.kind) ?? <CoverageReason summary={summary} />;
 }
 
-/** For a store or a stored entry, whose use no integration reads. */
-export function notReadFrom(summary: IdentitySummary): string {
-  const source = integrationLabel(integrationOfKind(summary.kind));
-  return `last use unknown: Ilune does not read it from ${source}`;
+/** The last use of a store or a stored entry. Azure reports none for either. */
+export function entryUse(summary: IdentitySummary): string {
+  if (summary.usage.known) return `last used: ${lastUsedText(summary)}`;
+  return integrationOfKind(summary.kind) === "azure"
+    ? "last use unknown: Ilune does not read it from Azure"
+    : "last use unknown";
 }
