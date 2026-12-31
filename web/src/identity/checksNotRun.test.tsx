@@ -1,0 +1,304 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { fakeControlPlane, renderApp } from "@/test/render";
+
+const TENANT = "11111111-1111-4111-8111-111111111111";
+const ID = "aaaaaaaa-0000-4000-8000-000000000001";
+const NOT_RUN = "Nothing flagged, some checks not run";
+const USE = "Whether it was used in the last 90 days";
+const PRIVILEGED = "Whether it is privileged and unused";
+const THIRD_PARTY = "Whether it is a third-party app with privileged access";
+const EVERY = "All checks on this record";
+
+const identity = {
+  object_id: ID,
+  source_id: TENANT,
+  record_type: "identity",
+  key: "entra-object:billing",
+  kind: "entra.service_principal",
+  display_name: "billing-api",
+  category: "workload",
+  origin: "internal",
+  agent: false,
+  presence: "present",
+  unverified: false,
+  last_seen_at: "2026-11-03T08:00:00Z",
+  owners: [],
+  owner_state: "not_recorded",
+  credentials: { count: 0 },
+  grants: { count: 0, privileged: 0 },
+  usage: { known: false } as object,
+  use: "not_measured",
+  issues: { severity: "none", count: 0, new: 0, checks: [] as string[] },
+};
+
+const unit = (id: string, produces: string[], permissions: string[]) => ({
+  id,
+  instance: "tenant",
+  required: true,
+  produces,
+  permissions,
+});
+
+const entra = {
+  id: "entra",
+  display_name: "Microsoft Entra ID",
+  version: "1",
+  settings: [],
+  units: [
+    unit("service_principals", ["identity"], ["Application.Read.All"]),
+    unit("sign_in_activity", ["usage"], ["AuditLog.Read.All", "Application.Read.All"]),
+    unit(
+      "directory_roles",
+      ["relationship"],
+      ["RoleManagement.Read.Directory", "Application.Read.All"],
+    ),
+  ],
+};
+
+const area = (id: string, read: boolean, ...reasons: string[]) => ({ area: id, read, reasons });
+const principals = area("service_principals", true);
+const signIns = area("sign_in_activity", true);
+const roles = area("directory_roles", true);
+
+const reply = (body: unknown) => ({ status: 200, body });
+
+interface Page {
+  summary?: Partial<typeof identity>;
+  areas?: object[];
+  findings?: object[];
+  unit?: string;
+  health?: { status: number; body?: unknown };
+  tab?: string;
+}
+
+function page(options: Page) {
+  const summary = { ...identity, ...options.summary };
+  const source = {
+    id: TENANT,
+    name: "contoso tenant",
+    integration: "entra",
+    latest_run: { id: "r", state: "partial", finished_at: "2026-11-03T08:00:00Z" },
+    units_not_complete: [],
+    held_units: [],
+    expired_credentials: 0,
+    expiring_credentials: 0,
+    areas: options.areas ?? [principals, signIns, roles],
+  };
+  renderApp(`/identities/${ID}${options.tab === undefined ? "" : `?tab=${options.tab}`}`, {
+    controlPlane: fakeControlPlane({
+      "GET /me": reply({ kind: "user", name: "Priya Nair", role: "operator" }),
+      "GET /sources": reply([
+        {
+          id: TENANT,
+          name: "contoso tenant",
+          integration: "entra",
+          config: {},
+          enabled: true,
+          created_at: "2026-10-01T00:00:00Z",
+        },
+      ]),
+      "GET /integrations": reply([entra]),
+      "GET /health":
+        options.health ?? reply({ database: {}, scheduler: {}, api_tokens: {}, sources: [source] }),
+      [`GET /identities/${ID}`]: reply({
+        object_id: ID,
+        key: summary.key,
+        summaries: [summary],
+        credentials: [],
+        findings: options.findings ?? [],
+      }),
+      [`GET /objects/${ID}`]: reply({
+        object_id: ID,
+        key: summary.key,
+        records: [
+          {
+            source_id: TENANT,
+            type: "identity",
+            kind: summary.kind,
+            key: summary.key,
+            unit: options.unit ?? "service_principals/tenant",
+            content: {},
+          },
+        ],
+        outgoing: [],
+        incoming: [],
+      }),
+      [`GET /objects/${ID}/owners`]: reply([]),
+      "GET /events": reply({ events: [] }),
+    }),
+  });
+}
+
+/** The lines under "Checks not run", as label and reason. */
+async function lines(): Promise<string[]> {
+  const heading = await screen.findByRole("heading", { name: "Checks not run" });
+  const section = heading.closest("section") as HTMLElement;
+  return within(section)
+    .getAllByRole("listitem")
+    .map((item) => item.textContent ?? "");
+}
+
+const usedToday = { usage: { known: true, last_used_at: new Date().toISOString() }, use: "recent" };
+const stale = {
+  usage: { known: true },
+  use: "stale",
+  issues: { severity: "medium", count: 1, new: 0, checks: ["stale"] },
+};
+
+describe("an identity with nothing flagged and every check run", () => {
+  it("says nothing was flagged", async () => {
+    page({ summary: usedToday, tab: "issues" });
+    expect(await screen.findByText("Nothing flagged in the last scan.")).toBeVisible();
+    expect(screen.getByText("Nothing flagged")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Checks not run" })).toBeNull();
+  });
+
+  it("does not list a use check for a kind whose use Ilune never reads", async () => {
+    page({ summary: { kind: "entra.application" }, tab: "issues" });
+    expect(await screen.findByText("Nothing flagged in the last scan.")).toBeVisible();
+  });
+});
+
+describe("why the use check did not run", () => {
+  it.each([
+    [
+      "a permission to grant",
+      [principals, area("sign_in_activity", false, "permission_missing"), roles],
+      "To run this check, grant AuditLog.Read.All. The tenant also needs Microsoft Entra ID P1",
+    ],
+    [
+      "both permissions of an area",
+      [area("sign_in_activity", false, "permission_missing")],
+      "To run this check, grant AuditLog.Read.All and Application.Read.All.",
+    ],
+    [
+      "a license",
+      [principals, area("sign_in_activity", false, "licence_required"), roles],
+      "To run this check, the tenant needs Microsoft Entra ID P1 or P2.",
+    ],
+    [
+      "an error that may pass",
+      [principals, area("sign_in_activity", false, "throttled"), roles],
+      "Sign-in activity was not read. The source kept limiting requests after Ilune's " +
+        "retries ran out. The next scan tries again.",
+    ],
+    [
+      "a source that did not answer",
+      [principals, area("sign_in_activity", false, "unreachable"), roles],
+      "Check that the source is running",
+    ],
+    ["no scan yet", [principals, roles], "No scan has read sign-in activity yet."],
+    ["nothing to fix", [principals, signIns, roles], "The sign-in report has no entry for it."],
+  ])("says %s", async (_, areas, reason) => {
+    page({ areas, tab: "issues" });
+    expect(await screen.findByText("Nothing flagged by the checks that ran.")).toBeVisible();
+    await waitFor(async () => expect((await lines())[0]).toContain(reason));
+    expect((await lines())[0]).toContain(USE);
+    expect(screen.getByText(NOT_RUN)).toBeVisible();
+  });
+});
+
+const rolesUnread = [principals, signIns, area("directory_roles", false, "permission_missing")];
+
+describe("the privileged checks when a grant area was not read", () => {
+  it("lists privileged and unused, with the permission to grant", async () => {
+    page({ summary: stale, areas: rolesUnread, tab: "issues" });
+    await waitFor(async () =>
+      expect(await lines()).toEqual([
+        `${PRIVILEGED}To run this check, grant RoleManagement.Read.Directory.`,
+      ]),
+    );
+  });
+
+  it("lists the third-party app check even for an identity used recently", async () => {
+    page({ summary: { ...usedToday, origin: "third_party" }, areas: rolesUnread, tab: "issues" });
+    await waitFor(async () =>
+      expect(await lines()).toEqual([expect.stringContaining(THIRD_PARTY)]),
+    );
+  });
+
+  it("is settled for an identity used recently", async () => {
+    page({ summary: usedToday, areas: rolesUnread, tab: "issues" });
+    expect(await screen.findByText("Nothing flagged in the last scan.")).toBeVisible();
+    await waitFor(() => expect(screen.getByText("Nothing flagged")).toBeVisible());
+  });
+
+  it("also lists it for a privileged identity whose use is unknown", async () => {
+    page({
+      summary: { grants: { count: 1, privileged: 1 } },
+      areas: [principals, roles],
+      tab: "issues",
+    });
+    await waitFor(async () =>
+      expect(await lines()).toEqual([
+        expect.stringContaining(USE),
+        `${PRIVILEGED}No scan has read sign-in activity yet.`,
+      ]),
+    );
+  });
+});
+
+describe("a record the last scan did not verify", () => {
+  it("has one line for every check, with why its area was not read", async () => {
+    page({
+      summary: { unverified: true },
+      areas: [area("service_principals", false, "throttled"), signIns, roles],
+      tab: "issues",
+    });
+    await waitFor(async () =>
+      expect(await lines()).toEqual([
+        expect.stringContaining(`${EVERY}Service principals was not read. The source kept`),
+      ]),
+    );
+    expect(screen.getByText(NOT_RUN)).toBeVisible();
+  });
+});
+
+describe("checks not run beside findings", () => {
+  it("lists them under the findings, and keeps the severity heading", async () => {
+    page({
+      summary: {
+        issues: { severity: "high", count: 1, new: 0, checks: ["credential_expired"] },
+      },
+      findings: [
+        {
+          id: "f1",
+          check: "credential_expired",
+          severity: "high",
+          object_key: "entra-cred:1",
+          records: [{ record_type: "credential", key: "entra-cred:1" }],
+          first_seen: "2026-10-20T00:00:00Z",
+          last_seen: "2026-11-03T00:00:00Z",
+        },
+      ],
+      areas: [principals, roles],
+      tab: "issues",
+    });
+    await waitFor(async () => expect(await lines()).toHaveLength(1));
+    expect(screen.getByText("High: 1 finding")).toBeVisible();
+    expect(screen.queryByText("Nothing flagged by the checks that ran.")).toBeNull();
+  });
+});
+
+describe("when the coverage cannot be loaded", () => {
+  it("does not say every check ran", async () => {
+    page({ summary: usedToday, health: { status: 503 }, tab: "issues" });
+    await waitFor(async () =>
+      expect(await lines()).toEqual([
+        expect.stringContaining("Ilune could not load which areas were read."),
+      ]),
+    );
+    expect(screen.getByText(NOT_RUN)).toBeVisible();
+  });
+});
+
+describe("the graph of an identity with checks not run", () => {
+  it("says some checks were not run instead of no findings", async () => {
+    page({ areas: [principals, roles], tab: "graph" });
+    const self = await screen.findByRole("button", { name: /billing-api/ });
+    self.click();
+    expect(await screen.findByText(NOT_RUN, { selector: "dd" })).toBeVisible();
+  });
+});

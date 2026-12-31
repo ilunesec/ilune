@@ -5,10 +5,12 @@ import type { IdentitySummary } from "@/identities/queries";
 import {
   CHECKS,
   LAST_USE_UNKNOWN,
+  NOT_ALL_RUN,
   integrationOfKind,
   kindLabel,
   integrationLabel,
 } from "@/identities/vocabulary";
+import type { CheckNotRun } from "@/identity/checksNotRun";
 import type { Graph, GraphGroup, GraphNode, Tone } from "@/identity/lineage/model";
 import { grantName, privilegeOf, relationshipOf } from "@/identity/AccessTabs";
 import type { ApiRecord, EntryAccess, Finding, HeldCredential, Owner } from "@/identity/queries";
@@ -28,7 +30,13 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
-function selfNode(summary: IdentitySummary, source: string): GraphNode {
+function findingsFact(checks: IdentitySummary["issues"]["checks"], notRun?: CheckNotRun[]) {
+  if (checks.length > 0) return checks.map((c) => CHECKS[c].text).join("; ");
+  if (notRun === undefined) return "…";
+  return notRun.length === 0 ? "None" : NOT_ALL_RUN;
+}
+
+function selfNode({ summary, source, notRun }: GraphData): GraphNode {
   const { severity, count, checks } = summary.issues;
   const integration = integrationOfKind(summary.kind);
   const tone: Tone = severity === "high" ? "bad" : severity === "none" ? undefined : "warn";
@@ -45,7 +53,7 @@ function selfNode(summary: IdentitySummary, source: string): GraphNode {
         rows={[
           ["Type", kindLabel(summary.kind)],
           ["Source", `${integrationLabel(integration)} · ${source}`],
-          ["Findings", checks.length === 0 ? "None" : checks.map((c) => CHECKS[c].text).join("; ")],
+          ["Findings", findingsFact(checks, notRun)],
         ]}
       />
     ),
@@ -224,6 +232,8 @@ export interface GraphData {
   /** An entry's effective access. Undefined if Ilune did not compute it. */
   effectiveAccess: EntryAccess[] | undefined;
   findings: Finding[];
+  /** The checks that did not run. Undefined while that loads. */
+  notRun: CheckNotRun[] | undefined;
 }
 
 const usedFact = (summary: IdentitySummary) =>
@@ -279,7 +289,7 @@ export function identityGraph(data: GraphData): Graph {
       },
     ];
   return {
-    self: selfNode(data.summary, data.source),
+    self: selfNode(data),
     facts: [
       { label: "Last used", value: usedFact(data.summary) },
       {
@@ -352,7 +362,7 @@ export function entryGraph(data: GraphData): Graph {
     nodes: accessNodes(data.effectiveAccess, data.summary.kind),
   };
   return {
-    self: selfNode(data.summary, data.source),
+    self: selfNode(data),
     facts: [{ label: "Expires", value: expiryFact(data.summary) }],
     columns: [[ownerGroup(data.summary, data.owners), storeGroup], "self", [effectiveAccess]],
     links: [],
@@ -477,7 +487,7 @@ export function resourceGraph(data: GraphData): Graph {
       },
     ];
   return {
-    self: selfNode(data.summary, data.source),
+    self: selfNode(data),
     facts: [{ label: "Shared keys", value: plural(keys.length, "key") }],
     columns: [
       [

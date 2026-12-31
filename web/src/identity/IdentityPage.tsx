@@ -4,7 +4,13 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError } from "@/api/client";
 import type { IdentitySummary } from "@/identities/queries";
 import { useSources } from "@/identities/queries";
-import { type Layout, integrationOfKind, kindLabel, layoutOf } from "@/identities/vocabulary";
+import {
+  type Layout,
+  NOT_ALL_RUN,
+  integrationOfKind,
+  kindLabel,
+  layoutOf,
+} from "@/identities/vocabulary";
 import {
   AccessNotWorkedOut,
   CredentialsTab,
@@ -15,6 +21,7 @@ import {
   relationshipOf,
   resourceAccess,
 } from "@/identity/AccessTabs";
+import { type CheckNotRun, useChecksNotRun } from "@/identity/checksNotRun";
 import { useGrantsCoverage } from "@/identity/grantCoverage";
 import { HistoryTab, IssuesTab } from "@/identity/IssuesTab";
 import { entryGraph, identityGraph, resourceGraph } from "@/identity/lineage/build";
@@ -67,14 +74,20 @@ function primary(detail: IdentityDetail): IdentitySummary | undefined {
   return detail.summaries.find((s) => s.presence === "present") ?? detail.summaries[0];
 }
 
-function HeadingSeverity({ summary }: { summary: IdentitySummary }) {
+function unflagged(notRun: CheckNotRun[] | undefined): string {
+  if (notRun === undefined) return "…";
+  return notRun.length === 0 ? "Nothing flagged" : NOT_ALL_RUN;
+}
+
+function HeadingSeverity(props: { summary: IdentitySummary; notRun: CheckNotRun[] | undefined }) {
+  const { summary } = props;
   const { severity, count } = summary.issues;
   if (summary.presence === "absent") return null;
   if (severity === "none") {
     return (
       <span className="sev low">
         <SeverityMark severity="none" className="mark" />
-        Nothing flagged
+        {unflagged(props.notRun)}
       </span>
     );
   }
@@ -87,7 +100,11 @@ function HeadingSeverity({ summary }: { summary: IdentitySummary }) {
   );
 }
 
-function Heading(props: { summary: IdentitySummary; source: string }) {
+function Heading(props: {
+  summary: IdentitySummary;
+  source: string;
+  notRun: CheckNotRun[] | undefined;
+}) {
   const { summary } = props;
   const name = summary.display_name || summary.key;
   useDocumentTitle(name);
@@ -98,7 +115,7 @@ function Heading(props: { summary: IdentitySummary; source: string }) {
       </div>
       <div className="d-title">
         <h1>{name}</h1>
-        <HeadingSeverity summary={summary} />
+        <HeadingSeverity summary={summary} notRun={props.notRun} />
       </div>
       <div className="d-sub">
         <SourceMark integration={integrationOfKind(summary.kind)} className="mark" />
@@ -118,17 +135,20 @@ const presentOf = (list: ApiRecord[] | undefined, kind: string) =>
   (list ?? []).filter((r) => r.kind === kind && r.presence === "present");
 
 function relationshipsOf(object: ObjectDetail | undefined) {
+  const own = (summary: IdentitySummary) =>
+    object?.records.find(
+      (r) =>
+        r.source_id === summary.source_id && (r.type === "identity" || r.type === "secret_entry"),
+    );
   return {
     grantsOut: presentOf(object?.outgoing, "has_permission"),
     grantsIn: presentOf(object?.incoming, "has_permission"),
     trusts: presentOf(object?.outgoing, "federated_with").filter(
       (r) => relationshipOf(r).from.key !== "",
     ),
+    unitOf: (summary: IdentitySummary) => own(summary)?.unit,
     contentOf: (summary: IdentitySummary) =>
-      (object?.records.find(
-        (r) =>
-          r.source_id === summary.source_id && (r.type === "identity" || r.type === "secret_entry"),
-      )?.content ?? {}) as OverviewProps["content"],
+      (own(summary)?.content ?? {}) as OverviewProps["content"],
   };
 }
 type Relationships = ReturnType<typeof relationshipsOf>;
@@ -140,6 +160,7 @@ interface PanelData {
   overview: OverviewProps;
   relationships: Relationships;
   coverage: GrantsCoverage | undefined;
+  notRun: CheckNotRun[] | undefined;
   events: ReturnType<typeof useObjectEvents>;
 }
 
@@ -200,7 +221,7 @@ function OverviewPanel({ layout, overview, relationships }: PanelData) {
 
 const GRAPHS = { identity: identityGraph, entry: entryGraph, resource: resourceGraph };
 
-function GraphPanel({ layout, detail, overview, relationships, object }: PanelData) {
+function GraphPanel({ layout, detail, overview, relationships, object, notRun }: PanelData) {
   if (!object.isSuccess) return <Unavailable object={object} />;
   const graph = GRAPHS[layout]({
     summary: overview.summary,
@@ -213,6 +234,7 @@ function GraphPanel({ layout, detail, overview, relationships, object }: PanelDa
     grantsIn: relationships.grantsIn,
     effectiveAccess: detail.effective_access,
     findings: detail.findings,
+    notRun,
   });
   return <Lineage graph={graph} />;
 }
@@ -220,8 +242,9 @@ function GraphPanel({ layout, detail, overview, relationships, object }: PanelDa
 const PANELS: Record<TabId, (data: PanelData) => ReactNode> = {
   overview: (data) => <OverviewPanel {...data} />,
   graph: (data) => <GraphPanel {...data} />,
-  issues: ({ detail, overview }) => (
+  issues: ({ detail, overview, notRun }) => (
     <IssuesTab
+      notRun={notRun}
       findings={detail.findings}
       absent={overview.summary.presence === "absent"}
       objectKey={detail.key}
@@ -316,11 +339,13 @@ function accessCount(
   detail: IdentityDetail,
   relationships: Relationships,
   coverage: GrantsCoverage | undefined,
+  /** False until the grants themselves have loaded, or if they could not. */
+  loaded: boolean,
 ) {
   if (layout !== "entry") {
     return {
       effectiveAccess: relationships.grantsIn.length,
-      accessComplete: coverage?.read === "all",
+      accessComplete: loaded && coverage?.read === "all",
     };
   }
   return {
@@ -341,6 +366,11 @@ function Detail(props: { id: string; detail: IdentityDetail; summary: IdentitySu
     detail.summaries.map((each) => each.source_id),
     [...relationships.grantsOut, ...relationships.grantsIn],
   );
+  const checks = useChecksNotRun();
+  const notRun = checks(
+    [summary, ...detail.summaries.filter((each) => each !== summary)],
+    relationships.unitOf(summary),
+  );
   const layout = layoutOf(summary.kind, summary.record_type);
   const tabs = TABS[layout];
   const tab = tabs.find((t) => t === params.get("tab")) ?? "overview";
@@ -354,15 +384,15 @@ function Detail(props: { id: string; detail: IdentityDetail; summary: IdentitySu
     ownersError: owners.error,
     credentials: detail.credentials,
     grants: relationships.grantsOut,
-    ...accessCount(layout, detail, relationships, coverage),
+    ...accessCount(layout, detail, relationships, coverage, object.isSuccess),
     coverage,
     sourceName: source,
     onGoto: goto,
   };
-  const data = { object, layout, detail, overview, relationships, coverage, events };
+  const data = { object, layout, detail, overview, relationships, coverage, notRun, events };
   return (
     <div className="detail">
-      <Heading summary={summary} source={source} />
+      <Heading summary={summary} source={source} notRun={notRun} />
       <Tabs tabs={tabs} tab={tab} counts={tabCounts(data)} onPick={goto} />
       <div role="tabpanel" aria-label={TAB_LABELS[tab]}>
         {PANELS[tab](data)}

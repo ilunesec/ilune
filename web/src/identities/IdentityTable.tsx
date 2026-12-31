@@ -4,7 +4,14 @@ import { Link, useNavigate } from "react-router";
 import { counted, daysAgo, daysUntil, formatDate, inDays, plural } from "@/identities/format";
 import type { Order, Ordering, Sort } from "@/identities/filters";
 import type { IdentitySummary } from "@/identities/queries";
-import { CHECKS, LAST_USE_UNKNOWN, kindLabel, integrationLabel } from "@/identities/vocabulary";
+import {
+  CHECKS,
+  LAST_USE_UNKNOWN,
+  NOT_ALL_RUN,
+  integrationLabel,
+  kindLabel,
+} from "@/identities/vocabulary";
+import { useChecksNotRun } from "@/identity/checksNotRun";
 import { personPath } from "@/people/PeoplePage";
 import { SeverityMark } from "@/shell/icons";
 import { SourceMark } from "@/shell/SourceMark";
@@ -120,6 +127,12 @@ function UsedCell({ identity }: { identity: IdentitySummary }) {
   return identity.use === "stale" ? <span className="owner-warn">{text}</span> : <>{text}</>;
 }
 
+function Unflagged({ identity }: { identity: IdentitySummary }) {
+  const notRun = useChecksNotRun()([identity]);
+  if (notRun === undefined) return "…";
+  return notRun.length === 0 ? "Nothing flagged" : NOT_ALL_RUN;
+}
+
 function AttentionCell({ identity }: { identity: IdentitySummary }) {
   if (identity.presence === "absent") {
     return <span className="absent-tag">Absent: no longer in the source</span>;
@@ -129,7 +142,7 @@ function AttentionCell({ identity }: { identity: IdentitySummary }) {
     return (
       <span className="sev low">
         <SeverityMark severity="none" className="mark" />
-        Nothing flagged
+        <Unflagged identity={identity} />
       </span>
     );
   }

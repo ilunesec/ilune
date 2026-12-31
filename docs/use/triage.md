@@ -82,6 +82,12 @@ Ilune never displays unread or unsupported telemetry as healthy, zero, or delete
 - **Numbers that may be short (`At least`):** when an area that holds roles or permissions was not
   read, the identity's page shows **At least** before the number, and **Unknown** instead of zero.
   Its number of credentials reads the same way while the identity is unverified.
+- **Checks not run (`Nothing flagged, some checks not run`):** an identity without findings reads
+  this way when Ilune lacked the data for a check, such as whether it was used in the last 90 days
+  or whether it is privileged and unused. The **Findings** tab of its page lists each such check
+  under **Checks not run**, with the reason and what to do, such as the permission to grant. A record
+  that the last scan did not verify has one line for all of its checks. In the legend, these records
+  still count as **Nothing flagged**.
 - **Unrecorded ownership (`Owner not recorded by the source`):** resources from systems without a
   native owner field (such as Azure Key Vault entries) show **Not recorded** rather than triggering
   false `no_owner` findings, while still allowing Operators to assign an owner in Ilune (see

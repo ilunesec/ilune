@@ -582,3 +582,34 @@ describe("a source tile while its scan runs", () => {
     expect(tile.querySelector(".st.run")).toHaveTextContent("Latest scan paused");
   });
 });
+
+const principal = {
+  ...billing,
+  kind: "entra.service_principal",
+  owners: [],
+  issues: { severity: "none", count: 0, new: 0, checks: [] },
+};
+const usageUnit = {
+  id: "sign_in_activity",
+  instance: "tenant",
+  required: false,
+  permissions: ["AuditLog.Read.All"],
+  produces: ["usage"],
+};
+const WITH_USE = [{ ...CONNECTORS[0], units: [...(CONNECTORS[0]?.units ?? []), usageUnit] }];
+
+describe("the identities list's checks not run", () => {
+  it.each([
+    ["some checks not run", { known: false }, "Nothing flagged, some checks not run"],
+    ["nothing flagged", { known: true }, "Nothing flagged"],
+  ])("says %s for a row without findings", async (_, usage, text) => {
+    renderApp("/identities", {
+      controlPlane: controlPlane({
+        integrations: { status: 200, body: WITH_USE },
+        identities: () => ({ identities: [{ ...principal, usage }], total: 1 }),
+      }),
+    });
+    const row = (await screen.findByRole("link", { name: "billing-api" })).closest("tr");
+    await waitFor(() => expect(within(row as HTMLElement).getByText(text)).toBeVisible());
+  });
+});

@@ -710,6 +710,27 @@ describe("a storage account's page", () => {
     expect(within(ways).getByText("No lifetime limit set")).toBeVisible();
     expect(screen.queryByRole("tab", { name: /Credentials/ })).toBeNull();
   });
+
+  it("does not show zero roles when its relationships could not be loaded", async () => {
+    renderApp(`/identities/${ACCOUNT}?tab=access`, {
+      controlPlane: controlPlane({
+        "GET /integrations": [entraWithGrants],
+        "GET /health": tenantHealth(true),
+        ...routes,
+        [`GET /objects/${ACCOUNT}`]: () => ({
+          status: 503,
+          body: { title: "Unavailable", status: 503 },
+        }),
+      }),
+    });
+    // The count first reads Unknown while it loads, so wait for the failure.
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    const ways = await screen.findByRole("region", { name: "Ways in" });
+    await waitFor(() =>
+      expect(within(ways).getByRole("button", { name: "Unknown on this resource" })).toBeVisible(),
+    );
+  });
 });
 
 describe("assigning owners", () => {
@@ -1185,6 +1206,16 @@ describe("why an identity's last use is unknown", () => {
       expect(card).toHaveTextContent("Ilune does not read last use from Microsoft Entra ID."),
     );
   });
+
+  it.each(["github.app_installation", "gitlab.machine_user"])(
+    "never advises a permission for %s, whose own use no area records",
+    async (kind) => {
+      principalPage({}, kind);
+      expect(await lastUsed()).toHaveTextContent(
+        "Ilune does not read last use for this kind of identity.",
+      );
+    },
+  );
 
   it("says Ilune reads no use for a kind that does not sign in", async () => {
     principalPage({}, "entra.application");

@@ -1,0 +1,143 @@
+import { useCallback } from "react";
+
+import type { IdentitySummary } from "@/identities/queries";
+import { layoutOf } from "@/identities/vocabulary";
+import { type GrantGap, type Loaded, grantGaps, useLoaded } from "@/identity/grantCoverage";
+import { COVERAGE_NOT_LOADED, areaReason, readsUse, unknownUseReason } from "@/identity/lastUse";
+import { areasOf } from "@/sources/coverage";
+
+/** A check that no finding can come from, because Ilune lacks what it looks at. */
+export interface CheckNotRun {
+  label: string;
+  reason: string;
+}
+
+const USE = "Whether it was used in the last 90 days";
+const PRIVILEGED = "Whether it is privileged and unused";
+const THIRD_PARTY = "Whether it is a third-party app with privileged access";
+const AIM = "To run this check";
+
+/** App registrations and blueprints hold no grants. Their service principals do. */
+const KINDS_WITHOUT_GRANTS = new Set(["entra.application", "entra.agent_blueprint"]);
+
+const UNKNOWN: CheckNotRun[] = [{ label: "Which checks could run", reason: COVERAGE_NOT_LOADED }];
+
+const join = (reasons: string[]) => [...new Set(reasons)].join(" ");
+
+function gapReasons(gaps: GrantGap[]): string[] {
+  return gaps.flatMap(({ integration, health, units }) => {
+    const areas = areasOf(health, integration);
+    return areas
+      .filter((area) => units.includes(area.id))
+      .map((area) => areaReason(area, areas, integration, AIM));
+  });
+}
+
+interface Identity {
+  summary: IdentitySummary;
+  checks: Set<string>;
+  usageKnown: boolean;
+  /** Why its use is unknown. Undefined if it is known or no scan can record it. */
+  useGap: string | undefined;
+  grantReasons: string[];
+}
+
+/** It is privileged and unused only if both hold, so either half being false settles it. */
+function privilegedSettled({ summary, checks, usageKnown, grantReasons }: Identity): boolean {
+  if (checks.has("privileged_stale")) return true;
+  if (usageKnown && !checks.has("stale")) return true;
+  return summary.grants.privileged === 0 && grantReasons.length === 0;
+}
+
+function privilegedCheck(identity: Identity): CheckNotRun[] {
+  if (privilegedSettled(identity)) return [];
+  const { summary, useGap, grantReasons } = identity;
+  const reasons = [
+    ...(summary.grants.privileged > 0 ? [] : grantReasons),
+    ...(useGap === undefined ? [] : [useGap]),
+  ];
+  return reasons.length === 0 ? [] : [{ label: PRIVILEGED, reason: join(reasons) }];
+}
+
+function thirdPartyCheck({ summary, grantReasons }: Identity): CheckNotRun[] {
+  const open = summary.origin === "third_party" && summary.grants.privileged === 0;
+  if (!open || grantReasons.length === 0) return [];
+  return [{ label: THIRD_PARTY, reason: join(grantReasons) }];
+}
+
+/** What the coverage says of an identity. Undefined if Ilune cannot tell. */
+function describe(summaries: IdentitySummary[], loaded: Loaded) {
+  const [summary] = summaries as [IdentitySummary];
+  const source = loaded.sources.find((each) => each.id === summary.source_id);
+  const health = loaded.health.find((each) => each.id === summary.source_id);
+  const integration = loaded.integrations.find((each) => each.id === source?.integration);
+  const own = summaries.map((each) => each.source_id);
+  const gaps = grantGaps(loaded, own, []);
+  if (health === undefined || integration === undefined || gaps === undefined) return undefined;
+  const usageKnown = summaries.some((each) => each.usage.known);
+  const reads = readsUse(summary.kind, integration);
+  const identity: Identity = {
+    summary,
+    checks: new Set(summaries.flatMap((each) => each.issues.checks)),
+    usageKnown,
+    useGap: reads && !usageKnown ? unknownUseReason(health, integration, AIM) : undefined,
+    grantReasons: gapReasons(gaps),
+  };
+  return { identity, reads };
+}
+
+function identityChecks(summaries: IdentitySummary[], loaded: Loaded): CheckNotRun[] {
+  const described = describe(summaries, loaded);
+  if (described === undefined) return UNKNOWN;
+  const { identity, reads } = described;
+  const { summary, useGap } = identity;
+  const use = useGap === undefined ? [] : [{ label: USE, reason: useGap }];
+  if (KINDS_WITHOUT_GRANTS.has(summary.kind)) return use;
+  return [...use, ...(reads ? privilegedCheck(identity) : []), ...thirdPartyCheck(identity)];
+}
+
+/** A record the latest scan did not verify had none of its checks run again. */
+function unverifiedChecks(
+  summary: IdentitySummary,
+  loaded: Loaded,
+  unit: string | undefined,
+): CheckNotRun[] {
+  const health = loaded.health.find((each) => each.id === summary.source_id);
+  const integration = loaded.integrations.find((each) => each.id === health?.integration);
+  const areas = areasOf(health, integration);
+  const area = areas.find((each) => each.id === unit?.split("/")[0] && !each.read);
+  const reason =
+    area === undefined || integration === undefined
+      ? "The last scan did not verify this record."
+      : areaReason(area, areas, integration, AIM);
+  return [{ label: "All checks on this record", reason }];
+}
+
+/**
+ * The checks that did not run on an identity. The first summary is the one shown. `unit` is its
+ * record's coverage unit, where the page knows it. An absent record is not checked at all.
+ */
+export function checksNotRun(
+  summaries: IdentitySummary[],
+  loaded: Loaded,
+  unit?: string,
+): CheckNotRun[] {
+  const [summary] = summaries;
+  if (summary === undefined || summary.presence === "absent") return [];
+  if (summary.unverified) return unverifiedChecks(summary, loaded, unit);
+  if (layoutOf(summary.kind, summary.record_type) !== "identity") return [];
+  return identityChecks(summaries, loaded);
+}
+
+/** Undefined while the coverage loads. */
+export function useChecksNotRun() {
+  const loaded = useLoaded();
+  return useCallback(
+    (summaries: IdentitySummary[], unit?: string): CheckNotRun[] | undefined => {
+      if (loaded === undefined) return undefined;
+      if (loaded !== "failed") return checksNotRun(summaries, loaded, unit);
+      return summaries[0]?.presence === "absent" ? [] : UNKNOWN;
+    },
+    [loaded],
+  );
+}
