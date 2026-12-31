@@ -37,6 +37,8 @@ const entra = {
     },
   ],
 };
+/** The old setup form is Azure's. */
+const azureForm = { ...entra, id: "azure", display_name: "Microsoft Azure" };
 const github = { id: "github", display_name: "GitHub", version: "1.0.0", settings: [], units: [] };
 
 const tenant = {
@@ -118,7 +120,7 @@ function controlPlane(
       return { status: 200, body: deleted ? [] : [tenant, vault] };
     },
     "GET /scanners": { status: 200, body: [scanner] },
-    "GET /integrations": { status: 200, body: [github, entra] },
+    "GET /integrations": { status: 200, body: [github, entra, azureForm] },
     "GET /health": { status: 200, body: health },
     ...overrides,
   });
@@ -477,7 +479,7 @@ async function fillIn() {
 describe("Set up a source", () => {
   it("creates the source on the chosen scanner, then shows its entry", async () => {
     const plane = addPlane();
-    renderApp("/sources/new/entra", { controlPlane: plane });
+    renderApp("/sources/new/azure", { controlPlane: plane });
     await fillIn();
     expect(screen.getByText("Application.Read.All")).toBeVisible();
     expect(screen.getByText(/Create the source to get its entry/)).toBeVisible();
@@ -485,7 +487,7 @@ describe("Set up a source", () => {
     const post = plane.requests.find((r) => r.method === "POST");
     expect(await post?.json()).toEqual({
       name: "contoso.onmicrosoft.com",
-      integration: "entra",
+      integration: "azure",
       config: { tenant_id: "t-1" },
       environment: "production",
       scanner_id: SCANNER,
@@ -498,7 +500,7 @@ describe("Set up a source", () => {
 
   it("writes the entry again for another credential type", async () => {
     const plane = addPlane();
-    renderApp("/sources/new/entra", { controlPlane: plane });
+    renderApp("/sources/new/azure", { controlPlane: plane });
     await fillIn();
     await userEvent.click(screen.getByRole("button", { name: "Create source" }));
     await userEvent.selectOptions(
@@ -510,7 +512,7 @@ describe("Set up a source", () => {
   });
 
   it("waits for the name, every required setting and a scanner before creating", async () => {
-    renderApp("/sources/new/entra", { controlPlane: addPlane() });
+    renderApp("/sources/new/azure", { controlPlane: addPlane() });
     await screen.findByLabelText(/^Name/);
     const create = screen.getByRole("button", { name: "Create source" });
     expect(create).toBeDisabled();
@@ -523,7 +525,7 @@ describe("Set up a source", () => {
 
   it("leaves the scanner out when the source is for later", async () => {
     const plane = addPlane();
-    renderApp("/sources/new/entra", { controlPlane: plane });
+    renderApp("/sources/new/azure", { controlPlane: plane });
     await screen.findByLabelText(/^Name/);
     await userEvent.type(screen.getByLabelText(/^Name/), "contoso.onmicrosoft.com");
     await userEvent.type(screen.getByLabelText(/^Tenant ID/), "t-1");
@@ -537,7 +539,7 @@ describe("Set up a source", () => {
 
 describe("Set up a source's guidance", () => {
   it("says why Create is waiting", async () => {
-    renderApp("/sources/new/entra", { controlPlane: addPlane() });
+    renderApp("/sources/new/azure", { controlPlane: addPlane() });
     await screen.findByLabelText(/^Name/);
     expect(await screen.findByText(/and choose a scanner, first/)).toBeVisible();
   });
@@ -545,13 +547,13 @@ describe("Set up a source's guidance", () => {
 
 describe("Set up a source when something is missing", () => {
   it("tells a Viewer that adding a source needs the Operator role", async () => {
-    renderApp("/sources/new/entra", { controlPlane: controlPlane(viewer) });
+    renderApp("/sources/new/azure", { controlPlane: controlPlane(viewer) });
     expect(await screen.findByText(/needs the Operator role/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Create source" })).not.toBeInTheDocument();
   });
 
   it("keeps Create waiting when the scanners cannot be loaded", async () => {
-    renderApp("/sources/new/entra", {
+    renderApp("/sources/new/azure", {
       controlPlane: addPlane({
         "GET /scanners": { status: 500, body: { title: "Internal error", status: 500 } },
       }),
@@ -564,7 +566,7 @@ describe("Set up a source when something is missing", () => {
   });
 
   it("keeps the type picker and the last entry when another type fails", async () => {
-    renderApp("/sources/new/entra", {
+    renderApp("/sources/new/azure", {
       controlPlane: addPlane({
         "GET /sources/11111111-1111-4111-8111-111111111111/scanner-entry": (request) =>
           new URL(request.url).searchParams.has("credential_type")
@@ -591,7 +593,7 @@ describe("Set up a source when something is missing", () => {
   });
 
   it("says why the control plane refused the source", async () => {
-    renderApp("/sources/new/entra", {
+    renderApp("/sources/new/azure", {
       controlPlane: addPlane({
         "POST /sources": {
           status: 400,
@@ -611,7 +613,7 @@ describe("Set up a source when something is missing", () => {
   });
 
   it("says there is no scanner yet, and still lets the source be created", async () => {
-    renderApp("/sources/new/entra", {
+    renderApp("/sources/new/azure", {
       controlPlane: addPlane({ "GET /scanners": { status: 200, body: [] } }),
     });
     await screen.findByLabelText(/^Name/);
@@ -624,62 +626,15 @@ describe("Set up a source when something is missing", () => {
 
   it("lists each permission once, with every area it reads", async () => {
     const shared = {
-      ...entra,
+      ...azureForm,
       units: [...entra.units, { ...entra.units[0], id: "service_principals", required: true }],
     };
-    renderApp("/sources/new/entra", {
+    renderApp("/sources/new/azure", {
       controlPlane: addPlane({ "GET /integrations": { status: 200, body: [shared] } }),
     });
     await screen.findByLabelText(/^Name/);
     expect(screen.getAllByText("Application.Read.All")).toHaveLength(1);
     expect(screen.getByText("Applications, service principals")).toBeVisible();
-  });
-});
-
-describe("Set up a source: Entra permissions", () => {
-  it("says what each one adds", async () => {
-    const agentUsers = { ...entra.units[1], id: "agent_users", permissions: ["User.Read.All"] };
-    renderApp("/sources/new/entra", {
-      controlPlane: addPlane({
-        "GET /integrations": {
-          status: 200,
-          body: [{ ...entra, units: [...entra.units, agentUsers] }],
-        },
-      }),
-    });
-    await screen.findByLabelText(/^Name/);
-    expect(screen.getByText("User.ReadBasic.All").parentElement).toHaveTextContent(
-      "Optional" +
-        "Adds the names and email addresses of human owners, who otherwise show as object IDs. " +
-        "Not needed if you grant User.Read.All.",
-    );
-    expect(screen.getByText("User.Read.All").parentElement).toHaveTextContent(
-      "Agent users. Also covers User.ReadBasic.All, and adds whether each human owner's " +
-        "account is enabled or disabled.",
-    );
-  });
-
-  it("does not name a required area's permission again for an optional area", async () => {
-    const [applications, signIn] = entra.units;
-    const units = [
-      applications,
-      { ...signIn, permissions: ["AuditLog.Read.All", "Application.Read.All"] },
-      { ...signIn, id: "credential_activity" },
-    ];
-    renderApp("/sources/new/entra", {
-      controlPlane: addPlane({
-        "GET /integrations": { status: 200, body: [{ ...entra, units }] },
-      }),
-    });
-    await screen.findByLabelText(/^Name/);
-    expect(screen.getByText("AuditLog.Read.All").parentElement).toHaveTextContent(
-      "Optional" +
-        "Sign-in activity, credential activity. " +
-        "The tenant also needs Microsoft Entra ID P1 or P2.",
-    );
-    expect(screen.getByText(/Application\.Read\.All/).parentElement).toHaveTextContent(
-      "RequiredApplications",
-    );
   });
 });
 
@@ -691,7 +646,7 @@ describe("Set up a source the control plane refuses", () => {
     const tenantProblem =
       "tenant_id must be the tenant ID, a GUID such as 00000000-0000-0000-0000-000000000000, " +
       "not a domain name. The Microsoft Entra admin center shows it under Overview as Tenant ID";
-    renderApp("/sources/new/entra", {
+    renderApp("/sources/new/azure", {
       controlPlane: addPlane({
         "POST /sources": {
           status: 400,
@@ -719,7 +674,7 @@ describe("Set up a source the control plane refuses", () => {
   });
 
   it("keeps a problem that no field shows in the form's message", async () => {
-    renderApp("/sources/new/entra", {
+    renderApp("/sources/new/azure", {
       controlPlane: addPlane({
         "POST /sources": {
           status: 400,
@@ -749,7 +704,7 @@ describe("Set up a source the control plane refuses", () => {
 describe("Set up a source for a system that Ilune reads already", () => {
   it("shows the conflict on the setting, which its text does not start with", async () => {
     const taken = 'source "contoso" already covers this system';
-    renderApp("/sources/new/entra", {
+    renderApp("/sources/new/azure", {
       controlPlane: addPlane({
         "POST /sources": {
           status: 400,
@@ -824,7 +779,7 @@ describe("Add an Azure source the control plane refuses", () => {
 
 describe("while a request is on its way", () => {
   it("locks the draft while the source is created", async () => {
-    renderApp("/sources/new/entra", { controlPlane: addPlane({ "POST /sources": never }) });
+    renderApp("/sources/new/azure", { controlPlane: addPlane({ "POST /sources": never }) });
     await fillIn();
     await userEvent.click(screen.getByRole("button", { name: "Create source" }));
     expect(await screen.findByRole("button", { name: "Creating…" })).toBeDisabled();
@@ -928,7 +883,7 @@ const posts = (plane: ReturnType<typeof fakeControlPlane>) =>
 describe("a second click", () => {
   it("creates one source however fast Create is clicked", async () => {
     const plane = addPlane({ "POST /sources": never });
-    renderApp("/sources/new/entra", { controlPlane: plane });
+    renderApp("/sources/new/azure", { controlPlane: plane });
     await fillIn();
     await userEvent.dblClick(screen.getByRole("button", { name: "Create source" }));
     await screen.findByRole("button", { name: "Creating…" });
@@ -1007,7 +962,7 @@ function deferred<T>() {
 describe("while another credential type is written", () => {
   it("says the entry shown is the previous type's and offers no Copy", async () => {
     const slow = deferred<{ status: number; body: unknown }>();
-    renderApp("/sources/new/entra", {
+    renderApp("/sources/new/azure", {
       controlPlane: addPlane({
         "GET /sources/11111111-1111-4111-8111-111111111111/scanner-entry": (request) =>
           new URL(request.url).searchParams.has("credential_type")
@@ -1071,7 +1026,7 @@ describe("a purge in progress", () => {
 
 describe("Set up a source's loading and choices", () => {
   it("says the integrations are loading", async () => {
-    renderApp("/sources/new/entra", { controlPlane: addPlane({ "GET /integrations": never }) });
+    renderApp("/sources/new/azure", { controlPlane: addPlane({ "GET /integrations": never }) });
     expect(await screen.findByText("Loading the integrations…")).toBeVisible();
   });
 });

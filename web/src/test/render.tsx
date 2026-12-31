@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
-import { Outlet, RouterProvider, createMemoryRouter } from "react-router";
+import { type InitialEntry, Outlet, RouterProvider, createMemoryRouter } from "react-router";
 import { vi } from "vitest";
 
 import { createApi } from "@/api/client";
@@ -45,7 +45,7 @@ export function fakeSession(overrides: Partial<Session> = {}): Session {
 
 /** Renders the app at a path with a fake session and control plane. */
 export function renderApp(
-  path: string,
+  path: InitialEntry,
   options: { session?: Session; controlPlane: ReturnType<typeof fakeControlPlane> },
 ) {
   const session = options.session ?? fakeSession();

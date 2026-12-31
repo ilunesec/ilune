@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import type { components } from "@/api/schema";
 import { useIntegrations } from "@/identities/queries";
-import { SetupPage } from "@/setup/SetupPage";
+import { IntegrationsPending, SetupPage } from "@/setup/SetupPage";
 import { SourceMark } from "@/shell/SourceMark";
 import { AVAILABLE_SOURCES } from "@/sources/vocabulary";
 
@@ -60,14 +60,9 @@ function Sources({ integrations }: { integrations: Integration[] }) {
 
 function Choices() {
   const integrations = useIntegrations();
-  if (integrations.isError) {
-    return (
-      <p className="problem" role="alert">
-        Ilune could not load the integrations: {integrations.error.message}
-      </p>
-    );
+  if (integrations.data === undefined) {
+    return <IntegrationsPending integrations={integrations} />;
   }
-  if (integrations.isPending) return <p className="nogap">Loading the integrations…</p>;
   if (integrations.data.length === 0) {
     return (
       <p className="note">This control plane has no integrations, so no source can be added.</p>
