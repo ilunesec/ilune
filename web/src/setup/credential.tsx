@@ -1,4 +1,4 @@
-import { CopyButton } from "@/identity/parts";
+import { Command } from "@/setup/Command";
 import { isSourceName } from "@/setup/rules";
 
 export type Method = "client_certificate" | "workload_identity" | "client_secret";
@@ -88,10 +88,7 @@ function CertificateSteps({ name }: { name: string }) {
     <>
       <li>
         On your computer, run the following commands to create a certificate.
-        <div className="code">
-          <pre>{commands}</pre>
-          <CopyButton value={commands} />
-        </div>
+        <Command text={commands} />
       </li>
       <li>
         Under <strong>Certificates &amp; secrets</strong> &gt; <strong>Certificates</strong>, select{" "}

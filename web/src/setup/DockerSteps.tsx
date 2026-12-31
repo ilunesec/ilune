@@ -1,5 +1,6 @@
 import { saveFile } from "@/app/saveFile";
 import { CopyButton } from "@/identity/parts";
+import { Command } from "@/setup/Command";
 import { docsOf } from "@/setup/credential";
 
 const START = "./deploy/scanner/start.sh ~/ilune.yaml";
@@ -135,10 +136,7 @@ export function DockerSteps(props: FileProps) {
       <li>
         <h2>Start the scanner</h2>
         <p>On the Ilune server, run this command in the folder that you installed Ilune from.</p>
-        <div className="code">
-          <pre>{START}</pre>
-          <CopyButton value={START} />
-        </div>
+        <Command text={START} />
         <Questions {...props} />
         {props.ranBefore ? <RanBefore /> : null}
         {certificate === undefined ? null : (

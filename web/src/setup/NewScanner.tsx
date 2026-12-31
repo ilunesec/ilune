@@ -6,13 +6,18 @@ import { useServices } from "@/app/context";
 import type { useAddScanner } from "@/scans/queries";
 import type { ConnectState } from "@/setup/ConnectPage";
 import { type Method, Methods, docsOf } from "@/setup/credential";
-import { DockerSteps, FileBox } from "@/setup/DockerSteps";
+import { DockerSteps } from "@/setup/DockerSteps";
+import { PipelineSteps } from "@/setup/PipelineSteps";
+import { ServerSteps } from "@/setup/ServerSteps";
 import {
   type Place,
   TOKEN_VARIABLE,
   certificateName,
   certificatePath,
+  certificateSecret,
+  entryKey,
   isLoopback,
+  parseAddress,
   scannerFile,
 } from "@/setup/file";
 import { isGuid } from "@/setup/rules";
@@ -26,8 +31,6 @@ const PLACES: readonly { id: Place; title: string }[] = [
   { id: "server", title: "On another server" },
   { id: "ci", title: "In a CI/CD pipeline" },
 ];
-
-const DOCS = "https://github.com/ilunesec/ilune/blob/main/docs/get-started";
 
 /** Federation needs a platform that can vouch for the scanner, which only a pipeline has here. */
 function Places(props: {
@@ -96,36 +99,27 @@ function Credential(props: {
   );
 }
 
-/** A server or a pipeline: the file, and where the documentation goes on. */
-function Elsewhere(props: { place: Place; address: string; file: string }) {
-  const { address } = props;
-  const [page, title] =
-    props.place === "ci"
-      ? ["pipeline.md", "Scan from a pipeline"]
-      : ["install.md", "Install the ilune command"];
+/** The address that a scanner elsewhere can reach Ilune at. */
+function AddressField(props: {
+  value: string;
+  problem: string | undefined;
+  onChange: (value: string) => void;
+}) {
   return (
-    <>
-      <p>Give the scanner this file. It holds no secrets.</p>
-      {isLoopback(address) ? (
-        <p className="note">
-          <strong>Change the address.</strong> {address} works only on this computer. Set{" "}
-          <code>server.url</code> to the address that the scanner can reach Ilune at. It must start
-          with <code>https</code>.
-        </p>
-      ) : null}
-      {!isLoopback(address) && address.startsWith("http:") ? (
-        <p className="note">
-          <strong>Use HTTPS.</strong> The scanner sends its token to {address}, so it refuses an
-          address without encryption. Set <code>server.url</code> to an <code>https</code> address.
-        </p>
-      ) : null}
-      <FileBox file={props.file} />
-      <p>
-        <a href={`${DOCS}/${page}`} target="_blank" rel="noopener noreferrer">
-          {title}
-        </a>
-      </p>
-    </>
+    <div className="form">
+      <label>
+        Address of Ilune
+        <small>The address that the scanner can reach, such as https://ilune.example.com.</small>
+        <input
+          type="url"
+          value={props.value}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => props.onChange(event.currentTarget.value)}
+        />
+      </label>
+      {props.problem === undefined ? null : <p className="form-error">{props.problem}</p>}
+    </div>
   );
 }
 
@@ -146,11 +140,11 @@ function Steps(props: {
   place: Place;
   method: Method;
   clientId: string;
+  /** The address for a server or a pipeline, if it is one. */
+  address: string | undefined;
   ranBefore: boolean;
 }) {
-  const { source, place } = props;
-  const { apiBase } = useServices().config;
-  const address = apiBase || window.location.origin;
+  const { source, place, address } = props;
   const { entry, certificate } = useEntry(source, place, props.method, props.clientId);
   if (entry.isError) {
     return (
@@ -163,17 +157,60 @@ function Steps(props: {
   if (entry.data === undefined || entry.isPlaceholderData) {
     return <p className="nogap">Writing the file…</p>;
   }
-  const file = scannerFile(place, address, entry.data.entry);
-  if (place !== "docker") return <Elsewhere place={place} address={address} file={file} />;
+  const { entry: text, secret_env: secretEnv } = entry.data;
+  if (place === "docker") {
+    return (
+      <DockerSteps
+        file={scannerFile(place, "", text)}
+        certificate={certificate}
+        secretEnv={secretEnv}
+        integration={source.integration}
+        ranBefore={props.ranBefore}
+      />
+    );
+  }
+  if (address === undefined) {
+    return <p className="note">Enter the address of Ilune to get the scanner&apos;s file.</p>;
+  }
+  const file = scannerFile(place, address, text);
+  if (place === "server") {
+    return <ServerSteps file={file} certificate={certificate} secretEnv={secretEnv} />;
+  }
   return (
-    <DockerSteps
+    <PipelineSteps
       file={file}
-      certificate={certificate}
-      secretEnv={entry.data.secret_env}
-      integration={source.integration}
-      ranBefore={props.ranBefore}
+      source={entryKey(text)}
+      certificate={
+        certificate === undefined
+          ? undefined
+          : { file: certificate, secret: certificateSecret(source) }
+      }
+      secretEnv={secretEnv}
+      federated={props.method === "workload_identity"}
     />
   );
+}
+
+const isSecure = (address: string) => address.startsWith("https:");
+
+/** Why no file is written for the address that was typed. */
+function problemWith(typed: string, parsed: string | undefined, local: boolean) {
+  if (local) return "localhost and 127.0.0.1 work only on the computer that runs Ilune.";
+  if (typed === "") return undefined;
+  if (parsed === undefined) return "Start the address with https://, with no user name or query.";
+  if (isSecure(parsed)) return undefined;
+  return "Start the address with https://. The scanner sends its token to this address.";
+}
+
+/** The address as the browser has it, unless a scanner elsewhere cannot use that one. */
+function useAddress() {
+  const { apiBase } = useServices().config;
+  const own = apiBase || window.location.origin;
+  const [typed, setTyped] = useState(isSecure(own) && !isLoopback(own) ? own : "");
+  const parsed = parseAddress(typed.trim());
+  const local = parsed !== undefined && isLoopback(parsed);
+  const address = local || parsed === undefined || !isSecure(parsed) ? undefined : parsed;
+  return { typed, setTyped, address, problem: problemWith(typed.trim(), parsed, local) };
 }
 
 /** What the setup form handed over, or else what the person gives here. */
@@ -197,6 +234,7 @@ export function NewScanner(props: {
   const { source } = props;
   const { asked, method, setMethod, clientId, setClientId } = useCredential();
   const [picked, setPicked] = useState<Place>("docker");
+  const { typed, setTyped, problem, address } = useAddress();
   const federated = method === "workload_identity";
   const place = federated ? "ci" : picked;
   const id = clientId.trim();
@@ -224,12 +262,16 @@ export function NewScanner(props: {
         </p>
       ) : null}
       <TokenBox source={source} add={props.add} existing={props.existing} />
+      {place === "docker" ? null : (
+        <AddressField value={typed} problem={problem} onChange={setTyped} />
+      )}
       {isGuid(id) ? (
         <Steps
           source={source}
           place={place}
           method={method}
           clientId={id}
+          address={address}
           ranBefore={props.ranBefore}
         />
       ) : (

@@ -221,6 +221,12 @@
   overflow-wrap: anywhere;
 }
 
+.do h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .asks {
   margin: 8px 0;
   padding-left: 20px;
