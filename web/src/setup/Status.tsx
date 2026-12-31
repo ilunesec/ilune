@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import type { components } from "@/api/schema";
 import { useIntegrations } from "@/identities/queries";
+import { integrationLabel } from "@/identities/vocabulary";
 import { Command } from "@/setup/Command";
 import { SCRIPT } from "@/setup/DockerSteps";
 import type { Method } from "@/setup/credential";
@@ -58,11 +59,13 @@ function useOwnRuns({ source, scanner, shared }: Watched) {
 export function useOutcome(watched: Watched) {
   const { source, scanner, place, shared } = watched;
   const { list, finished, error } = useOwnRuns(watched);
-  useScanners({ watching: scanner !== undefined && !finished });
   const outcome =
     scanner === undefined || list === undefined
       ? undefined
       : outcomeOf({ scanner, source: source.id, runs: list, pipeline: place === "ci", shared });
+  // The page says no more about a shared source than that the sign-in works.
+  const settled = finished || (shared && outcome?.kind === "signed_in");
+  useScanners({ watching: scanner !== undefined && !settled });
   return { outcome, error };
 }
 
@@ -94,12 +97,12 @@ function Notice(props: { title: string; tone?: "warn" | "good"; children: ReactN
 /** The name that the person knows the source's kind by. */
 export function useProduct(integration: string): string {
   const found = useIntegrations().data?.find((one) => one.id === integration);
-  return found?.display_name ?? "the source";
+  return found?.display_name ?? integrationLabel(integration);
 }
 
 /** How to read the whole error, which a scanner never sends to Ilune. */
 function FullError({ source, place }: { source: Source; place: Place }) {
-  const entry = useScannerEntry(source.id, undefined);
+  const entry = useScannerEntry(place === "ci" ? undefined : source.id, undefined);
   const key = entry.data === undefined ? "<source>" : entryKey(entry.data.entry);
   const check =
     place === "docker"

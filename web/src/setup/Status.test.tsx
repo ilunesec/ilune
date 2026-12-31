@@ -1,4 +1,5 @@
 import { act, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeControlPlane, renderApp } from "@/test/render";
@@ -392,8 +393,9 @@ describe("while the page is open", () => {
   });
 
   it("keeps the place in the address", async () => {
-    const { router } = open({}, "server");
+    const { router } = open({});
     await title("Waiting for the scanner to start");
+    await userEvent.click(screen.getByRole("radio", { name: "On another server" }));
     expect(router.state.location.search).toBe(`?scanner=${SCANNER}&place=server`);
   });
 });

@@ -37,10 +37,12 @@ function Places(props: {
   integration: string;
   federated: boolean;
   place: Place;
+  /** Held while the scanner is created, because both write to the page's address. */
+  locked: boolean;
   onChange: (place: Place) => void;
 }) {
   return (
-    <fieldset className="choose">
+    <fieldset className="choose" disabled={props.locked}>
       <legend>Where will the scanner run?</legend>
       {PLACES.map((one) => (
         <label key={one.id}>
@@ -272,6 +274,7 @@ export function NewScanner(props: {
         integration={source.integration}
         federated={federated}
         place={place}
+        locked={props.add.isPending}
         onChange={pick}
       />
       {place === "docker" && props.ranBefore ? (
