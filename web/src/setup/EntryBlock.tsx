@@ -1,52 +1,7 @@
 import { useState } from "react";
 
-import type { components } from "@/api/schema";
 import { CopyButton } from "@/identity/parts";
 import { type Source, useScannerEntry } from "@/sources/queries";
-import { PERMISSION_NOTES, areaList } from "@/sources/vocabulary";
-
-type Integration = components["schemas"]["Integration"];
-
-/**
- * A permission or set of permissions, with every area it reads. It is required if any of those
- * areas is.
- */
-interface Grant {
-  permissions: string;
-  required: boolean;
-  areas: string[];
-}
-
-function grantsOf(integration: Integration): Grant[] {
-  const grants = new Map<string, Grant>();
-  for (const unit of integration.units) {
-    if (unit.permissions.length === 0) continue;
-    const permissions = unit.permissions.join(", ");
-    const grant = grants.get(permissions) ?? { permissions, required: false, areas: [] };
-    grant.required ||= unit.required;
-    grant.areas.push(unit.id);
-    grants.set(permissions, grant);
-  }
-  return [...grants.values()].toSorted((a, b) => Number(b.required) - Number(a.required));
-}
-
-function Permissions({ integration }: { integration: Integration }) {
-  return (
-    <div className="perms">
-      {grantsOf(integration).map((grant) => (
-        <div key={grant.permissions} className="perm">
-          <strong>{grant.permissions}</strong>
-          <span className="muted">{grant.required ? "Required" : "Optional"}</span>
-          <small>
-            {[areaList(integration.id, grant.areas), PERMISSION_NOTES[grant.permissions]]
-              .filter(Boolean)
-              .join(". ")}
-          </small>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /**
  * The entry to copy. While the entry for another type is being written, or if that failed, the
@@ -137,29 +92,5 @@ export function EntryBlock(props: {
         restart the scanner: it reads its file only when it starts.
       </p>
     </>
-  );
-}
-
-export function PasteStep(props: { integration: Integration; created: Source | undefined }) {
-  const { integration, created } = props;
-  return (
-    <li>
-      <h2>Give the scanner access and paste its entry</h2>
-      <p className="nogap">
-        Give the scanner&apos;s identity these read-only permissions in {integration.display_name}:
-      </p>
-      <Permissions integration={integration} />
-      {created === undefined ? (
-        <p className="muted">Create the source to get its entry for the scanner.</p>
-      ) : (
-        <>
-          <p className="nogap">
-            Add this entry under <code>sources:</code> in the scanner&apos;s <code>ilune.yaml</code>
-            . It names where the credential comes from, never the credential itself.
-          </p>
-          <EntryBlock source={created} />
-        </>
-      )}
-    </li>
   );
 }
