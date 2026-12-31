@@ -38,6 +38,18 @@ PrivateTmp=yes
 [Install]
 WantedBy=multi-user.target`;
 
+/** For a scanner that is set up already, in one of the two ways that this page offers. */
+export function RestartOnServer() {
+  return (
+    <>
+      <p>If it runs as a service, run:</p>
+      <Command text="sudo systemctl restart ilune-scanner" />
+      <p>If it runs in a terminal, stop it there, and then run:</p>
+      <Command text={RUN} />
+    </>
+  );
+}
+
 /** The commands that the person runs as an administrator, on their own server. */
 function copyFiles(certificate: string | undefined): string {
   const own = "sudo install -m 600 -o ilune";

@@ -12,7 +12,7 @@ import {
   indented,
 } from "@/setup/file";
 import { PipelineSteps } from "@/setup/PipelineSteps";
-import { RUN, save } from "@/setup/ServerSteps";
+import { RestartOnServer, save } from "@/setup/ServerSteps";
 import { type Scanner, useScannerEntry } from "@/sources/queries";
 
 type Source = components["schemas"]["Source"];
@@ -100,10 +100,7 @@ function Server({ entry, certificate, secretEnv }: Steps) {
       )}
       <li>
         <h2>Restart the scanner</h2>
-        <p>In a terminal, stop it, and then run:</p>
-        <Command text={RUN} />
-        <p>If it runs as a service, run:</p>
-        <Command text="sudo systemctl restart ilune-scanner" />
+        <RestartOnServer />
       </li>
     </ol>
   );

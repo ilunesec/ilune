@@ -9,7 +9,7 @@ import { SCRIPT } from "@/setup/DockerSteps";
 import type { Method } from "@/setup/credential";
 import { type Place, certificateName, entryKey } from "@/setup/file";
 import { type Outcome, type Run, isComplete, outcomeOf, ownRuns, unread } from "@/setup/outcome";
-import { RUN, Service, save } from "@/setup/ServerSteps";
+import { RUN, RestartOnServer, Service, save } from "@/setup/ServerSteps";
 import { CheckIcon } from "@/shell/icons";
 import { type Scanner, useLatestRuns, useScannerEntry, useScanners } from "@/sources/queries";
 import { SIGN_IN_LICENCE, areaLabel, reasonText, scheduleLabel } from "@/sources/vocabulary";
@@ -181,14 +181,8 @@ function Restart({ place, existing = false }: { place: Place; existing?: boolean
   if (place === "server") {
     return (
       <>
-        <p>Then restart the scanner:</p>
-        <Command text={RUN} />
-        {existing ? (
-          <>
-            <p>If it runs as a service, run:</p>
-            <Command text="sudo systemctl restart ilune-scanner" />
-          </>
-        ) : null}
+        <p>Then restart the scanner{existing ? "." : ":"}</p>
+        {existing ? <RestartOnServer /> : <Command text={RUN} />}
       </>
     );
   }

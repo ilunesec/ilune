@@ -282,6 +282,9 @@ describe("the result of a scanner that exists", () => {
     expect(check).toContain("--source contoso");
     expect(check).not.toContain("cd ~/ilune-scanner");
     expect(commands()).toContain("sudo systemctl restart ilune-scanner");
+    expect(
+      screen.getAllByText("If it runs in a terminal, stop it there, and then run:"),
+    ).not.toHaveLength(0);
   });
 
   it("remembers the newest run when it adds the source", async () => {
