@@ -53,12 +53,12 @@ export function SeverityLabel({ severity }: { severity: Severity }) {
 }
 
 /** Copies a value. If the browser refuses, it asks the reader to select and copy it. */
-export function CopyButton({ value }: { value: string }) {
+export function CopyButton({ value, className = "copy" }: { value: string; className?: string }) {
   const [label, setLabel] = useState("Copy");
   return (
     <button
       type="button"
-      className="copy"
+      className={className}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeControlPlane, renderApp } from "@/test/render";
 
@@ -73,6 +73,38 @@ const fileText = async () =>
   (await screen.findByText(/^server:/, { selector: "pre" })).textContent ?? "";
 const createToken = () => userEvent.click(screen.getByRole("button", { name: "Create token" }));
 
+let saved: Blob[] = [];
+let savedAs: string[] = [];
+
+// jsdom has no object URLs, so fake the browser's to see what the page saves.
+beforeEach(() => {
+  saved = [];
+  savedAs = [];
+  Object.assign(URL, {
+    createObjectURL: (file: Blob) => {
+      saved.push(file);
+      return "blob:ilune";
+    },
+    revokeObjectURL: () => undefined,
+  });
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    savedAs.push(this.download);
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(URL, "createObjectURL");
+  Reflect.deleteProperty(URL, "revokeObjectURL");
+});
+
+async function download(): Promise<string> {
+  await userEvent.click(screen.getByRole("button", { name: "Download" }));
+  return (await saved.at(-1)?.text()) ?? "";
+}
+
 describe("a new scanner's token", () => {
   it("is not created before the click", async () => {
     const control = plane();
@@ -90,7 +122,9 @@ describe("a new scanner's token", () => {
     expect(await screen.findByLabelText("Token, hidden")).not.toHaveTextContent(TOKEN);
     expect(screen.queryByText(TOKEN)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Show" }));
-    expect(screen.getByText(TOKEN)).toBeVisible();
+    const row = screen.getByText(TOKEN).parentElement as HTMLElement;
+    expect(within(row).getByRole("button", { name: "Hide" })).toBeVisible();
+    expect(within(row).getByRole("button", { name: "Copy" })).toHaveClass("btn", "primary");
     const post = control.requests.find((request) => request.method === "POST");
     expect(await post?.json()).toEqual({
       name: "contoso prod-scanner",
@@ -113,8 +147,7 @@ describe("a new scanner's token", () => {
     expect(control.requests.map((request) => request.url).join()).not.toContain(TOKEN);
     expect(await fileText()).toContain('token: "${ILUNE_TOKEN}"');
     expect(await fileText()).not.toContain(TOKEN);
-    const download = screen.getByRole("link", { name: "Download" });
-    expect(decodeURIComponent(download.getAttribute("href") ?? "")).not.toContain(TOKEN);
+    expect(await download()).not.toContain(TOKEN);
   });
 
   it("is gone from the cache and the page after leaving it", async () => {
@@ -191,12 +224,42 @@ describe("where a new scanner runs", () => {
       "Where will the scanner run?In Docker, with IluneOn another serverIn a CI/CD pipeline",
     );
     expect(within(places).getByRole("radio", { name: "In Docker, with Ilune" })).toBeChecked();
-    expect(screen.getByText(/Only one scanner can run in Docker with Ilune/)).toBeVisible();
-    // Enter would keep the other scanner's token.
+  });
+
+  it("says nothing about another scanner when the workspace has none", async () => {
+    renderApp(setUpWith("client_certificate"), { controlPlane: plane() });
+    await screen.findByLabelText("Scanner name");
+    await createToken();
+    await screen.findByLabelText("Token, hidden");
+    await fileText();
+    // Nor about the scanner that this page has just created.
+    expect(screen.queryByText(/Only one scanner can run/)).toBeNull();
+    expect(screen.queryByText("If a scanner ran here before")).toBeNull();
+  });
+
+  it("warns that the Docker steps replace a scanner there, once one exists", async () => {
+    const other = { ...scanner, id: "55555555-5555-4555-8555-555555555555", name: "older" };
+    renderApp(setUpWith("client_certificate"), {
+      controlPlane: plane({ "GET /scanners": { status: 200, body: [other] } }),
+    });
+    await userEvent.click(await screen.findByRole("radio", { name: "A new scanner" }));
+    await fileText();
+    expect(screen.getByText(/Only one scanner can run in Docker with Ilune/).textContent).toBe(
+      "Only one scanner can run in Docker with Ilune. If one runs there already, these steps " +
+        "replace it.",
+    );
+    const section = screen.getByText("If a scanner ran here before").closest("details");
+    expect(section).not.toHaveAttribute("open");
     expect(
-      screen.getByText("Scanner token is saved. Press Enter to keep it, or paste a new one:")
-        .parentElement,
-    ).toHaveTextContent("paste the new token");
+      within(section as HTMLElement)
+        .getAllByRole("listitem", { hidden: true })
+        .map((one) => one.textContent),
+    ).toEqual([
+      "deploy/scanner/ilune.yaml is different from that file. Replace it? [y/N] Enter y. " +
+        "This replaces that scanner.",
+      "Scanner token is saved. Press Enter to keep it, or paste a new one: Paste the new token " +
+        "from the top of this page.",
+    ]);
   });
 
   it("gives the Docker file, which works unchanged, and the script's questions", async () => {
@@ -207,15 +270,18 @@ describe("where a new scanner runs", () => {
     expect(file).toContain(`client_id=${CLIENT}`);
     expect(file).toContain('sources:\n  contoso:\n    asked: "');
     expect(screen.getByText("./deploy/scanner/start.sh ~/ilune.yaml")).toBeVisible();
-    expect(screen.getByText("Scanner token:")).toBeVisible();
+    const questions = screen.getByText("The script asks:").nextElementSibling as HTMLElement;
     expect(
-      screen.getByText("Where is the file for certificate_file (contoso-prod.pem)?"),
-    ).toBeVisible();
-    expect(screen.getByText("Scanner token:").closest("p")).toHaveTextContent("~/contoso-prod.pem");
-    expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute(
-      "download",
-      "ilune.yaml",
-    );
+      within(questions)
+        .getAllByRole("listitem")
+        .map((one) => one.textContent),
+    ).toEqual([
+      "Scanner token: Paste the token from the top of this page. It stays hidden.",
+      "Where is the file for certificate_file (contoso-prod.pem)? Enter ~/contoso-prod.pem.",
+    ]);
+    expect(await download()).toBe(file);
+    expect(savedAs).toEqual(["ilune.yaml"]);
+    expect(saved.at(-1)?.type).toBe("text/yaml");
   });
 
   it("names the variable that the script asks a client secret for", async () => {

@@ -2,6 +2,7 @@ import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 
 import { unwrap } from "@/api/client";
 import { useServices } from "@/app/context";
+import { saveFile } from "@/app/saveFile";
 import type { ExpiryWindow, ReportName } from "@/reports/sections";
 
 /**
@@ -34,20 +35,6 @@ export function useReportTables(names: ReportName[], paramsOf: (name: ReportName
         ),
     })),
   });
-}
-
-/** Some browsers read a downloaded file's address after the click returns, so keep it this long. */
-const KEEP_FILE_MS = 60_000;
-
-function saveFile(file: Blob, filename: string) {
-  const address = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = address;
-  link.download = filename;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(address), KEEP_FILE_MS);
 }
 
 /** A report's file name, dated so downloads on different days do not overwrite each other. */

@@ -64,8 +64,8 @@ jobs:
       - id: files
         name: Find whether the site changed
         run: |
-          if ! git diff --quiet HEAD^1 HEAD -- docs zensical.toml tools/docs \
-            .github/workflows/pr.yml; then
+          if ! git diff --quiet HEAD^1 HEAD -- website docs zensical.toml tools/docs \
+            .github/workflows/pr.yml .github/workflows/website.yml; then
             echo "site=true" >>"$GITHUB_OUTPUT"
           fi
       # No cache, because a cache that one pull request wrote could give another a different build.
@@ -82,5 +82,8 @@ jobs:
         name: Check the navigation
         run: uv run --no-build --locked --project tools/docs python -I tools/docs/check_nav.py zensical.toml
       - if: steps.files.outputs.site == 'true'
-        name: Build the site
+        name: Build the docs
         run: uv run --no-build --locked --project tools/docs zensical build --strict
+      - if: steps.files.outputs.site == 'true'
+        name: Put the website together and check its links and hosts
+        run: uv run --no-build --locked --project tools/docs python -I tools/docs/assemble_site.py

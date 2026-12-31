@@ -1,3 +1,4 @@
+import { saveFile } from "@/app/saveFile";
 import { CopyButton } from "@/identity/parts";
 import { Command } from "@/setup/Command";
 import { docsOf } from "@/setup/credential";
@@ -13,6 +14,8 @@ export interface FileProps {
   /** The variable that holds the client secret, for a client secret. */
   secretEnv: string | undefined;
   integration: string;
+  /** Whether the workspace has a scanner already, which may be the one in Docker. */
+  ranBefore: boolean;
 }
 
 /** The file to copy or download. It holds no secret. */
@@ -22,38 +25,60 @@ export function FileBox({ file }: { file: string }) {
       <pre>{file}</pre>
       <span className="copy pair">
         <CopyButton value={file} />
-        <a
+        <button
+          type="button"
           className="btn"
-          download="ilune.yaml"
-          href={`data:text/yaml;charset=utf-8,${encodeURIComponent(file)}`}
+          onClick={() => saveFile(new Blob([file], { type: "text/yaml" }), "ilune.yaml")}
         >
           Download
-        </a>
+        </button>
       </span>
     </div>
   );
 }
 
-/** What start.sh asks, in its own words. */
+/** What start.sh asks, in its own words, and what to enter. */
 function Questions({ certificate, secretEnv }: FileProps) {
   return (
-    <p>
-      When the script asks <code>Scanner token:</code>, paste the token from the top of this page.
-      {secretEnv === undefined ? null : (
-        <>
-          {" "}
-          When it asks <code>{secretEnv}:</code>, paste the client secret from Microsoft Entra ID.
-          Both stay hidden.
-        </>
-      )}
-      {certificate === undefined ? null : (
-        <>
-          {" "}
-          When it asks <code>Where is the file for certificate_file ({certificate})?</code>, enter{" "}
-          <code>~/{certificate}</code>. The token stays hidden.
-        </>
-      )}
-    </p>
+    <>
+      <p>The script asks:</p>
+      <ul className="asks">
+        <li>
+          <code>Scanner token:</code> Paste the token from the top of this page. It stays hidden.
+        </li>
+        {secretEnv === undefined ? null : (
+          <li>
+            <code>{secretEnv}:</code> Paste the client secret from Microsoft Entra ID. It stays
+            hidden.
+          </li>
+        )}
+        {certificate === undefined ? null : (
+          <li>
+            <code>Where is the file for certificate_file ({certificate})?</code> Enter{" "}
+            <code>~/{certificate}</code>.
+          </li>
+        )}
+      </ul>
+    </>
+  );
+}
+
+/** What start.sh asks only when it finds what an earlier scanner left. */
+function RanBefore() {
+  return (
+    <details>
+      <summary>If a scanner ran here before</summary>
+      <ul className="asks">
+        <li>
+          <code>deploy/scanner/ilune.yaml is different from that file. Replace it? [y/N]</code>{" "}
+          Enter <code>y</code>. This replaces that scanner.
+        </li>
+        <li>
+          <code>Scanner token is saved. Press Enter to keep it, or paste a new one:</code> Paste the
+          new token from the top of this page.
+        </li>
+      </ul>
+    </details>
   );
 }
 
@@ -113,6 +138,7 @@ export function DockerSteps(props: FileProps) {
         <p>On the Ilune server, run this command in the folder that you installed Ilune from.</p>
         <Command text={START} />
         <Questions {...props} />
+        {props.ranBefore ? <RanBefore /> : null}
         {certificate === undefined ? null : (
           <p>
             The scanner now has its own copy of the certificate. Delete <code>{certificate}</code>{" "}

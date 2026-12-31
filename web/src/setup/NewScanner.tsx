@@ -100,7 +100,7 @@ function Credential(props: {
 }
 
 /** The address that a scanner elsewhere can reach Ilune at. */
-function AddressField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function AddressField(props: { value: string; local: boolean; onChange: (value: string) => void }) {
   return (
     <div className="form">
       <label>
@@ -111,12 +111,17 @@ function AddressField({ value, onChange }: { value: string; onChange: (value: st
         </small>
         <input
           type="url"
-          value={value}
+          value={props.value}
           autoComplete="off"
           spellCheck={false}
-          onChange={(event) => onChange(event.currentTarget.value)}
+          onChange={(event) => props.onChange(event.currentTarget.value)}
         />
       </label>
+      {props.local ? (
+        <p className="form-error">
+          localhost and 127.0.0.1 work only on the computer that runs Ilune.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -140,6 +145,7 @@ function Steps(props: {
   clientId: string;
   /** The address for a server or a pipeline, if it is one. */
   address: string | undefined;
+  ranBefore: boolean;
 }) {
   const { source, place, address } = props;
   const { entry, certificate } = useEntry(source, place, props.method, props.clientId);
@@ -162,6 +168,7 @@ function Steps(props: {
         certificate={certificate}
         secretEnv={secretEnv}
         integration={source.integration}
+        ranBefore={props.ranBefore}
       />
     );
   }
@@ -192,7 +199,9 @@ function useAddress() {
   const { apiBase } = useServices().config;
   const own = apiBase || window.location.origin;
   const [typed, setTyped] = useState(isLoopback(own) ? "" : own);
-  return { typed, setTyped, address: parseAddress(typed.trim()) };
+  const parsed = parseAddress(typed.trim());
+  const local = parsed !== undefined && isLoopback(parsed);
+  return { typed, setTyped, local, address: local ? undefined : parsed };
 }
 
 /** What the setup form handed over, or else what the person gives here. */
@@ -210,11 +219,13 @@ export function NewScanner(props: {
   source: Source;
   add: ReturnType<typeof useAddScanner>;
   existing: Scanner | undefined;
+  /** Whether the workspace has a scanner besides the one that this page creates. */
+  ranBefore: boolean;
 }) {
   const { source } = props;
   const { asked, method, setMethod, clientId, setClientId } = useCredential();
   const [picked, setPicked] = useState<Place>("docker");
-  const { typed, setTyped, address } = useAddress();
+  const { typed, setTyped, local, address } = useAddress();
   const federated = method === "workload_identity";
   const place = federated ? "ci" : picked;
   const id = clientId.trim();
@@ -235,20 +246,23 @@ export function NewScanner(props: {
         place={place}
         onChange={setPicked}
       />
-      {place === "docker" ? (
+      {place === "docker" && props.ranBefore ? (
         <p className="note">
           Only one scanner can run in Docker with Ilune. If one runs there already, these steps
-          replace its file. If the script asks{" "}
-          <code>deploy/scanner/ilune.yaml is different from that file. Replace it? [y/N]</code>,
-          answering <code>y</code> replaces that scanner. If it asks{" "}
-          <code>Scanner token is saved. Press Enter to keep it, or paste a new one:</code>, paste
-          the new token.
+          replace it.
         </p>
       ) : null}
       <TokenBox source={source} add={props.add} existing={props.existing} />
-      {place === "docker" ? null : <AddressField value={typed} onChange={setTyped} />}
+      {place === "docker" ? null : <AddressField value={typed} local={local} onChange={setTyped} />}
       {isGuid(id) ? (
-        <Steps source={source} place={place} method={method} clientId={id} address={address} />
+        <Steps
+          source={source}
+          place={place}
+          method={method}
+          clientId={id}
+          address={address}
+          ranBefore={props.ranBefore}
+        />
       ) : (
         <p className="note">Enter the application (client) ID to get the scanner&apos;s file.</p>
       )}

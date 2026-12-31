@@ -67,13 +67,19 @@ function Choice({ source, scanners }: { source: Source; scanners: Scanner[] }) {
   const { add, created, settled } = useNewScanner(active);
   const choice = choiceOf(picked, active);
   const scanner = settled ? undefined : active.find((one) => one.id === choice);
+  const own = add.data?.scanner.id ?? created?.id;
   return (
     <>
       {settled || active.length === 0 ? null : (
         <Which scanners={active} picked={choice} locked={add.isPending} onPick={setPicked} />
       )}
       {scanner === undefined ? (
-        <NewScanner source={source} add={add} existing={created} />
+        <NewScanner
+          source={source}
+          add={add}
+          existing={created}
+          ranBefore={active.some((one) => one.id !== own)}
+        />
       ) : (
         <AddToScanner key={scanner.id} source={source} scanner={scanner} />
       )}
