@@ -11,9 +11,10 @@ import (
 	"github.com/ilunesec/ilune/sdk/fetch"
 )
 
-// The inner error codes of a refused Key Vault request that Microsoft
-// documents. A vault with access policies answers AccessDenied, and an Azure
-// RBAC vault ForbiddenByRbac.
+// The inner error codes of a refused Key Vault request that Ilune knows. A vault
+// with access policies answers AccessDenied, and an Azure RBAC vault
+// ForbiddenByRbac. Microsoft lists the first and the last here, and shows
+// ForbiddenByRbac in its Key Vault examples for role conditions:
 // https://learn.microsoft.com/azure/key-vault/general/common-error-codes
 const (
 	codeFirewall     = "ForbiddenByFirewall"
