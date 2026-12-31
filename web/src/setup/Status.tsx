@@ -9,7 +9,7 @@ import { SCRIPT } from "@/setup/DockerSteps";
 import type { Method } from "@/setup/credential";
 import { type Place, certificateName, entryKey } from "@/setup/file";
 import { type Outcome, type Run, isComplete, outcomeOf, ownRuns, unread } from "@/setup/outcome";
-import { RUN, Service, save } from "@/setup/ServerSteps";
+import { RUN, RestartOnServer, Service, save } from "@/setup/ServerSteps";
 import { CheckIcon } from "@/shell/icons";
 import { type Scanner, useLatestRuns, useScannerEntry, useScanners } from "@/sources/queries";
 import { SIGN_IN_LICENCE, areaLabel, reasonText, scheduleLabel } from "@/sources/vocabulary";
@@ -181,14 +181,8 @@ function Restart({ place, existing = false }: { place: Place; existing?: boolean
   if (place === "server") {
     return (
       <>
-        <p>Then restart the scanner:</p>
-        <Command text={RUN} />
-        {existing ? (
-          <>
-            <p>If it runs as a service, run:</p>
-            <Command text="sudo systemctl restart ilune-scanner" />
-          </>
-        ) : null}
+        <p>Then restart the scanner{existing ? "." : ":"}</p>
+        {existing ? <RestartOnServer /> : <Command text={RUN} />}
       </>
     );
   }
@@ -288,8 +282,13 @@ function NoResult({ place }: { place: Place }) {
   );
 }
 
+/** Ilune refuses the scans of a disabled source, also one that a pipeline uploads. */
+const DISABLED =
+  "This source is disabled, so Ilune does not scan it. You can enable it on its page.";
+
 /** What follows a sign-in that works: a source may be read already, or have no schedule. */
 function afterSignIn({ source, shared }: Watched): string {
+  if (!source.enabled) return DISABLED;
   if (source.schedule?.enabled === false) {
     return "This source has no scheduled scans. You can request one on its page.";
   }
@@ -407,6 +406,7 @@ function NotRead({ run, integration }: { run: Run; integration: string }) {
 }
 
 function nextScan({ source, place }: StatusProps): string {
+  if (!source.enabled) return DISABLED;
   if (place === "ci") return "Ilune scans this source each time the pipeline runs.";
   if (source.schedule?.enabled !== true) return "This source has no scheduled scans.";
   return `Ilune scans this source ${scheduleLabel(source.schedule.interval_hours).toLowerCase()}.`;
@@ -451,14 +451,14 @@ function Incomplete(props: StatusProps & { run: Run }) {
   );
 }
 
-/** The sign-in worked. The scan is running, or starts when Ilune asks for it. */
+/** The sign-in worked. The scan is running, or starts when the scanner picks up Ilune's request. */
 function SignedIn(props: StatusProps) {
   const { source, scanner, shared } = props;
-  const asked = scanner.scan_requests.some(
-    (request) => request.source_id === source.id && request.state === "pending",
+  const pickedUp = scanner.scan_requests.some(
+    (request) => request.source_id === source.id && request.in_progress === true,
   );
   const running = props.outcome.kind === "signed_in" && props.outcome.running === true;
-  const next = running || (!shared && asked) ? "The first scan is running." : afterSignIn(props);
+  const next = running || (!shared && pickedUp) ? "The first scan is running." : afterSignIn(props);
   return (
     <Notice title={`Signed in to ${source.name}`} tone="good">
       <p>{shared ? next : `${next} You can leave this page.`}</p>

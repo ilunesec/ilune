@@ -22,6 +22,7 @@ interface World {
   others?: object[];
   runs?: object[];
   schedule?: object;
+  disabled?: boolean;
   runsError?: string;
   role?: string;
 }
@@ -93,7 +94,7 @@ function plane(world: World) {
         name: "contoso",
         integration,
         config: {},
-        enabled: true,
+        enabled: world.disabled !== true,
         schedule: world.schedule ?? { enabled: true, interval_hours: 24 },
       },
     }),
@@ -234,8 +235,16 @@ describe("a failed sign-in", () => {
 });
 
 describe("a sign-in that worked", () => {
-  it("says that the first scan is running once Ilune has asked for it", async () => {
-    open(signedIn({ scan_requests: [{ source_id: SOURCE, state: "pending", id: "q1" }] }));
+  const request = { source_id: SOURCE, state: "pending", id: "q1" };
+
+  it("does not claim a running scan before the scanner has picked it up", async () => {
+    open(signedIn({ scan_requests: [request] }));
+    expect(await screen.findByText(/The first scan then starts by itself/)).toBeVisible();
+    expect(screen.queryByText(/first scan is running/)).toBeNull();
+  });
+
+  it("says that the first scan is running once the scanner has picked it up", async () => {
+    open(signedIn({ scan_requests: [{ ...request, in_progress: true }] }));
     expect(await title("Signed in to contoso")).toBeVisible();
     expect(screen.getByText("The first scan is running. You can leave this page.")).toBeVisible();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
@@ -282,6 +291,15 @@ describe("a scan that another scanner may have run", () => {
 
 describe("a source that the first scan does not follow", () => {
   const off = { enabled: false, interval_hours: 24 };
+
+  it.each([
+    ["before the sign-in", {}],
+    ["after the first scan", { runs: [run("complete")] }],
+  ])("is not promised a scan while it is disabled, %s", async (_, world) => {
+    open({ ...world, disabled: true });
+    expect(await screen.findByText(/This source is disabled/)).toBeVisible();
+    expect(screen.queryByText(/first scan then starts|scans this source every/)).toBeNull();
+  });
 
   it("is not promised a scan when its schedule is off", async () => {
     open({ schedule: off });
