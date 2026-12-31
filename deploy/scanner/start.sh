@@ -41,7 +41,9 @@ die() {
   exit 1
 }
 
-compose() { docker compose -f "$compose_file" --profile scanner "$@"; }
+compose() {
+  docker compose -f "$compose_file" -f "$root/deploy/compose.build.yaml" --profile scanner "$@"
+}
 
 check_ready() {
   local file
@@ -290,7 +292,7 @@ set_scanner_user() {
   say "Added ILUNE_SCANNER_USER=$user to deploy/.env, so the scanner can read its files."
 }
 
-# Compose downloads the image, or builds it if it cannot. These name such a build, as
+# Compose builds the image from this checkout if it is missing. These name that build, as
 # docs/operate/upgrade.md does.
 name_version() {
   local version

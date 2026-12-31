@@ -24,8 +24,12 @@ newer commit of this repository and rebuilding the control plane and scanners fr
     export ILUNE_VERSION="$(git describe --tags --always --dirty)" \
       ILUNE_COMMIT="$(git rev-parse HEAD)" ILUNE_COMMIT_DATE="$(TZ=UTC git log -1 --format=%cd \
       --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
-    docker compose -f deploy/compose.yaml up -d --build --remove-orphans --wait
+    docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml \
+      up -d --build --remove-orphans --wait
     ```
+
+    With `deploy/compose.yaml` alone, Compose starts your previous build, because the image's name
+    does not change with your checkout.
 
 4. Verify `/readyz` and confirm the updated `build` metadata and `database.schema_version` in the
    health report (with an API token in `$token`, see
@@ -41,7 +45,8 @@ newer commit of this repository and rebuilding the control plane and scanners fr
    same version variables:
 
     ```sh
-    docker compose -f deploy/compose.yaml --profile scanner up -d --build ilune-scanner
+    docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml \
+      --profile scanner up -d --build ilune-scanner
     ```
 
 6. Rebuild the `ilune` CLI binary on any other hosts or pipelines that scan sources, following
@@ -87,18 +92,19 @@ docker compose -f deploy/compose.yaml exec ilune-server /ilune-server --version
 ilune --version
 ```
 
-`deploy/compose.yaml` names the images after a release. A build from your checkout with `--build`
-gets the same name, although it isn't that release, and Compose keeps using it. To replace it with
-the published image, download that image and start it:
+`deploy/compose.yaml` names the images, and `deploy/compose.build.yaml` builds them under those
+names. There is no release yet, so each name ends in `0.0.0-build-from-source`, and there is nothing
+to download. `--version` shows the commit that an image was built from.
+
+From the first release, `deploy/compose.yaml` names that release, and Compose downloads its images.
+A build of your own gets the same name, although it isn't that release, and Compose keeps using it.
+To replace it with the published image, download that image and start it:
 
 ```sh
 docker compose -f deploy/compose.yaml --profile scanner pull
 docker compose -f deploy/compose.yaml up -d --wait
 docker compose -f deploy/compose.yaml --profile scanner up -d ilune-scanner  # if you run it here
 ```
-
-`--version` shows the commit that an image was built from. Until the first release the name ends in
-`0.0.0-unreleased`, and there is nothing to download.
 
 ## Database migrations
 
@@ -142,8 +148,11 @@ starting a newer version, and roll back by restoring your pre-upgrade backup:
     export ILUNE_VERSION="$(git describe --tags --always --dirty)" \
       ILUNE_COMMIT="$(git rev-parse HEAD)" ILUNE_COMMIT_DATE="$(TZ=UTC git log -1 --format=%cd \
       --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
-    docker compose -f deploy/compose.yaml --profile scanner build
+    docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml \
+      --profile scanner build
     ```
+
+    If that commit has no `deploy/compose.build.yaml`, leave the second `-f` out.
 
 2. Restore both the `ilune` and `dex` database dumps taken before the upgrade, following
    [Back up and restore](backup.md#restore-the-databases).
@@ -155,6 +164,6 @@ preserved across a rollback. Before your next upgrade, return from detached `HEA
 ## Limitations
 
 - Container images report `dev` unless `ILUNE_VERSION`, `ILUNE_COMMIT`, and `ILUNE_COMMIT_DATE` are
-  exported before `docker compose build`.
+  exported before you build them.
 - Ilune does not connect to external update servers or poll for software updates. Watch the GitHub
   repository for new commits and releases.

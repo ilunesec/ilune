@@ -42,23 +42,6 @@ x-service: &service
       max-size: 10m
       max-file: "3"
 
-# The control plane image also creates the certificates for Dex. The version arguments name the
-# build in ilune-server --version and the health report. Set them from the checkout before you
-# build, as docs/operate/upgrade.md shows. If they are not set, the build is dev with no commit.
-#
-# The control plane and scanner images have a fixed version, which changes with each release
-# (CONTRIBUTING.md). Compose downloads that image, and builds it from this checkout if it cannot.
-# A build made here keeps the release's name (docs/operate/upgrade.md). 0.0.0-unreleased stands
-# until the first release.
-x-ilune-build: &ilune-build
-  context: ..
-  dockerfile: deploy/Dockerfile
-  args:
-    ILUNE_VERSION: ${ILUNE_VERSION:-dev}
-    ILUNE_COMMIT: ${ILUNE_COMMIT:-}
-    ILUNE_COMMIT_DATE: ${ILUNE_COMMIT_DATE:-}
-    GO_TAGS: ${GO_TAGS:-}
-
 services:
   postgres:
     <<: *service
@@ -124,15 +107,20 @@ services:
       resources:
         limits: {cpus: "0.5", memory: 128m}
 
-  # Creates the certificates that the control plane and Dex authenticate each other with, then
-  # exits. It keeps certificates that exist, unless it made them and they must be replaced. To use
-  # your own PKI, put ca.crt, dex.crt, dex.key, ilune.crt and ilune.key (not the CA's key) in the
-  # dex-certs volume first. Use their CA for this link only, because Dex accepts any client
+  # The control plane and scanner images have a fixed version, which changes with each release
+  # (CONTRIBUTING.md). There is no release yet, so there is nothing to download: pull_policy stops
+  # Compose from trying, and compose.build.yaml builds the images from this checkout. The first
+  # release removes the three pull_policy lines.
+  #
+  # dex-certs creates the certificates that the control plane and Dex authenticate each other with,
+  # then exits. It keeps certificates that exist, unless it made them and they must be replaced. To
+  # use your own PKI, put ca.crt, dex.crt, dex.key, ilune.crt and ilune.key (not the CA's key) in
+  # the dex-certs volume first. Use their CA for this link only, because Dex accepts any client
   # certificate that the CA signed.
   dex-certs:
     <<: *hardening
-    image: &server-image ghcr.io/ilunesec/ilune-server:0.0.0-unreleased
-    build: *ilune-build
+    image: &server-image ghcr.io/ilunesec/ilune-server:0.0.0-build-from-source
+    pull_policy: never
     command: ["dex-certs", "--dir", "/home/nonroot"]
     read_only: true
     # This job runs and exits. The services that need it wait for it to finish, not to be healthy.
@@ -207,7 +195,7 @@ services:
   ilune-server:
     <<: *service
     image: *server-image
-    build: *ilune-build
+    pull_policy: never
     command: ["--listen", "0.0.0.0:8080"]
     environment:
       # The password is hex (docs/get-started/install.md), so it needs no escaping in the URL.
@@ -246,19 +234,17 @@ services:
         limits: {cpus: "1", memory: 1g}
 
   # The scanner, ilune run, runs beside the control plane. It scans what Ilune asks for, on a
-  # schedule or when someone clicks Scan now. The control plane never scans. Start it once
-  # deploy/scanner/ holds ilune.yaml and the scanner's token (docs/get-started/install.md):
-  #   docker compose --profile scanner up -d
+  # schedule or when someone clicks Scan now. The control plane never scans. Start it with
+  # deploy/scanner/start.sh, or by hand (docs/get-started/install.md). It needs ilune.yaml and the
+  # scanner's token in deploy/scanner/.
   # It reaches the control plane at http://ilune-server:8080 on Compose's own network, which
   # ilune.yaml allows with server.plain_http. It has no health check, because the image offers no
   # probe and nothing waits for it. GET /api/v1/scanners shows its latest ping.
   ilune-scanner:
     <<: *service
     profiles: [scanner]
-    image: ghcr.io/ilunesec/ilune:0.0.0-unreleased
-    build:
-      <<: *ilune-build
-      target: scanner
+    image: ghcr.io/ilunesec/ilune:0.0.0-build-from-source
+    pull_policy: never
     command: ["run", "--config", "/etc/ilune/ilune.yaml"]
     # Runs as the owner of deploy/scanner/, so its secrets can stay readable by that user
     # alone (mode 600). Set ILUNE_SCANNER_USER to $(id -u):$(id -g) if that is not 1000.

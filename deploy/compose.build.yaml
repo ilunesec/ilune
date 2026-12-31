@@ -1,0 +1,27 @@
+# Builds the server and scanner images from this checkout. compose.yaml only names the images, so
+# add this file with a second -f to build them:
+#
+#   docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml up -d --build --wait
+#
+# The build keeps the name that compose.yaml gives the image (docs/operate/upgrade.md). The version
+# arguments name the build in ilune-server --version and the health report. Set them from the
+# checkout before you build, as that page shows. If they are not set, the build is dev with no
+# commit.
+x-ilune-build: &ilune-build
+  context: ..
+  dockerfile: deploy/Dockerfile
+  args:
+    ILUNE_VERSION: ${ILUNE_VERSION:-dev}
+    ILUNE_COMMIT: ${ILUNE_COMMIT:-}
+    ILUNE_COMMIT_DATE: ${ILUNE_COMMIT_DATE:-}
+    GO_TAGS: ${GO_TAGS:-}
+
+services:
+  dex-certs:
+    build: *ilune-build
+  ilune-server:
+    build: *ilune-build
+  ilune-scanner:
+    build:
+      <<: *ilune-build
+      target: scanner

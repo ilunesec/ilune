@@ -60,4 +60,4 @@ docker run --rm -i "$HADOLINT" <deploy/Dockerfile
 
 echo "== checkov"
 docker run --rm -v "$PWD:/src:ro" -w /src "$CHECKOV" --quiet --compact \
-  -f deploy/Dockerfile -f deploy/compose.yaml -f api/openapi.yaml
+  -f deploy/Dockerfile -f deploy/compose.yaml -f deploy/compose.build.yaml -f api/openapi.yaml

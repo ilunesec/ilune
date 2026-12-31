@@ -103,17 +103,19 @@ backup date stamp (such as `2026-11-21`):
       pg_restore -U postgres -d dex --exit-on-error < ~/ilune-backups/dex-<day>.dump
     ```
 
-6. Start the Compose stack:
+6. Start the Compose stack. `deploy/compose.build.yaml` builds the images if this host does not
+    have them yet:
 
     ```sh
-    docker compose -f deploy/compose.yaml up -d --wait
+    docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml up -d --wait
     ```
 
     If you run the persistent scanner, start the stack with its profile instead, or the scanner
     stays stopped:
 
     ```sh
-    docker compose -f deploy/compose.yaml --profile scanner up -d --wait
+    docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml \
+      --profile scanner up -d --wait
     ```
 
 If you restored onto an existing PostgreSQL volume whose role passwords differ from the restored

@@ -27,7 +27,7 @@ refuses scans from a connector that it doesn't have.
 ```sh
 go build -tags experimental ./cmd/ilune
 go build -tags experimental ./cmd/ilune-server
-(cd deploy && GO_TAGS=experimental docker compose up --build)
+(cd deploy && GO_TAGS=experimental docker compose -f compose.yaml -f compose.build.yaml up --build)
 ```
 
 To keep the setting for later Compose commands, add `GO_TAGS=experimental` to `deploy/.env`.
@@ -56,23 +56,26 @@ its schema.
 
 To run `ilune-server`, PostgreSQL 18, and Dex locally with a pre-seeded development user
 (`admin@example.test` with password `ilune-dev-password`), generate `deploy/.env` and layer
-`deploy/compose.dev.yaml` onto the base Compose stack:
+`deploy/compose.build.yaml`, which builds your checkout, and `deploy/compose.dev.yaml` onto the base
+Compose stack:
 
 ```sh
 openssl version && (umask 077; set -C
   for v in POSTGRES_PASSWORD ILUNE_DB_PASSWORD DEX_DB_PASSWORD; do
     echo "$v=$(openssl rand -hex 24)"; done > deploy/.env)
-printf '\nCOMPOSE_FILE=compose.yaml:compose.dev.yaml\n' >> deploy/.env
+printf '\nCOMPOSE_FILE=compose.yaml:compose.build.yaml:compose.dev.yaml\n' >> deploy/.env
 (cd deploy && docker compose up --build --remove-orphans)
 ```
 
 `COMPOSE_FILE` uses paths relative to `deploy/` (separated by `;` on Windows) when you run `docker
 compose` inside `deploy/`. From the repository root, pass explicit `-f` flags instead:
-`docker compose -f deploy/compose.yaml -f deploy/compose.dev.yaml up --build`. Never enable
-`compose.dev.yaml` on a network-accessible host because `admin@example.test` uses a public password.
+`docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml
+-f deploy/compose.dev.yaml up --build`.
+Never enable `compose.dev.yaml` on a network-accessible host because `admin@example.test` uses a
+public password.
 
-`--build` builds your checkout under the image name in `deploy/compose.yaml`, which carries a
-release's version. Without `--build`, Compose keeps using that build. See
+`--build` builds your checkout under the image name in `deploy/compose.yaml`. Without `--build`,
+Compose keeps using that build. See
 [Name the version](../operate/upgrade.md#name-the-version).
 
 If your Docker volume predates `deploy/.env`, rotate the database role passwords as shown in

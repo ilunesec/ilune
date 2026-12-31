@@ -13,7 +13,7 @@ setup() {
   bin="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$dir" "$bin"
   cp "$BATS_TEST_DIRNAME/../deploy/scanner/start.sh" "$dir/"
-  touch "$repo/deploy/compose.yaml"
+  touch "$repo/deploy/compose.yaml" "$repo/deploy/compose.build.yaml"
   echo 'POSTGRES_PASSWORD=ci' >"$repo/deploy/.env"
 
   fake docker <<'EOF'
@@ -130,6 +130,16 @@ saved_scanner() {
   grep -q 'run --rm --no-deps -T ilune-scanner validate --config /etc/ilune/ilune.yaml$' \
     docker.log
   grep -q -- '--profile scanner up -d --no-deps --force-recreate ilune-scanner$' docker.log
+}
+
+# Until the first release there is no image to download, so every run and up needs both files.
+@test "validates and starts with the file that builds from source" {
+  saved_scanner
+  start --
+  [ "$status" -eq 0 ]
+  local files='-f .*/deploy/compose\.yaml -f .*/deploy/compose\.build\.yaml --profile scanner'
+  grep -q -- "$files run " docker.log
+  grep -q -- "$files up " docker.log
 }
 
 @test "no secret reaches the output, a program's arguments or a trace" {
