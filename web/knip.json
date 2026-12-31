@@ -1,5 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "project": ["src/**/*.{ts,tsx}!", "scripts/**/*.ts", "!src/test/**!"],
+  "project": ["src/**/*.{ts,tsx}!", "scripts/**/*.ts", "browser/**/*.ts", "!src/test/**!"],
+  "playwright": { "config": "browser/playwright.config.ts" },
   "ignoreExportsUsedInFile": true
 }
