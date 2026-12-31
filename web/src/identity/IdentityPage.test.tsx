@@ -1133,7 +1133,7 @@ describe("an identity whose grants another source of its tenant records", () => 
     const azure = {
       ...entraWithGrants,
       id: "azure",
-      display_name: "Azure",
+      display_name: "Microsoft Azure",
       units: [areaUnit("role_assignments", ["relationship"])],
     };
     const entraRead = {
@@ -1244,6 +1244,14 @@ describe("why an identity's last use is unknown", () => {
       "says why else the area was not read",
       [appsRead, signIns(false, "throttled")],
       "Sign-in activity was not read. The source kept limiting requests",
+    ],
+    [
+      "does not claim which of two permissions is missing",
+      [
+        { area: "applications", read: false, reasons: ["throttled"] },
+        signIns(false, "permission_missing"),
+      ],
+      "Ilune needs AuditLog.Read.All and Application.Read.All. Grant the ones that are missing.",
     ],
     ["says no scan read it yet", [appsRead], "No scan has read sign-in activity yet."],
     [

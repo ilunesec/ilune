@@ -846,8 +846,9 @@ func TestConcurrentSourcesForOneSystem(t *testing.T) {
 	res := <-done
 	// The constraint's own message, not the earlier "source X already
 	// covers this system" check, which would mean the race never happened.
-	if res.status != http.StatusBadRequest ||
-		!strings.Contains(res.raw, "another source already covers this system") {
+	_, fields := refusal(t, res)
+	want := []refusedField{{Field: "tenant_id", Detail: "another source already covers this system"}}
+	if res.status != http.StatusBadRequest || !reflect.DeepEqual(fields, want) {
 		t.Errorf("second source = %d %s, want 400 saying the system is taken",
 			res.status, res.raw)
 	}

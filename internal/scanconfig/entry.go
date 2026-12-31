@@ -25,7 +25,16 @@ type EntrySource struct {
 	// CredentialType is the credential type to sign in with. If it is empty,
 	// the entry uses the one that the integration recommends.
 	CredentialType string
+	// ClientID, CertificateFile and TokenEnv are credential settings that the
+	// caller knows. Each replaces a placeholder. A value that the credential
+	// type does not take is refused.
+	ClientID        string
+	CertificateFile string
+	TokenEnv        string
 }
+
+// ErrValue means that the entry cannot take a value that the caller gave.
+var ErrValue = errors.New("unusable credential value")
 
 // ErrCredentialType means that the integration does not accept the credential
 // type. It is also returned when no type is given and the integration
@@ -44,6 +53,9 @@ type Entry struct {
 	// CredentialType is the type that the entry uses: the requested one, or the
 	// one that the integration recommends.
 	CredentialType string
+	// SecretEnv is the variable that the entry reads the secret from, or "" if
+	// the type reads none.
+	SecretEnv string
 }
 
 // RenderEntry writes a source's entry for ilune.yaml. If Ilune cannot know a
@@ -62,6 +74,9 @@ func RenderEntry(source EntrySource, meta sdk.Metadata) (Entry, error) {
 		return Entry{}, fmt.Errorf("%w: integration %q takes %s", ErrCredentialType, meta.ID,
 			strings.Join(types, ", "))
 	}
+	if err := checkGiven(source, credentialType); err != nil {
+		return Entry{}, err
+	}
 	var hosts []string
 	if meta.Hosts != nil {
 		hosts = meta.Hosts(source.Settings)
@@ -71,7 +86,8 @@ func RenderEntry(source EntrySource, meta sdk.Metadata) (Entry, error) {
 			ErrNoEntry, meta.ID)
 	}
 	key := entryKey(source.Name)
-	document := mapNode(keyNode(key), entryNode(source, meta.ID, key, hosts, credentialType))
+	credential, secretEnv := credentialNode(credentialType, source)
+	document := mapNode(keyNode(key), entryNode(source, meta.ID, key, hosts, credential))
 	var text strings.Builder
 	encoder := yaml.NewEncoder(&text)
 	encoder.SetIndent(2)
@@ -81,13 +97,53 @@ func RenderEntry(source EntrySource, meta sdk.Metadata) (Entry, error) {
 	if err := checkEntry(text.String(), meta); err != nil {
 		return Entry{}, err
 	}
-	return Entry{Text: text.String(), CredentialType: credentialType}, nil
+	return Entry{
+		Text: text.String(), CredentialType: credentialType, SecretEnv: secretEnv,
+	}, nil
+}
+
+// Characters that a given value may have. Quoting is not enough, because ilune
+// expands ${VAR} when it reads the file, and reads <...> as a placeholder.
+var (
+	certificatePath = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,255}$`)
+	variableName    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+)
+
+// checkGiven refuses a given value that the credential type does not take, or
+// that is not safe to write. The error does not repeat the value, because
+// someone may have put a secret there by mistake.
+func checkGiven(source EntrySource, credentialType string) error {
+	kind := credentialTypes[credentialType]
+	takes := func(name string) bool {
+		return slices.ContainsFunc(kind.settings, func(f field) bool { return f.name == name })
+	}
+	// Other sign-in methods have a client_id too, but not always a GUID.
+	_, azure := azureTypes[credentialType]
+	for _, given := range []struct {
+		name, value string
+		taken       bool
+		form        *regexp.Regexp
+	}{
+		{"client_id", source.ClientID, azure && takes("client_id"), azureGUID},
+		{"certificate_file", source.CertificateFile, takes("certificate_file"), certificatePath},
+		{"token_env", source.TokenEnv, kind.token, variableName},
+	} {
+		switch {
+		case given.value == "":
+		case !given.taken:
+			return fmt.Errorf("%w: credential type %q takes no %s", ErrValue, credentialType,
+				given.name)
+		case !given.form.MatchString(given.value):
+			return fmt.Errorf("%w: %s must match %s", ErrValue, given.name, given.form)
+		}
+	}
+	return nil
 }
 
 // entryNode builds the entry, with its keys in the order that the documentation
 // uses.
 func entryNode(
-	source EntrySource, integration, key string, hosts []string, credentialType string,
+	source EntrySource, integration, key string, hosts []string, credential *yaml.Node,
 ) *yaml.Node {
 	node := mapNode(keyNode("integration"), textNode(integration))
 	if key != source.Name {
@@ -98,7 +154,7 @@ func entryNode(
 		hostList.Content = append(hostList.Content, textNode(host))
 	}
 	node.Content = append(node.Content,
-		keyNode("credential"), credentialNode(credentialType, source.Name, source.Settings),
+		keyNode("credential"), credential,
 		keyNode("hosts"), hostList)
 	if len(source.Settings) > 0 {
 		settings := mapNode()
@@ -117,27 +173,48 @@ func entryNode(
 // integration, such as the api_url of GitHub Enterprise.
 var sharedSettings = []string{"api_url"}
 
-// credentialNode builds the credential section. A required setting gets a
-// placeholder, or a variable name for secret_env. A shared setting is copied
-// from the source. name is the source's name in Ilune.
-func credentialNode(credentialType, name string, settings map[string]string) *yaml.Node {
+// credentialNode builds the credential section, and returns the variable that
+// it reads the secret from. A value that the caller gave is written as it is.
+// Otherwise a required setting gets a placeholder, or a variable name for
+// secret_env. A shared setting is copied from the source.
+func credentialNode(credentialType string, source EntrySource) (*yaml.Node, string) {
 	kind := credentialTypes[credentialType]
 	node := mapNode(keyNode("type"), textNode(credentialType))
+	given := map[string]string{
+		"client_id": source.ClientID, "certificate_file": source.CertificateFile,
+	}
+	secretEnv := ""
 	for _, setting := range kind.settings {
-		value := settings[setting.name]
+		value := given[setting.name]
 		switch {
+		case value != "":
 		case setting.required:
-			value = placeholder(credentialType, name, setting.name)
-		case !slices.Contains(sharedSettings, setting.name) || value == "":
+			value = placeholder(credentialType, source.Name, setting.name)
+		case slices.Contains(sharedSettings, setting.name):
+			value = source.Settings[setting.name]
+		}
+		if value == "" {
 			continue
+		}
+		if setting.name == "secret_env" {
+			secretEnv = value
 		}
 		node.Content = append(node.Content, keyNode(setting.name), textNode(value))
 	}
 	if kind.token {
-		node.Content = append(node.Content,
-			keyNode("token_file"), textNode(placeholder(credentialType, name, "token_file")))
+		node.Content = append(node.Content, tokenNodes(credentialType, source)...)
 	}
-	return node
+	return node, secretEnv
+}
+
+// tokenNodes returns the setting that says where a platform's token is: the
+// caller's variable, or a placeholder for a file.
+func tokenNodes(credentialType string, source EntrySource) []*yaml.Node {
+	if source.TokenEnv != "" {
+		return []*yaml.Node{keyNode("token_env"), textNode(source.TokenEnv)}
+	}
+	file := placeholder(credentialType, source.Name, "token_file")
+	return []*yaml.Node{keyNode("token_file"), textNode(file)}
 }
 
 // notVariable matches characters that an environment variable's name cannot

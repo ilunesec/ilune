@@ -626,11 +626,14 @@ export interface paths {
          *     the credential, so the settings it cannot know are placeholders such as
          *     "<application (client) ID>", which ilune validate warns about and a scan
          *     refuses until they are replaced; a secret is named by an environment
-         *     variable of the source's own, never written. Refused with 400 for a
-         *     credential type the integration does not take, or none given when the
-         *     integration recommends none (only Entra and Azure do); the problem lists
-         *     the types it takes. Refused with 409 when the source's settings give no
-         *     host, or cannot be written into the file as they are.
+         *     variable of the source's own, never written. A caller that knows the
+         *     client ID, the certificate's path or the token's variable gives it, and
+         *     it replaces the placeholder. Refused with 400 for a credential type the
+         *     integration does not take, or none given when the integration recommends
+         *     none (only Entra and Azure do); the problem lists the types it takes.
+         *     Also refused with 400 for a value that the credential type does not take
+         *     or that has a character it may not. Refused with 409 when the source's
+         *     settings give no host, or cannot be written into the file as they are.
          */
         get: operations["getScannerEntry"];
         put?: never;
@@ -1156,6 +1159,20 @@ export interface components {
              * @description For a refused scan, the source's run that has not finished.
              */
             run_id?: string;
+            /** @description For a refused new source, the problem of each field, so that a form can show each one where it was typed. The detail is one text for people: it joins refused settings, but names only the first conflict. */
+            errors?: components["schemas"]["FieldError"][];
+        };
+        FieldError: {
+            /** @description name, or the name of a setting in config. */
+            field: string;
+            detail: string;
+            source?: components["schemas"]["ConflictingSource"];
+        };
+        /** @description The source that has this name or reads this system. Absent when the problem is not a conflict, or the other source was added at the same moment. */
+        ConflictingSource: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         Me: {
             /** @enum {string} */
@@ -1667,6 +1684,8 @@ export interface components {
             credential_types: string[];
             /** @description The entry as YAML, its key first, to paste under sources. */
             entry: string;
+            /** @description The variable that the entry reads the secret from, such as the one to set on the scanner. Absent for a credential type that reads none. */
+            secret_env?: string;
         };
         Schedule: {
             enabled: boolean;
@@ -3503,6 +3522,12 @@ export interface operations {
             query?: {
                 /** @description The credential type; by default, the one the integration recommends, if any. */
                 credential_type?: string;
+                /** @description The application (client) ID, for a credential type of Microsoft Entra ID that takes one. A GUID. */
+                client_id?: string;
+                /** @description Where the scanner reads the certificate, for client_certificate. */
+                certificate_file?: string;
+                /** @description The variable that holds a token the platform issued, for workload_identity and other types that read one. Without it, the entry reads a token_file. */
+                token_env?: string;
             };
             header?: never;
             path: {

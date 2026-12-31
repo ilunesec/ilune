@@ -171,7 +171,7 @@ describe("why the use check did not run", () => {
     [
       "both permissions of an area",
       [area("sign_in_activity", false, "permission_missing")],
-      "To run this check, grant AuditLog.Read.All and Application.Read.All.",
+      "To run this check, Ilune needs AuditLog.Read.All and Application.Read.All. Grant the ones that are missing.",
     ],
     [
       "a license",

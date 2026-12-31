@@ -229,6 +229,29 @@ function rowLoad(load: Load, listed: boolean): Load {
   return load === "ready" && !listed ? "failed" : load;
 }
 
+function NoSources({ canSetUp }: { canSetUp: boolean }) {
+  return (
+    <div className="note">
+      <strong>No sources yet.</strong>
+      <p>
+        A source is a system that Ilune reads, such as an identity provider, a cloud platform or a
+        secret store.
+        {canSetUp
+          ? " Set one up to see its service accounts, keys and secrets, and which of them need " +
+            "attention."
+          : null}
+      </p>
+      {canSetUp ? (
+        <p>
+          <Link className="btn primary" to="/sources/new">
+            Set up a new source
+          </Link>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * The sources that are not deleted, with who may scan each, what its latest scan read and when
  * scans end.
@@ -248,10 +271,7 @@ export function SourcesTab() {
   return (
     <>
       {sources.data.length === 0 ? (
-        <p className="note">
-          No sources yet. A source is one system a scanner reads, such as one Microsoft Entra
-          tenant.{can("createSource") ? " Add a source to get its scanner entry." : ""}
-        </p>
+        <NoSources canSetUp={can("createSource")} />
       ) : (
         <SourcesTable
           sources={sources.data}
@@ -265,11 +285,13 @@ export function SourcesTab() {
           canChangeScanners={can("updateScanner")}
         />
       )}
-      <p className="muted fineprint">
-        Set an end date when you know a system will be retired. After it, Ilune stops requesting and
-        expecting its scans; its inventory and history stay until an Administrator deletes the
-        source. When several scanners may scan a source, each is listed.
-      </p>
+      {sources.data.length === 0 ? null : (
+        <p className="muted fineprint">
+          Set an end date when you know a system will be retired. After it, Ilune stops requesting
+          and expecting its scans; its inventory and history stay until an Administrator deletes the
+          source. When several scanners may scan a source, each is listed.
+        </p>
+      )}
       {can("purgeSource") ? <DeletedSources /> : null}
     </>
   );

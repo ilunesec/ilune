@@ -224,7 +224,17 @@ If GitHub cancels a job because it has no free Mac, rerun it with
 
 Before each release, open a small pull request that sets the version in both Ilune `image:` lines of
 `deploy/compose.yaml`, and merge it. The release stops before it builds anything if they don't match
-the version you type. Until the first release they say `0.0.0-unreleased`.
+the version you type. Until the first release they say `0.0.0-build-from-source`.
+
+The pull request for the first release also turns installs from building to downloading. The release
+stops if either of the first two is missed:
+
+- Remove the three `pull_policy: never` lines and the comment about them from `deploy/compose.yaml`.
+- Remove `deploy/compose.build.yaml` from the command in `deploy/scanner/start.sh`, with
+  `name_version`, which names that build, and their tests in `tools/scanner-start.bats`.
+- In the docs, give installs and upgrades `deploy/compose.yaml` alone, without `--build`.
+  `rg compose.build.yaml README.md docs` finds the places. Development and the load test keep both
+  files.
 
 The maintainer triggers releases from `main` through the **Release** GitHub Actions workflow (omit
 the leading `v` in `version`; versions with suffixes such as `0.1.0-rc.1` publish as pre-releases):

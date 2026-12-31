@@ -1,24 +1,17 @@
 import { type FormEvent, Fragment, useState } from "react";
-import { Link } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 
+import { ApiError } from "@/api/client";
 import type { components } from "@/api/schema";
 import { useCan } from "@/access/access";
 import { useIntegrations } from "@/identities/queries";
-import { useDocumentTitle } from "@/screens/Screen";
+import { SetupPage } from "@/setup/SetupPage";
 import { PasteStep } from "@/sources/PasteStep";
-import { SourceMark } from "@/shell/SourceMark";
 import { type Source, type Scanner, useCreateSource, useScanners } from "@/sources/queries";
-import { ENVIRONMENTS, SETTING_HINTS, settingLabel } from "@/sources/vocabulary";
+import { AVAILABLE_SOURCES, ENVIRONMENTS, SETTING_HINTS, settingLabel } from "@/sources/vocabulary";
 import { capitalise } from "@/identities/format";
 
 type Integration = components["schemas"]["Integration"];
-
-/** Only these integrations can be added so far. The others are not yet supported. */
-const PICKABLE = ["entra", "azure"];
-/** Entra first, then Azure, then the rest as the API lists them. */
-function rank(id: string): number {
-  return PICKABLE.includes(id) ? PICKABLE.indexOf(id) : PICKABLE.length;
-}
 
 /** "Not yet" in the scanner choice. The source joins no scanner's list for now. */
 const LATER = "later";
@@ -37,41 +30,6 @@ interface Draft {
 }
 
 const EMPTY: Draft = { name: "", settings: {}, environment: "production", scanner: "" };
-
-function PickStep(props: {
-  integrations: Integration[];
-  picked: string | undefined;
-  locked: boolean;
-  onPick: (id: string) => void;
-}) {
-  const ordered = props.integrations.toSorted((a, b) => rank(a.id) - rank(b.id));
-  return (
-    <li className={props.picked === undefined ? undefined : "done"}>
-      <h2>Choose a source</h2>
-      <div className="pick-grid">
-        {ordered.map((integration) => {
-          const pickable = PICKABLE.includes(integration.id);
-          return (
-            <button
-              key={integration.id}
-              type="button"
-              className="pick"
-              aria-pressed={props.picked === integration.id}
-              disabled={!pickable || props.locked}
-              onClick={() => props.onPick(integration.id)}
-            >
-              <SourceMark integration={integration.id} size={22} />
-              <span>
-                {integration.display_name}
-                {pickable ? null : <small>Not yet supported</small>}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </li>
-  );
-}
 
 function SettingsFields(props: {
   integration: Integration;
@@ -169,7 +127,7 @@ function ScannerField(props: {
 }
 
 function SettingsStep(props: {
-  integration: Integration | undefined;
+  integration: Integration;
   draft: Draft;
   locked: boolean;
   choice: ScannerChoice;
@@ -177,14 +135,6 @@ function SettingsStep(props: {
   onChange: (draft: Draft) => void;
 }) {
   const { integration, draft } = props;
-  if (integration === undefined) {
-    return (
-      <li>
-        <h2>Name it and give its settings</h2>
-        <p className="muted">Choose a source first.</p>
-      </li>
-    );
-  }
   return (
     <li className={isReady(integration, draft, props.choice) ? "done" : undefined}>
       <h2>Name it and give its settings</h2>
@@ -263,18 +213,20 @@ interface Refusal {
   rest: string[];
 }
 
-/**
- * Splits the control plane's refusal by setting, so each problem shows on its field. The control
- * plane joins problems with "; ", and one about a setting starts with the setting's name.
- */
-function refusal(create: Create, integration: Integration | undefined): Refusal {
+/** The problem of each field. A refusal about no field is one problem with an empty field. */
+function fieldErrors(error: Error): { field: string; detail: string }[] {
+  const errors = error instanceof ApiError ? error.problem?.errors : undefined;
+  return errors ?? [{ field: "", detail: error.message }];
+}
+
+/** Splits the control plane's refusal by setting, so each problem shows on its field. */
+function refusal(create: Create, integration: Integration): Refusal {
   const found: Refusal = { settings: {}, rest: [] };
   if (!create.isError) return found;
-  const names = integration?.settings.map((setting) => setting.name) ?? [];
-  for (const problem of create.error.message.split("; ")) {
-    const name = names.find((setting) => problem.startsWith(`${setting} `));
-    if (name === undefined) found.rest.push(problem);
-    else found.settings[name] = problem;
+  const names = new Set(integration.settings.map((setting) => setting.name));
+  for (const { field, detail } of fieldErrors(create.error)) {
+    if (names.has(field)) found.settings[field] = detail;
+    else found.rest.push(detail);
   }
   return found;
 }
@@ -322,7 +274,7 @@ function notCreated(found: Refusal): string {
 }
 
 function CreateStep(props: {
-  integration: Integration | undefined;
+  integration: Integration;
   draft: Draft;
   choice: ScannerChoice;
   create: Create;
@@ -330,14 +282,6 @@ function CreateStep(props: {
   onCreated: (source: Source) => void;
 }) {
   const { integration, draft, created } = props;
-  if (integration === undefined) {
-    return (
-      <li>
-        <h2>Create it</h2>
-        <p className="muted">Choose a source first.</p>
-      </li>
-    );
-  }
   return (
     <li className={created === undefined ? undefined : "done"}>
       <h2>Create it</h2>
@@ -401,41 +345,40 @@ function useScannerChoice(): ScannerChoice {
   return active.length === 0 ? { state: "none" } : { state: "some", scanners: active };
 }
 
-/** For a role that cannot add sources and follows a link or bookmark here. */
-function NotAllowed() {
+/** Set up one source, create it, then paste its entry into a scanner. */
+export function AddSource() {
+  const can = useCan();
+  const { integration: id = "" } = useParams();
+  // Keyed, so that nothing typed for one source carries over to another.
+  if (can("createSource")) return <AvailableSource key={id} id={id} />;
+  return <SetupPage title="Set up a new source">{null}</SetupPage>;
+}
+
+/** Finds the source in the address. An address for one that cannot be set up goes back. */
+function AvailableSource({ id }: { id: string }) {
+  const integrations = useIntegrations();
+  const integration = integrations.data?.find(
+    (entry) => entry.id === id && AVAILABLE_SOURCES.has(id),
+  );
+  if (integration !== undefined) return <SetupSteps integration={integration} />;
+  if (integrations.data !== undefined) return <Navigate to="/sources/new" replace />;
   return (
-    <div className="page add-source">
-      <div className="crumbs">
-        <Link to="/sources">Source configurations</Link> / Add a source
-      </div>
-      <div className="page-head">
-        <div>
-          <h1>Add a source</h1>
-          <p className="lede">
-            Adding a source needs the Operator role. An Administrator can grant it on the User
-            management page.
-          </p>
-        </div>
-      </div>
-    </div>
+    <SetupPage title="Set up a new source">
+      {integrations.isError ? (
+        <p className="problem" role="alert">
+          Ilune could not load the integrations: {integrations.error.message}
+        </p>
+      ) : (
+        <p className="nogap">Loading the integrations…</p>
+      )}
+    </SetupPage>
   );
 }
 
-/** A role that cannot add sources learns why, and nothing is fetched. */
-export function AddSource() {
-  useDocumentTitle("Add a source");
-  const can = useCan();
-  return can("createSource") ? <AddSourceForm /> : <NotAllowed />;
-}
-
-/** Pick a source, set it up and create it, then paste its entry into a scanner. */
-function AddSourceForm() {
-  const integrations = useIntegrations();
-  const [picked, setPicked] = useState<string | undefined>(undefined);
+function SetupSteps({ integration }: { integration: Integration }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [created, setCreated] = useState<Source | undefined>(undefined);
   const choice = useScannerChoice();
-  const integration = integrations.data?.find((entry) => entry.id === picked);
   const create = useCreateSource();
   // Lock the draft once it is sent, so the page shows what was saved.
   const locked = created !== undefined || create.isPending;
@@ -445,64 +388,37 @@ function AddSourceForm() {
     setDraft(next);
   };
   return (
-    <div className="page add-source">
-      <div className="crumbs">
-        <Link to="/sources">Source configurations</Link> / Add a source
-      </div>
-      <div className="page-head">
-        <div>
-          <h1>Add a source</h1>
-          <p className="lede">
-            Ilune never asks for a secret on this page. The scanner&apos;s file names where its
-            credential comes from; the credential stays on the scanner.
-          </p>
-        </div>
-      </div>
+    <SetupPage
+      title={`Set up ${integration.display_name}`}
+      lede={
+        "Ilune never asks for a secret on this page. The scanner's file names where its " +
+        "credential comes from; the credential stays on the scanner."
+      }
+    >
       <p className="muted intro">
         Ilune adds the source to the scanner you choose, so its uploads are accepted, and writes the
         entry for that scanner&apos;s <code>ilune.yaml</code>. Paste it into the file, and the
         source shows as configured at the scanner&apos;s next check-in.
       </p>
-      {integrations.isError ? (
-        <p className="problem" role="alert">
-          Ilune could not load the integrations: {integrations.error.message}
-        </p>
-      ) : integrations.isPending ? (
-        <p className="nogap">Loading the integrations…</p>
-      ) : integrations.data.length === 0 ? (
-        <p className="note">This control plane has no integrations, so no source can be added.</p>
-      ) : (
-        <ol className="steps">
-          <PickStep
-            integrations={integrations.data ?? []}
-            picked={picked}
-            locked={locked}
-            onPick={(id) => {
-              // Each integration has its own settings. Picking the same one again keeps what was
-              // typed.
-              if (id !== picked) edit({ ...draft, settings: {} });
-              setPicked(id);
-            }}
-          />
-          <SettingsStep
-            integration={integration}
-            draft={draft}
-            locked={locked}
-            choice={choice}
-            problems={refusal(create, integration).settings}
-            onChange={edit}
-          />
-          <CreateStep
-            integration={integration}
-            draft={draft}
-            choice={choice}
-            created={created}
-            create={create}
-            onCreated={setCreated}
-          />
-          <PasteStep integration={integration} created={created} />
-        </ol>
-      )}
-    </div>
+      <ol className="steps">
+        <SettingsStep
+          integration={integration}
+          draft={draft}
+          locked={locked}
+          choice={choice}
+          problems={refusal(create, integration).settings}
+          onChange={edit}
+        />
+        <CreateStep
+          integration={integration}
+          draft={draft}
+          choice={choice}
+          created={created}
+          create={create}
+          onCreated={setCreated}
+        />
+        <PasteStep integration={integration} created={created} />
+      </ol>
+    </SetupPage>
   );
 }

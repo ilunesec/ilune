@@ -125,7 +125,7 @@ func New() *Connector {
 func (c *Connector) Metadata() sdk.Metadata {
 	return sdk.Metadata{
 		ID:          "azure",
-		DisplayName: "Azure",
+		DisplayName: "Microsoft Azure",
 		Hosts: func(map[string]string) []string {
 			return []string{managementHost, "*" + vaultSuffix}
 		},

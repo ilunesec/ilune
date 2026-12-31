@@ -1,6 +1,7 @@
 import { Link, NavLink, useSearchParams } from "react-router";
 
 import { useCan } from "@/access/access";
+import { useSources } from "@/identities/queries";
 import { useDocumentTitle } from "@/screens/Screen";
 import { HistoryTab } from "@/scans/HistoryTab";
 import { ScannersTab } from "@/scans/ScannersTab";
@@ -25,9 +26,7 @@ const SOURCES: TabInfo = {
   tab: "sources",
   to: "/sources",
   label: "Source configurations",
-  what:
-    "Each source is one system that scanners read. Add a source here, then paste its entry " +
-    "into a scanner's ilune.yaml.",
+  what: "Each source is one system that scanners read.",
 };
 const HISTORY: TabInfo = {
   tab: "history",
@@ -40,16 +39,24 @@ const HISTORY: TabInfo = {
 const TABS: readonly TabInfo[] = [SCANNERS, SOURCES, HISTORY];
 const BY_TAB: Record<Tab, TabInfo> = { scanners: SCANNERS, sources: SOURCES, history: HISTORY };
 
+/**
+ * With no sources, the tab itself offers the action. The button waits for the list, so that it
+ * does not show and then go.
+ */
+function SetUpAction() {
+  const sources = useSources();
+  if (!sources.isError && (sources.data?.length ?? 0) === 0) return null;
+  return (
+    <Link className="btn primary" to="/sources/new">
+      Set up a new source
+    </Link>
+  );
+}
+
 /** The open tab's action in the heading, for a role that may use it. */
 function TabAction(props: { tab: Tab; adding: boolean; onAdd: () => void }) {
   const can = useCan();
-  if (props.tab === "sources" && can("createSource")) {
-    return (
-      <Link className="btn primary" to="/sources/new">
-        Add a source
-      </Link>
-    );
-  }
+  if (props.tab === "sources" && can("createSource")) return <SetUpAction />;
   if (props.tab === "scanners" && can("addScanner") && !props.adding) {
     return (
       <button type="button" className="btn primary" onClick={props.onAdd}>

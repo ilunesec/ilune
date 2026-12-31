@@ -75,7 +75,7 @@ export function kindInSentence(kind: string): string {
 /** Plain names for integrations. An unknown one shows its ID. */
 const INTEGRATION_LABELS: Record<string, string> = {
   entra: "Microsoft Entra ID",
-  azure: "Azure",
+  azure: "Microsoft Azure",
 };
 
 export function integrationLabel(integration: string): string {

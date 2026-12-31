@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The container image steps of a release, which release.yml calls in this order:
 #
-#   check  stops unless deploy/compose.yaml names VERSION, and if an image of VERSION exists for
-#          another commit
+#   check  stops unless deploy/compose.yaml names VERSION and installs download the images, and
+#          if an image of VERSION exists for another commit
 #   build  builds the server and scanner images for both platforms and scans them
 #   push   uploads them under the commit and writes their digests to GITHUB_OUTPUT
 #   tag    gives the signed images their version tags
@@ -62,6 +62,15 @@ check_compose() {
   [[ "$named" == "ilune-server:$version"$'\n'"ilune:$version" ]] ||
     die "deploy/compose.yaml must name version $version for ilune-server and ilune, but names:" \
       "${named//$'\n'/ }"
+}
+
+# check_downloads refuses what makes an install build from source instead of downloading the
+# release.
+check_downloads() {
+  ! grep -qE '^ *pull_policy:' deploy/compose.yaml ||
+    die "remove pull_policy from deploy/compose.yaml, so that Compose downloads the images"
+  ! grep -qF compose.build.yaml deploy/scanner/start.sh ||
+    die "deploy/scanner/start.sh still names compose.build.yaml"
 }
 
 # fetch gets one platform of a released image, to scan it again.
@@ -148,6 +157,7 @@ cd "$(git rev-parse --show-toplevel)"
 case "$command" in
 check)
   check_compose
+  check_downloads
   for name in "${IMAGES[@]}"; do
     digest=$(released "$name")
   done

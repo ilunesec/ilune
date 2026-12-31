@@ -279,3 +279,20 @@ func TestEntryCopiesTheSharedAPIAddress(t *testing.T) {
 		t.Errorf("entry =\n%s\nwant the credential's api_url set", entry.Text)
 	}
 }
+
+// A managed identity's client ID is optional, so it has no placeholder. A given
+// one is still written.
+func TestEntryWritesAGivenOptionalValue(t *testing.T) {
+	entry, err := scanconfig.RenderEntry(scanconfig.EntrySource{
+		Name: "prod", Settings: map[string]string{"tenant_id": "1"},
+		CredentialType: scanconfig.TypeManagedIdentity,
+		ClientID:       "0f8fad5b-d9cb-469f-a165-70867728950e",
+	}, everyMethod())
+	if err != nil {
+		t.Fatalf("RenderEntry: %v", err)
+	}
+	if !strings.Contains(entry.Text, `client_id: "0f8fad5b-d9cb-469f-a165-70867728950e"`) ||
+		entry.SecretEnv != "" {
+		t.Errorf("entry =\n%s\nwant the client ID written and no secret variable", entry.Text)
+	}
+}

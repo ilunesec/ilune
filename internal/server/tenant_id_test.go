@@ -52,9 +52,8 @@ func TestCreateSourceRefusesANonGUIDTenantID(t *testing.T) {
 		if tt.tenant != "" && strings.Contains(res.raw, tt.tenant) {
 			t.Errorf("%s %q: body %s repeats the value", tt.integration, tt.tenant, res.raw)
 		}
-		// The web app splits problems at "; ", so one problem must not hold it.
-		if strings.Contains(res.raw, "; ") {
-			t.Errorf("%s %q: body %s splits one problem in two", tt.integration, tt.tenant, res.raw)
+		if _, fields := refusal(t, res); len(fields) != 1 || fields[0].Field != "tenant_id" {
+			t.Errorf("%s %q: errors in %s, want one on tenant_id", tt.integration, tt.tenant, res.raw)
 		}
 	}
 	accepted := []struct{ integration, tenant string }{
@@ -100,9 +99,8 @@ func TestCreateSourceRefusesANonGUIDSubscription(t *testing.T) {
 		if !strings.Contains(res.raw, want) {
 			t.Errorf("%q: body %s, want %s", subscriptions, res.raw, want)
 		}
-		// The web app splits problems at "; ", so one problem must not hold it.
-		if strings.Contains(res.raw, "; ") {
-			t.Errorf("%q: body %s splits one problem in two", subscriptions, res.raw)
+		if _, fields := refusal(t, res); len(fields) != 1 || fields[0].Field != "subscriptions" {
+			t.Errorf("%q: errors in %s, want one on subscriptions", subscriptions, res.raw)
 		}
 	}
 	accepted := []string{"", tenant, " " + tenant + " ,  " + other + " ", tenant + ","}

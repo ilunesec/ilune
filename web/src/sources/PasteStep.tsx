@@ -139,35 +139,24 @@ function EntryBlock({ source }: { source: Source }) {
   );
 }
 
-export function PasteStep(props: {
-  integration: Integration | undefined;
-  created: Source | undefined;
-}) {
+export function PasteStep(props: { integration: Integration; created: Source | undefined }) {
   const { integration, created } = props;
   return (
     <li>
       <h2>Give the scanner access and paste its entry</h2>
-      {integration === undefined ? (
-        <p className="muted">Choose a source first.</p>
+      <p className="nogap">
+        Give the scanner&apos;s identity these read-only permissions in {integration.display_name}:
+      </p>
+      <Permissions integration={integration} />
+      {created === undefined ? (
+        <p className="muted">Create the source to get its entry for the scanner.</p>
       ) : (
         <>
           <p className="nogap">
-            Give the scanner&apos;s identity these read-only permissions in{" "}
-            {integration.display_name}:
+            Add this entry under <code>sources:</code> in the scanner&apos;s <code>ilune.yaml</code>
+            . It names where the credential comes from, never the credential itself.
           </p>
-          <Permissions integration={integration} />
-          {created === undefined ? (
-            <p className="muted">Create the source to get its entry for the scanner.</p>
-          ) : (
-            <>
-              <p className="nogap">
-                Add this entry under <code>sources:</code> in the scanner&apos;s{" "}
-                <code>ilune.yaml</code>. It names where the credential comes from, never the
-                credential itself.
-              </p>
-              <EntryBlock source={created} />
-            </>
-          )}
+          <EntryBlock source={created} />
         </>
       )}
     </li>

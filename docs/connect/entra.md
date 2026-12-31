@@ -379,7 +379,8 @@ first, verifying `ilune check`, and deleting the old credential last. For the Co
 `/etc/ilune/ilune.yaml`:
 
 ```sh
-docker compose -f deploy/compose.yaml --profile scanner run --rm --no-deps ilune-scanner check \
+docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml \
+  --profile scanner run --rm --no-deps ilune-scanner check \
   --config /etc/ilune/ilune.yaml --source my-tenant
 ```
 

@@ -149,8 +149,8 @@ export function SheetStrip(props: {
           </button>
         ) : null}
         {can("createSource") ? (
-          <Link className="sheet-add" to="/sources">
-            Add a source
+          <Link className="sheet-add" to="/sources/new">
+            Set up a new source
           </Link>
         ) : null}
       </div>

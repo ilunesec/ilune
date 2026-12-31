@@ -40,7 +40,8 @@ compose_unnamed() {
   done <"$work/env"
   [[ -z "${compose_deadline:-}" ]] || deadline=(timeout "$compose_deadline")
   ${deadline[@]+"${deadline[@]}"} env "${unset[@]}" docker compose --env-file "$work/env" \
-    -f "$root/deploy/compose.yaml" -f "$root/tools/smoke/compose.yaml" "$@"
+    -f "$root/deploy/compose.yaml" -f "$root/deploy/compose.build.yaml" \
+    -f "$root/tools/smoke/compose.yaml" "$@"
 }
 
 compose() {

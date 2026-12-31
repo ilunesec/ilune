@@ -1322,6 +1322,12 @@ type ChangeEventEvent string
 // CheckId defines model for CheckId.
 type CheckId string
 
+// ConflictingSource The source that has this name or reads this system. Absent when the problem is not a conflict, or the other source was added at the same moment.
+type ConflictingSource struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
 // CreatedAPIToken defines model for CreatedAPIToken.
 type CreatedAPIToken struct {
 	CreatedAt time.Time          `json:"created_at"`
@@ -1502,6 +1508,17 @@ type EventPage struct {
 
 	// NextBeforeId Pass as before_id to get the next page. Absent on the last page.
 	NextBeforeId *int64 `json:"next_before_id,omitempty"`
+}
+
+// FieldError defines model for FieldError.
+type FieldError struct {
+	Detail string `json:"detail"`
+
+	// Field name, or the name of a setting in config.
+	Field string `json:"field"`
+
+	// Source The source that has this name or reads this system. Absent when the problem is not a conflict, or the other source was added at the same moment.
+	Source *ConflictingSource `json:"source,omitempty"`
 }
 
 // Finding defines model for Finding.
@@ -2036,6 +2053,9 @@ type PingReply struct {
 type Problem struct {
 	Detail *string `json:"detail,omitempty"`
 
+	// Errors For a refused new source, the problem of each field, so that a form can show each one where it was typed. The detail is one text for people: it joins refused settings, but names only the first conflict.
+	Errors *[]FieldError `json:"errors,omitempty"`
+
 	// RunId For a refused scan, the source's run that has not finished.
 	RunId  *openapi_types.UUID `json:"run_id,omitempty"`
 	Status int                 `json:"status"`
@@ -2335,6 +2355,9 @@ type ScannerEntry struct {
 
 	// Entry The entry as YAML, its key first, to paste under sources.
 	Entry string `json:"entry"`
+
+	// SecretEnv The variable that the entry reads the secret from, such as the one to set on the scanner. Absent for a credential type that reads none.
+	SecretEnv *string `json:"secret_env,omitempty"`
 }
 
 // ScannerScanRequest defines model for ScannerScanRequest.
@@ -3069,6 +3092,15 @@ type ListSourcesParams struct {
 type GetScannerEntryParams struct {
 	// CredentialType The credential type; by default, the one the integration recommends, if any.
 	CredentialType *string `form:"credential_type,omitempty" json:"credential_type,omitempty"`
+
+	// ClientId The application (client) ID, for a credential type of Microsoft Entra ID that takes one. A GUID.
+	ClientId *string `form:"client_id,omitempty" json:"client_id,omitempty"`
+
+	// CertificateFile Where the scanner reads the certificate, for client_certificate.
+	CertificateFile *string `form:"certificate_file,omitempty" json:"certificate_file,omitempty"`
+
+	// TokenEnv The variable that holds a token the platform issued, for workload_identity and other types that read one. Without it, the entry reads a token_file.
+	TokenEnv *string `form:"token_env,omitempty" json:"token_env,omitempty"`
 }
 
 // UploadScanParams defines parameters for UploadScan.
@@ -5465,6 +5497,45 @@ func (siw *ServerInterfaceWrapper) GetScannerEntry(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "credential_type"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "credential_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "client_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "client_id", r.URL.Query(), &params.ClientId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "client_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "client_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "certificate_file" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "certificate_file", r.URL.Query(), &params.CertificateFile, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "certificate_file"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "certificate_file", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "token_env" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "token_env", r.URL.Query(), &params.TokenEnv, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "token_env"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token_env", Err: err})
 		}
 		return
 	}
