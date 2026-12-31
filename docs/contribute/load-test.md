@@ -38,7 +38,8 @@ repository directory, because two synthetic runs consume roughly 4.5 GB of Postg
 
     ```sh
     load=(docker compose -p ilune-load --env-file ~/ilune-load/load.env
-      -f deploy/compose.yaml -f ~/ilune-load/compose.load.yaml)
+      -f deploy/compose.yaml -f deploy/compose.build.yaml
+      -f ~/ilune-load/compose.load.yaml)
     "${load[@]}" up -d --build --wait
     ```
 

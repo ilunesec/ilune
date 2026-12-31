@@ -74,7 +74,7 @@ Schema and the Go validators in `record/` accept and reject identical inputs.
 
 The control plane stores dates in UTC. If it cannot use a date, such as one in year 0 or year 1, it
 stores it as unknown and adds an `unreadable_date` warning to the scan. It leaves out a usage record
-with such a last use, so that the use is not measured.
+with such a last use, so that the last use is unknown.
 
 ### Provisional record types and secret-store entries
 

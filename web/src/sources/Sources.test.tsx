@@ -712,7 +712,7 @@ describe("Set up a source for a system that Ilune reads already", () => {
             title: "Bad request",
             status: 400,
             detail: taken,
-            errors: [{ field: "tenant_id", detail: taken }],
+            errors: [{ field: "tenant_id", detail: taken, source: { id: "s1", name: "contoso" } }],
           },
         },
       }),

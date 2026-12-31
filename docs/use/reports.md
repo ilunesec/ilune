@@ -12,7 +12,7 @@ sources:
 | Report | API name | Parameters | Contents |
 | --- | --- | --- | --- |
 | **Credential expiry** | `credential_expiry` | `window_days`: `30` (default in UI), `60`, or `90` (`90` default in API) | Credentials and secret-store entries that have already expired, expire within the selected window, or have `no expiry`, plus resource keys (such as Azure storage account keys) `not rotated` in the past 90 days |
-| **Stale and orphaned NHIs** | `stale_and_orphaned` | None | Present identities unused for 90 or more days, missing an owner, whose owners were removed, or whose human owners are all disabled or deleted, plus a separate section listing identities whose usage is not measured |
+| **Stale and orphaned NHIs** | `stale_and_orphaned` | None | Present identities unused for 90 or more days, missing an owner, whose owners were removed, or whose human owners are all disabled or deleted, plus a separate section, **Last use unknown**, listing identities whose last use Ilune cannot tell |
 | **Privileged NHIs** | `privileged` | None | Every present identity holding a privileged permission or role assignment across connected sources (one row per grant, including `origin`, target scope, an `earlier_read` flag when the grant's area was not complete in the latest scan, and `grant_source`, the source that recorded the grant, which can differ from the identity's `source`) |
 | **Changes and coverage** | `changes_and_coverage` | `since`, `until` (defaults to the last 7 days; UI offers `7`, `30`, or `90` days) | Two sections in one table: `change` rows listing every `appeared`, `changed`, `absent`, and `reappeared` record event (with modified field names), followed by `coverage` rows listing every area that was not `complete` in each source's latest run |
 

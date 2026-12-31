@@ -14,13 +14,16 @@ const integration = (id: string, name: string) => ({
   units: [],
 });
 
-/** In the API's order, which is by ID. */
+/** What a release lists, in the API's order, which is by ID. */
 const INTEGRATIONS = [
-  integration("aws", "Amazon Web Services"),
   integration("azure", "Microsoft Azure"),
   integration("entra", "Microsoft Entra ID"),
-  integration("github", "GitHub"),
 ];
+
+/** The API of an experimental build, which lists connectors that nobody can set up yet. */
+const EXPERIMENTAL = {
+  "GET /integrations": { status: 200, body: [...INTEGRATIONS, integration("gitlab", "GitLab")] },
+};
 
 function plane(overrides: Record<string, Parameters<typeof fakeControlPlane>[0][string]> = {}) {
   return fakeControlPlane({
@@ -51,14 +54,26 @@ describe("Select a source", () => {
       "Microsoft Azure",
     ]);
     const soon = await group("Coming soon");
-    expect(soon.map((entry) => entry.textContent)).toEqual(["Amazon Web Services", "GitHub"]);
+    expect(soon.map((entry) => entry.textContent)).toEqual([
+      "HashiCorp Vault",
+      "GitHub",
+      "Amazon Web Services",
+      "Kubernetes",
+      "Google Cloud",
+    ]);
+  });
+
+  it("leaves out an experimental connector, which nobody can set up here", async () => {
+    renderApp("/sources/new", { controlPlane: plane(EXPERIMENTAL) });
+    await group("Available now");
+    expect(screen.queryByText("GitLab")).toBeNull();
   });
 
   it("shows every source's logo", async () => {
     renderApp("/sources/new", { controlPlane: plane() });
     const entries = [...(await group("Available now")), ...(await group("Coming soon"))];
     const marked = entries.filter((entry) => entry.querySelector(".source-mark img") !== null);
-    expect(marked).toHaveLength(INTEGRATIONS.length);
+    expect(marked).toHaveLength(7);
   });
 
   it("offers nothing to press for a source that is not ready", async () => {
@@ -88,8 +103,8 @@ describe("Select a source", () => {
     expect(screen.getByLabelText(/^Tenant ID/)).toBeVisible();
   });
 
-  it.each(["github", "nothing-here"])("sends a setup address for %s back here", async (id) => {
-    renderApp(`/sources/new/${id}`, { controlPlane: plane() });
+  it.each(["gitlab", "nothing-here"])("sends a setup address for %s back here", async (id) => {
+    renderApp(`/sources/new/${id}`, { controlPlane: plane(EXPERIMENTAL) });
     expect(await screen.findByRole("heading", { name: "Select a source" })).toBeVisible();
   });
 

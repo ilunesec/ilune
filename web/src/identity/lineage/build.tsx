@@ -2,7 +2,13 @@ import type { ReactNode } from "react";
 
 import { type Ref, daysUntil, formatDate, inDays, nameOf, plural } from "@/identities/format";
 import type { IdentitySummary } from "@/identities/queries";
-import { CHECKS, integrationOfKind, kindLabel, integrationLabel } from "@/identities/vocabulary";
+import {
+  CHECKS,
+  LAST_USE_UNKNOWN,
+  integrationOfKind,
+  kindLabel,
+  integrationLabel,
+} from "@/identities/vocabulary";
 import type { Graph, GraphGroup, GraphNode, Tone } from "@/identity/lineage/model";
 import { grantName, privilegeOf, relationshipOf } from "@/identity/AccessTabs";
 import type { ApiRecord, EntryAccess, Finding, HeldCredential, Owner } from "@/identity/queries";
@@ -127,7 +133,7 @@ function expiryWords(expiry: string): string {
 }
 
 function usedWords(usage: HeldCredential["usage"]): string {
-  if (!usage.known) return "Not measured";
+  if (!usage.known) return LAST_USE_UNKNOWN;
   return usage.last_used_at === undefined ? "No use in window" : formatDate(usage.last_used_at);
 }
 
@@ -222,7 +228,7 @@ export interface GraphData {
 
 const usedFact = (summary: IdentitySummary) =>
   !summary.usage.known
-    ? "Not measured"
+    ? LAST_USE_UNKNOWN
     : summary.usage.last_used_at === undefined
       ? "No use in window"
       : formatDate(summary.usage.last_used_at);

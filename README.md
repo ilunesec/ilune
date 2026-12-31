@@ -135,11 +135,14 @@ Prerequisites: Docker (with Compose), Git, Go (version in `go.mod`), and OpenSSL
    openssl version && (umask 077; set -C
      for v in POSTGRES_PASSWORD ILUNE_DB_PASSWORD DEX_DB_PASSWORD; do
        echo "$v=$(openssl rand -hex 24)"; done > deploy/.env)
-   docker compose -f deploy/compose.yaml up -d --build --remove-orphans --wait
+   docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml \
+     up -d --build --remove-orphans --wait
    docker compose -f deploy/compose.yaml exec ilune-server \
      /ilune-server create-account --email you@example.com --username you
    go build -o ~/.local/bin/ilune ./cmd/ilune
    ```
+
+   There is no release yet, so `compose.build.yaml` builds the images from your checkout.
 
 2. Issue a one-time bootstrap token:
 

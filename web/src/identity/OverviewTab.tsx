@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
-import { daysAgo, daysUntil, formatDate, inDays, plural } from "@/identities/format";
+import { daysUntil, formatDate, inDays, plural } from "@/identities/format";
 import type { IdentitySummary } from "@/identities/queries";
 import {
   CHECKS,
@@ -10,6 +10,7 @@ import {
   integrationLabel,
   integrationOfKind,
 } from "@/identities/vocabulary";
+import { entryUse, lastUseNote, lastUsedText } from "@/identity/lastUse";
 import { OwnerPicker, RemoveOwner } from "@/identity/OwnerPicker";
 import { Card, CopyButton, Row, Section, SeverityLabel } from "@/identity/parts";
 import { personPath } from "@/people/PeoplePage";
@@ -56,12 +57,6 @@ export interface OverviewProps {
 
 const dateOr = (value: string | undefined) =>
   value === undefined ? "Not recorded" : formatDate(value);
-
-function lastUsedText(summary: IdentitySummary): string {
-  if (!summary.usage.known) return "Not measured";
-  const last = summary.usage.last_used_at;
-  return last === undefined ? "No use in window" : daysAgo(last);
-}
 
 function credentialsCard(summary: IdentitySummary): { value: string; label: string; tone: Tone } {
   const { count, nearest_expiry: nearest } = summary.credentials;
@@ -238,6 +233,7 @@ export function IdentityOverview(props: OverviewProps) {
           icon={<PersonIcon width="16" height="16" />}
           value={lastUsedText(summary)}
           label="Last used"
+          note={lastUseNote(summary)}
         />
         <Card
           icon={<ClockIcon />}
@@ -424,11 +420,7 @@ export function EntryOverview(props: OverviewProps) {
         <Row label="Last changed">{dateOr(content.updated_at)}</Row>
       </Section>
       <Identifiers objectKey={summary.key} />
-      <Footer
-        summary={summary}
-        source={props.sourceName}
-        note="last use is not measured for stored entries"
-      />
+      <Footer summary={summary} source={props.sourceName} note={entryUse(summary)} />
     </>
   );
 }
@@ -586,11 +578,7 @@ export function ResourceOverview(props: OverviewProps & { effectiveAccess: numbe
         onGoto={props.onGoto}
       />
       <Identifiers objectKey={summary.key} />
-      <Footer
-        summary={summary}
-        source={props.sourceName}
-        note="last use is not measured for storage accounts"
-      />
+      <Footer summary={summary} source={props.sourceName} note={entryUse(summary)} />
     </>
   );
 }
