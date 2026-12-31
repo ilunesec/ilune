@@ -43,8 +43,8 @@ export function EntryBlock(props: {
   // The type shown when another was asked for. If the new type fails, the cached entry for this one
   // stays on screen with the picker.
   const [shown, setShown] = useState(props.credentialType);
-  const entry = useScannerEntry(source.id, asked, clientFor(asked));
-  const fallback = useScannerEntry(source.id, shown, clientFor(shown));
+  const entry = useScannerEntry(source.id, asked, { clientId: clientFor(asked) });
+  const fallback = useScannerEntry(source.id, shown, { clientId: clientFor(shown) });
   const data = entry.data ?? fallback.data;
   const ask = (type: string) => {
     if (entry.isSuccess && !entry.isPlaceholderData) setShown(asked);
