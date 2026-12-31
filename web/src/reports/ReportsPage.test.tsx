@@ -825,3 +825,13 @@ describe("a report row's record and source", () => {
     );
   });
 });
+
+describe("a report on a source that did not read whether owners' accounts are enabled", () => {
+  it("says so, although every area was read", async () => {
+    const ownersUnread: Coverage = { ...read, owner_states_unread: true };
+    renderApp("/reports", { controlPlane: controlPlane(reportsWith([ownersUnread])) });
+    expect(
+      await screen.findByText(/did not read whether owners' accounts are enabled/),
+    ).toBeInTheDocument();
+  });
+});

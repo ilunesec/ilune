@@ -46,6 +46,11 @@ assign a local owner in Ilune for managed identities or vendor applications they
 Identities owned exclusively by directory groups or by other service principals do not trigger
 `owner_disabled`, because Ilune evaluates account enablement on human user accounts only.
 
+Without `User.Read.All`, a scan cannot read whether an owner's account is enabled, so Ilune cannot
+tell which owners are disabled. The overview and the identities list then show **Unknown** or
+**At least** for disabled owners. They and the reports name the permission. This changes with the
+next scan after you grant it.
+
 ## Audit human owners in the People view
 
 Open **Identities** and select the **People** subtab (`/identities/people`) to inspect ownership

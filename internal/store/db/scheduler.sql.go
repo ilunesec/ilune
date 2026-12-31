@@ -201,6 +201,39 @@ func (q *Queries) LockSource(ctx context.Context, id uuid.UUID) (LockSourceRow, 
 	return i, err
 }
 
+const ownerStatesUnread = `-- name: OwnerStatesUnread :many
+SELECT source_id FROM (
+    SELECT DISTINCT ON (source_id) source_id,
+           (statistics->>'owner_states_unread')::boolean AS unread
+    FROM scan_runs
+    WHERE statistics ? 'owner_states_unread'
+    ORDER BY source_id, sequence DESC
+) latest
+WHERE unread
+`
+
+// The sources whose latest scan with human owners read none of their account states. A scan
+// without human owners, such as one of other areas, does not change the answer.
+func (q *Queries) OwnerStatesUnread(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, ownerStatesUnread)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var source_id uuid.UUID
+		if err := rows.Scan(&source_id); err != nil {
+			return nil, err
+		}
+		items = append(items, source_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const scheduledSources = `-- name: ScheduledSources :many
 SELECT id, name, schedule_interval_hours, next_scan_at, (next_scan_at <= now())::boolean AS due
 FROM (

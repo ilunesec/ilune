@@ -183,7 +183,7 @@ function Dashboard({ sources, integrations, health }: Sheets) {
       <RefreshProblem stale={staleOf(named)} />
       <SourcesProblem sources={sources} />
       {can("requestScannerScans") ? <LateScannerNote scanners={scanners.data} /> : null}
-      <CoverageNote health={health} integrations={integrations} counts={counts} />
+      <CoverageNote health={health} integrations={integrations} counts={counts} totals />
       <StatStrip
         daily={daily}
         week={week}
@@ -196,7 +196,7 @@ function Dashboard({ sources, integrations, health }: Sheets) {
         <CredentialsPanel findings={findings} />
         <StoredSecretsPanel breakdown={breakdown} />
         <AgePanel breakdown={breakdown} />
-        <OwnershipPanel facets={facets} />
+        <OwnershipPanel facets={facets} health={health.data} />
         <UsePanel facets={facets} />
         <SourceHealthPanel health={health} />
         <AttentionPanel page={attention} sources={sources.data} />

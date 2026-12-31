@@ -2722,6 +2722,11 @@ components:
           type: array
           description: The latest run's units that were not complete, with their reason codes.
           items: { $ref: "#/components/schemas/UnitCoverage" }
+        owner_states_unread:
+          type: boolean
+          description: >-
+            True if the latest scan that sent human owners read none of their account states, so
+            Ilune cannot tell whether their accounts are disabled. Absent otherwise.
         expired_credentials:
           type: integer
           format: int64
@@ -3112,6 +3117,9 @@ components:
             id: { type: string, format: uuid }
             state: { type: string }
             finished_at: { type: string, format: date-time }
+        owner_states_unread:
+          type: boolean
+          description: The same as owner_states_unread on GET /health.
         areas_known:
           type: boolean
           description: >-

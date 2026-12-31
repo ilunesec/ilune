@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { fakeControlPlane, renderApp } from "@/test/render";
@@ -74,6 +75,23 @@ interface Page {
   sources?: object[];
   config?: object;
   tab?: string;
+  /** As the owners endpoint lists them. */
+  owners?: object[];
+}
+
+/** The identity's source, after any others. */
+function sourceList({ sources, config }: Page) {
+  return [
+    ...(sources ?? []),
+    {
+      id: TENANT,
+      name: "contoso tenant",
+      integration: "entra",
+      config: config ?? {},
+      enabled: true,
+      created_at: "2026-10-01T00:00:00Z",
+    },
+  ];
 }
 
 function page(options: Page) {
@@ -92,17 +110,7 @@ function page(options: Page) {
   renderApp(`/identities/${ID}${options.tab === undefined ? "" : `?tab=${options.tab}`}`, {
     controlPlane: fakeControlPlane({
       "GET /me": reply({ kind: "user", name: "Priya Nair", role: "operator" }),
-      "GET /sources": reply([
-        ...(options.sources ?? []),
-        {
-          id: TENANT,
-          name: "contoso tenant",
-          integration: "entra",
-          config: options.config ?? {},
-          enabled: true,
-          created_at: "2026-10-01T00:00:00Z",
-        },
-      ]),
+      "GET /sources": reply(sourceList(options)),
       "GET /integrations": reply([entra]),
       "GET /health":
         options.health ?? reply({ database: {}, scheduler: {}, api_tokens: {}, sources: [source] }),
@@ -129,7 +137,7 @@ function page(options: Page) {
         outgoing: [],
         incoming: [],
       }),
-      [`GET /objects/${ID}/owners`]: reply([]),
+      [`GET /objects/${ID}/owners`]: reply(options.owners ?? []),
       "GET /events": reply({ events: [] }),
     }),
   });
@@ -429,5 +437,42 @@ describe("an app registration beside a source Ilune cannot read the coverage of"
     });
     expect(await screen.findByText("Nothing flagged in the last scan.")).toBeVisible();
     expect(screen.queryByText(NOT_RUN)).toBeNull();
+  });
+});
+
+const listed = (changes: object) => ({
+  key: "entra-object:ada",
+  display_name: "Ada Obi",
+  contact: "",
+  ref_kind: "human",
+  method: "source",
+  ...changes,
+});
+const STATE_UNREAD =
+  "Ilune did not read whether the account is enabled. To see this, grant User.Read.All.";
+
+describe("an owner whose account state Ilune did not read", () => {
+  it.each([
+    ["a source", listed({})],
+    ["an Operator", listed({ ref_kind: undefined, method: "manual" })],
+  ])("says so in the owner row and on the graph, listed by %s", async (_, entry) => {
+    page({ owners: [entry] });
+    expect(await screen.findByText(`Account state unknown. ${STATE_UNREAD}`)).toBeVisible();
+    await userEvent.click(screen.getByRole("tab", { name: "Graph" }));
+    const box = await screen.findByRole("button", { name: /Ada Obi/ });
+    expect(box).toHaveTextContent("Account state unknown");
+    await userEvent.click(box);
+    expect(screen.getByText(`Unknown. ${STATE_UNREAD}`)).toBeVisible();
+  });
+
+  it.each([
+    ["the state was read", listed({ account_state: "enabled" })],
+    ["the owner is a group", listed({ ref_kind: "group" })],
+    ["the owner is not from Entra ID", listed({ key: "github-user:ada" })],
+  ])("says nothing of it when %s", async (_, entry) => {
+    page({ owners: [entry] });
+    expect(await screen.findByText("Ada Obi", { exact: false })).toBeVisible();
+    await waitFor(() => expect(screen.queryByText("Loading owners…")).toBeNull());
+    expect(screen.queryByText(/Account state unknown/)).toBeNull();
   });
 });
