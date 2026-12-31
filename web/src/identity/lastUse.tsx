@@ -47,7 +47,7 @@ function missingPermissions(area: string, integration: Integration, read: Set<st
 }
 
 /** What the reader wants: to see a fact, or to have a check run. Starts the advice. */
-type Aim = "To see this" | "To run this check";
+export type Aim = "To see this" | "To run this check";
 
 function grant(permissions: string[], aim: Aim): string {
   const notes = permissions.flatMap((permission) => PERMISSION_NOTES[permission] ?? []);

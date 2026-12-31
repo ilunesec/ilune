@@ -10,6 +10,7 @@ import {
   integrationLabel,
   integrationOfKind,
 } from "@/identities/vocabulary";
+import { accountUnreadReason, isAccountUnread } from "@/identity/checksNotRun";
 import { entryUse, lastUseNote, lastUsedText } from "@/identity/lastUse";
 import type { GrantsCoverage } from "@/identity/AccessTabs";
 import { CredentialsCard, GrantsCard } from "@/identity/countCards";
@@ -97,11 +98,18 @@ function NeedsAttention(props: { summary: IdentitySummary; onGoto: (tab: string)
   );
 }
 
+const ACCOUNT_UNREAD = accountUnreadReason("the account", "To see this");
+
 function assignedText(owner: Owner): string {
   if (owner.method !== "manual") return "Listed by the source";
   const by = owner.assigned_by === undefined ? "" : ` by ${owner.assigned_by}`;
   const on = owner.assigned_at === undefined ? "" : ` on ${formatDate(owner.assigned_at)}`;
   return `Assigned in Ilune${by}${on}`;
+}
+
+function AccountUnreadNote({ owner }: { owner: Owner }) {
+  if (!isAccountUnread(owner)) return null;
+  return <span className="why">Account state unknown. {ACCOUNT_UNREAD}</span>;
 }
 
 function OwnerRow({ owner, objectId }: { owner: Owner; objectId: string }) {
@@ -118,6 +126,7 @@ function OwnerRow({ owner, objectId }: { owner: Owner; objectId: string }) {
         </span>
       )}
       {gone ? <span className="owner-bad"> (account {owner.account_state})</span> : null}
+      <AccountUnreadNote owner={owner} />
       <div className="how">
         {assignedText(owner)} <RemoveOwner objectId={objectId} owner={owner} />
       </div>

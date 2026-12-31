@@ -18,7 +18,7 @@ import {
   kindLabel,
   integrationLabel,
 } from "@/identities/vocabulary";
-import type { CheckNotRun } from "@/identity/checksNotRun";
+import { type CheckNotRun, accountUnreadReason, isAccountUnread } from "@/identity/checksNotRun";
 import type { Graph, GraphGroup, GraphNode, Tone } from "@/identity/lineage/model";
 import {
   UNVERIFIED_CREDENTIALS,
@@ -80,25 +80,36 @@ const ownerColumn = (nodes: GraphNode[]): GraphGroup => ({
   nodes,
 });
 
+function ownerFlag(owner: Owner, gone: boolean, unread: boolean): string | undefined {
+  if (gone) return `Account ${owner.account_state}`;
+  return unread ? "Account state unknown" : undefined;
+}
+
+function accountFact(owner: Owner, unread: boolean): string {
+  if (unread) return `Unknown. ${accountUnreadReason("the account", "To see this")}`;
+  return owner.account_state ?? "Not recorded";
+}
+
 /** The owners, or one dashed box that says why there is none. */
 function ownerGroup(summary: IdentitySummary, owners: Owner[] | undefined): GraphGroup {
   if (owners !== undefined && owners.length > 0) {
     return ownerColumn(
       owners.map((owner, n) => {
         const gone = owner.account_state === "disabled" || owner.account_state === "deleted";
+        const unread = isAccountUnread(owner);
         return {
           id: `o${n}`,
           kind: "Owner",
           value: owner.display_name || owner.key,
           sub: owner.method === "manual" ? "Assigned in Ilune" : "Listed by the source",
           tone: gone ? ("bad" as const) : undefined,
-          flag: gone ? `Account ${owner.account_state}` : undefined,
+          flag: ownerFlag(owner, gone, unread),
           icon: <PersonIcon width="16" height="16" />,
           details: (
             <Facts
               rows={[
                 ["Contact", owner.contact || "Not recorded"],
-                ["Account", owner.account_state ?? "Not recorded"],
+                ["Account", accountFact(owner, unread)],
               ]}
             />
           ),
