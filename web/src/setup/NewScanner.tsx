@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 
 import type { components } from "@/api/schema";
 import { useServices } from "@/app/context";
@@ -37,10 +37,12 @@ function Places(props: {
   integration: string;
   federated: boolean;
   place: Place;
+  /** Held while the scanner is created, because both write to the page's address. */
+  locked: boolean;
   onChange: (place: Place) => void;
 }) {
   return (
-    <fieldset className="choose">
+    <fieldset className="choose" disabled={props.locked}>
       <legend>Where will the scanner run?</legend>
       {PLACES.map((one) => (
         <label key={one.id}>
@@ -223,20 +225,39 @@ function useCredential() {
   return { asked: state === null, method, setMethod, clientId, setClientId };
 }
 
+/** Where the scanner runs. The address keeps it, so that a reload reads the results alike. */
+function usePlace() {
+  const [params, setParams] = useSearchParams();
+  const { state } = useLocation();
+  const picked = PLACES.find((one) => one.id === params.get("place"))?.id ?? "docker";
+  const pick = (place: Place) => {
+    const next = new URLSearchParams(params);
+    next.set("place", place);
+    setParams(next, { replace: true, state });
+  };
+  return { picked, pick };
+}
+
+/** What the person chose for a new scanner. Federation works only from a pipeline here. */
+export function useSetup() {
+  const credential = useCredential();
+  const { picked, pick } = usePlace();
+  const federated = credential.method === "workload_identity";
+  return { ...credential, federated, place: federated ? ("ci" as const) : picked, pick };
+}
+
 /** A new scanner for the source: where it runs, its token, and what to run. */
 export function NewScanner(props: {
   source: Source;
+  setup: ReturnType<typeof useSetup>;
   add: ReturnType<typeof useAddScanner>;
   existing: Scanner | undefined;
   /** Whether the workspace has a scanner besides the one that this page creates. */
   ranBefore: boolean;
 }) {
   const { source } = props;
-  const { asked, method, setMethod, clientId, setClientId } = useCredential();
-  const [picked, setPicked] = useState<Place>("docker");
+  const { asked, method, setMethod, clientId, setClientId, federated, place, pick } = props.setup;
   const { typed, setTyped, problem, address } = useAddress();
-  const federated = method === "workload_identity";
-  const place = federated ? "ci" : picked;
   const id = clientId.trim();
   return (
     <>
@@ -253,7 +274,8 @@ export function NewScanner(props: {
         integration={source.integration}
         federated={federated}
         place={place}
-        onChange={setPicked}
+        locked={props.add.isPending}
+        onChange={pick}
       />
       {place === "docker" && props.ranBefore ? (
         <p className="note">

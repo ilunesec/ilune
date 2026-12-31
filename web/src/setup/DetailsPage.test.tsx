@@ -204,7 +204,9 @@ describe("the Entra ID form", () => {
     renderApp(PATH, { controlPlane: control });
     await fillIn();
     await userEvent.keyboard("{Enter}");
-    expect(await screen.findByRole("heading", { name: "Connect a scanner" })).toBeVisible();
+    // The steps come last: until they load, the page has another heading with the same text.
+    await screen.findByRole("group", { name: "Where will the scanner run?" });
+    expect(screen.getByRole("heading", { name: "Connect a scanner" })).toBeVisible();
     expect(await posts(control)[0]?.json()).toEqual({
       name: "contoso",
       integration: "entra",
