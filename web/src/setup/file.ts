@@ -50,3 +50,32 @@ export function scannerFile(place: Place, address: string, entry: string): strin
     "",
   ].join("\n");
 }
+
+/**
+ * The address as the file can hold it, or undefined while it is not one. A user name, query or
+ * fragment is refused, so that nothing but an address goes into the file.
+ */
+export function parseAddress(value: string): string | undefined {
+  if (!URL.canParse(value)) return undefined;
+  const url = new URL(value);
+  const extra = url.username + url.password + url.search + url.hash;
+  if (!["http:", "https:"].includes(url.protocol) || extra !== "") return undefined;
+  return url.href.replace(/\/+$/, "");
+}
+
+/** The pipeline secret that holds a certificate. Each source gets its own. */
+export function certificateSecret(source: { id: string; name: string }): string {
+  const name = source.name.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+  return `ILUNE_${name}_${source.id.slice(0, 6).toUpperCase()}_PEM`;
+}
+
+const RELEASE = /^v?(\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?)$/;
+
+/** The tag to install. A build that is not a release leaves a placeholder. */
+export function releaseTag(version: string | undefined): string {
+  const release = version === undefined ? null : RELEASE.exec(version);
+  return release === null ? "v<version>" : `v${release[1]}`;
+}
+
+/** The source's key in the file: the first line of its entry, without the colon. */
+export const entryKey = (entry: string) => entry.split(":", 1)[0] ?? "";

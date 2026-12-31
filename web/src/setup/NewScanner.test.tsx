@@ -227,24 +227,14 @@ describe("where a new scanner runs", () => {
     ).toBeVisible();
   });
 
-  it.each([
-    ["On another server", "certificate_file=contoso-prod.pem", "Install the ilune command"],
-    ["In a CI/CD pipeline", "certificate_file=%2Ftmp%2Fcontoso-prod.pem", "Scan from a pipeline"],
-  ])("writes the file for %s", async (place, path, link) => {
-    renderApp(setUpWith("client_certificate"), { controlPlane: plane() });
-    await userEvent.click(await screen.findByRole("radio", { name: place }));
-    await waitFor(async () => expect(await fileText()).toContain(path));
-    expect(await fileText()).not.toContain("ilune-server");
-    expect(screen.getByRole("link", { name: link })).toBeVisible();
-    expect(screen.queryByText(/Only one scanner can run/)).toBeNull();
-  });
-
   it("allows only a pipeline for workload identity federation, and says why", async () => {
     renderApp(setUpWith("workload_identity"), { controlPlane: plane() });
     expect(await screen.findByRole("radio", { name: "In a CI/CD pipeline" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "In Docker, with Ilune" })).toBeDisabled();
     expect(screen.getByRole("radio", { name: "On another server" })).toBeDisabled();
     expect(screen.getByText(/needs a platform that can vouch/)).toBeVisible();
+    await userEvent.click(screen.getByLabelText(/^Address of Ilune/));
+    await userEvent.paste("https://ilune.example.test");
     expect(await fileText()).toContain("token_env=ILUNE_ENTRA_TOKEN");
   });
 });

@@ -6,13 +6,18 @@ import { useServices } from "@/app/context";
 import type { useAddScanner } from "@/scans/queries";
 import type { ConnectState } from "@/setup/ConnectPage";
 import { type Method, Methods, docsOf } from "@/setup/credential";
-import { DockerSteps, FileBox } from "@/setup/DockerSteps";
+import { DockerSteps } from "@/setup/DockerSteps";
+import { PipelineSteps } from "@/setup/PipelineSteps";
+import { ServerSteps } from "@/setup/ServerSteps";
 import {
   type Place,
   TOKEN_VARIABLE,
   certificateName,
   certificatePath,
+  certificateSecret,
+  entryKey,
   isLoopback,
+  parseAddress,
   scannerFile,
 } from "@/setup/file";
 import { isGuid } from "@/setup/rules";
@@ -26,8 +31,6 @@ const PLACES: readonly { id: Place; title: string }[] = [
   { id: "server", title: "On another server" },
   { id: "ci", title: "In a CI/CD pipeline" },
 ];
-
-const DOCS = "https://github.com/ilunesec/ilune/blob/main/docs/get-started";
 
 /** Federation needs a platform that can vouch for the scanner, which only a pipeline has here. */
 function Places(props: {
@@ -96,29 +99,25 @@ function Credential(props: {
   );
 }
 
-/** A server or a pipeline: the file, and where the documentation goes on. */
-function Elsewhere(props: { place: Place; address: string; file: string }) {
-  const { address } = props;
-  const [page, title] =
-    props.place === "ci"
-      ? ["pipeline.md", "Scan from a pipeline"]
-      : ["install.md", "Install the ilune command"];
+/** The address that a scanner elsewhere can reach Ilune at. */
+function AddressField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
-    <>
-      <p>Give the scanner this file. It holds no secrets.</p>
-      {isLoopback(address) ? (
-        <p className="note">
-          <strong>Change the address.</strong> {address} works only on this computer. Set{" "}
-          <code>server.url</code> to the address that the scanner can reach Ilune at.
-        </p>
-      ) : null}
-      <FileBox file={props.file} />
-      <p>
-        <a href={`${DOCS}/${page}`} target="_blank" rel="noopener noreferrer">
-          {title}
-        </a>
-      </p>
-    </>
+    <div className="form">
+      <label>
+        Address of Ilune
+        <small>
+          The address that the scanner can reach, such as https://ilune.example.com. An address with
+          http sends the token without encryption.
+        </small>
+        <input
+          type="url"
+          value={value}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => onChange(event.currentTarget.value)}
+        />
+      </label>
+    </div>
   );
 }
 
@@ -134,10 +133,15 @@ function useEntry(source: Source, place: Place, method: Method, clientId: string
 }
 
 /** The steps for one place, once the file can be written. */
-function Steps(props: { source: Source; place: Place; method: Method; clientId: string }) {
-  const { source, place } = props;
-  const { apiBase } = useServices().config;
-  const address = apiBase || window.location.origin;
+function Steps(props: {
+  source: Source;
+  place: Place;
+  method: Method;
+  clientId: string;
+  /** The address for a server or a pipeline, if it is one. */
+  address: string | undefined;
+}) {
+  const { source, place, address } = props;
   const { entry, certificate } = useEntry(source, place, props.method, props.clientId);
   if (entry.isError) {
     return (
@@ -150,16 +154,45 @@ function Steps(props: { source: Source; place: Place; method: Method; clientId: 
   if (entry.data === undefined || entry.isPlaceholderData) {
     return <p className="nogap">Writing the file…</p>;
   }
-  const file = scannerFile(place, address, entry.data.entry);
-  if (place !== "docker") return <Elsewhere place={place} address={address} file={file} />;
+  const { entry: text, secret_env: secretEnv } = entry.data;
+  if (place === "docker") {
+    return (
+      <DockerSteps
+        file={scannerFile(place, "", text)}
+        certificate={certificate}
+        secretEnv={secretEnv}
+        integration={source.integration}
+      />
+    );
+  }
+  if (address === undefined) {
+    return <p className="note">Enter the address of Ilune to get the scanner&apos;s file.</p>;
+  }
+  const file = scannerFile(place, address, text);
+  if (place === "server") {
+    return <ServerSteps file={file} certificate={certificate} secretEnv={secretEnv} />;
+  }
   return (
-    <DockerSteps
+    <PipelineSteps
       file={file}
-      certificate={certificate}
-      secretEnv={entry.data.secret_env}
-      integration={source.integration}
+      source={entryKey(text)}
+      certificate={
+        certificate === undefined
+          ? undefined
+          : { file: certificate, secret: certificateSecret(source) }
+      }
+      secretEnv={secretEnv}
+      federated={props.method === "workload_identity"}
     />
   );
+}
+
+/** The address as the browser has it, unless only this computer can reach that one. */
+function useAddress() {
+  const { apiBase } = useServices().config;
+  const own = apiBase || window.location.origin;
+  const [typed, setTyped] = useState(isLoopback(own) ? "" : own);
+  return { typed, setTyped, address: parseAddress(typed.trim()) };
 }
 
 /** What the setup form handed over, or else what the person gives here. */
@@ -181,6 +214,7 @@ export function NewScanner(props: {
   const { source } = props;
   const { asked, method, setMethod, clientId, setClientId } = useCredential();
   const [picked, setPicked] = useState<Place>("docker");
+  const { typed, setTyped, address } = useAddress();
   const federated = method === "workload_identity";
   const place = federated ? "ci" : picked;
   const id = clientId.trim();
@@ -212,8 +246,9 @@ export function NewScanner(props: {
         </p>
       ) : null}
       <TokenBox source={source} add={props.add} existing={props.existing} />
+      {place === "docker" ? null : <AddressField value={typed} onChange={setTyped} />}
       {isGuid(id) ? (
-        <Steps source={source} place={place} method={method} clientId={id} />
+        <Steps source={source} place={place} method={method} clientId={id} address={address} />
       ) : (
         <p className="note">Enter the application (client) ID to get the scanner&apos;s file.</p>
       )}
