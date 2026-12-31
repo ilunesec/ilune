@@ -52,8 +52,21 @@ const (
 	subScopeTenant       = "tenant"
 	configTenantID       = "tenant_id"
 	configSubscriptions  = "subscriptions"
-	// maxProbed limits how many subscriptions Check probes.
-	maxProbed = 25
+	// maxParallelChecks limits the requests that Check has in flight. A check
+	// asks a few lists of each subscription, and three lists and two items of
+	// each vault. Azure allows 250 reads at once for each subscription of
+	// Resource Manager, and 20,000 vault requests in 10 seconds for each
+	// subscription. 16 at a time stay under both, even if each request takes
+	// only 10 ms.
+	// https://learn.microsoft.com/azure/azure-resource-manager/management/
+	// request-limits-and-throttling
+	// https://learn.microsoft.com/azure/key-vault/general/service-limits
+	maxParallelChecks = 16
+	// vaultProbeLimit is how long Check waits for one kind of object of a
+	// vault: its list and one item. A vault answers in well under a second, and
+	// without a limit one that does not answer would be tried 5 times for 60
+	// seconds each.
+	vaultProbeLimit = 30 * time.Second
 
 	managementHost = "management.azure.com"
 	// vaultAudience is the token audience of every vault's data plane, whatever
@@ -112,13 +125,18 @@ type Connector struct {
 	// vaultSuffix is how every vault host ends. Tests change it to match the
 	// fake.
 	vaultSuffix string
-	now         func() time.Time
-	sleep       func(context.Context, time.Duration) error
+	// probeLimit limits one vault probe. Tests shorten it.
+	probeLimit time.Duration
+	now        func() time.Time
+	sleep      func(context.Context, time.Duration) error
 }
 
 // New returns the Azure connector.
 func New() *Connector {
-	return &Connector{armBase: "https://" + managementHost, vaultSuffix: vaultSuffix, now: time.Now}
+	return &Connector{
+		armBase: "https://" + managementHost, vaultSuffix: vaultSuffix,
+		probeLimit: vaultProbeLimit, now: time.Now,
+	}
 }
 
 // Metadata implements sdk.Connector.
@@ -293,6 +311,7 @@ func (c *Connector) newScan(ctx context.Context, req sdk.Request, emit sdk.Emitt
 	return &scan{
 		Run: fetch.Run{Ctx: ctx, Emit: emit}, settings: config, armBase: c.armBase,
 		client: &fetch.Client{HTTP: req.HTTP, Sleep: c.sleep}, vaultSuffix: c.vaultSuffix,
+		probeLimit:         c.probeLimit,
 		inheritedRequested: slices.Contains(req.Scope, inheritedUnit),
 		contentsRequested: slices.ContainsFunc(req.Scope, func(unit record.Unit) bool {
 			return perVault(unit.Kind())

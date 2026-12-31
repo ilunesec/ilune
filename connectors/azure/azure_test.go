@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -23,6 +22,7 @@ func testConnector(f *fakeAzure) *Connector {
 	return &Connector{
 		armBase:     f.arm.URL,
 		vaultSuffix: "127.0.0.1",
+		probeLimit:  time.Minute,
 		now:         func() time.Time { return time.Date(2026, 10, 21, 9, 0, 0, 0, time.UTC) },
 		sleep:       func(context.Context, time.Duration) error { return nil },
 	}
@@ -544,11 +544,10 @@ type vaultExpect struct {
 // advice.
 func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 	const (
-		rbacRefused   = "insufficient for vaults using Azure RBAC: assign Key Vault Reader"
-		policyRefused = "insufficient for vaults using access policies: add an access policy"
-		rbacUnknown   = "undetermined for vaults using Azure RBAC"
-		secretsAdvice = "with secrets/list, or switch them to Azure RBAC"
-		keysAdvice    = "with keys/list and keys/get, or switch them to Azure RBAC"
+		rbacRefused   = "uses Azure RBAC. Assign Key Vault Reader"
+		policyRefused = "uses access policies. Add one with"
+		secretsAdvice = "with secrets/list, or switch the vault to Azure RBAC"
+		keysAdvice    = "with keys/list and keys/get, or switch the vault to Azure RBAC"
 		docs          = "see docs/connect/azure.md"
 		notAccepted   = "Azure did not accept the access token"
 		forbidden     = http.StatusForbidden
@@ -560,7 +559,6 @@ func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 		name         string
 		unitID       string
 		fail         map[string]int
-		rbacFirst    bool
 		policy, rbac vaultExpect
 	}{
 		{name: "both readable", unitID: UnitSecrets, policy: ok, rbac: ok},
@@ -570,17 +568,9 @@ func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 			policy: vaultExpect{
 				sdk.AccessInsufficient,
 				[]string{policyRefused, secretsAdvice, docs},
-				[]string{"Key Vault Reader", "Azure RBAC:"},
+				[]string{"Key Vault Reader"},
 			},
 			rbac: ok,
-		},
-		{
-			// aardvark-kv is tried first, so its answer is used for shared-kv
-			// too.
-			name: "RBAC vault probed first", unitID: UnitSecrets, rbacFirst: true,
-			fail:   map[string]int{policyVault + "secrets": forbidden, rbacVault + "secrets": forbidden},
-			policy: vaultExpect{access: sdk.AccessInsufficient, detail: []string{policyRefused}},
-			rbac:   vaultExpect{access: sdk.AccessInsufficient, detail: []string{rbacRefused}},
 		},
 		{
 			name: "RBAC vault refused", unitID: UnitKeys,
@@ -589,7 +579,7 @@ func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 			rbac: vaultExpect{
 				sdk.AccessInsufficient,
 				[]string{rbacRefused, docs},
-				[]string{"add an access policy", "access policies"},
+				[]string{"access polic"},
 			},
 		},
 		{
@@ -603,8 +593,8 @@ func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 			fail: map[string]int{policyVault + "secrets": http.StatusUnauthorized},
 			policy: vaultExpect{
 				sdk.AccessInsufficient,
-				[]string{"insufficient for vaults using access policies: " + notAccepted},
-				[]string{"add an access policy"},
+				[]string{notAccepted},
+				[]string{"Add one with"},
 			},
 			rbac: ok,
 		},
@@ -612,15 +602,12 @@ func TestCheckJudgesVaultsByTheirPermissionModel(t *testing.T) {
 			name: "RBAC vault unknown", unitID: UnitCertificates,
 			fail:   map[string]int{rbacVault + "certificates": http.StatusNotFound},
 			policy: ok,
-			rbac:   vaultExpect{sdk.AccessUndetermined, []string{rbacUnknown}, []string{docs}},
+			rbac:   vaultExpect{sdk.AccessUndetermined, []string{"HTTP 404"}, []string{docs}},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFakeAzure(t)
-			if tt.rbacFirst {
-				addFirstRBACVault(f)
-			}
 			for target, status := range tt.fail {
 				f.fail(target, status)
 			}
@@ -657,7 +644,9 @@ func checkVault(
 	if got.Access != want.access {
 		t.Errorf("%s = %s (%s), want %s", unit, got.Access, got.Detail, want.access)
 	}
-	if want.access == sdk.AccessSufficient && got.Detail != "" {
+	// A readable vault has a note only if something was not tried in it.
+	if want.access == sdk.AccessSufficient && len(want.detail) == 0 && got.Detail != "" &&
+		!strings.HasPrefix(got.Detail, "there is no ") {
 		t.Errorf("%s detail = %q, want none when the vault is readable", unit, got.Detail)
 	}
 	for _, text := range want.detail {
@@ -806,36 +795,6 @@ func TestSubscriptionListNextLinkToAnotherHostIsRefused(t *testing.T) {
 	if f.attackerCalled != 0 {
 		t.Errorf("the connector followed a subscription list link to another host %d times",
 			f.attackerCalled)
-	}
-}
-
-func TestCheckLeavesSubscriptionsPastTheProbeLimitUndetermined(t *testing.T) {
-	f := newFakeAzure(t)
-	for n := range maxProbed + 5 {
-		f.fixture.Subscriptions = append(f.fixture.Subscriptions, json.RawMessage(fmt.Sprintf(
-			`{"subscriptionId":"aaaaaaaa-0000-0000-0000-%012d","tenantId":%q,"state":"Enabled"}`,
-			n, testTenant)))
-	}
-	predictions, err := testConnector(f).Check(context.Background(), sdk.Request{
-		Config: testConfig(), HTTP: f.client(),
-	})
-	if err != nil {
-		t.Fatalf("Check: %v", err)
-	}
-	notProbed := map[string]bool{}
-	for _, p := range predictions {
-		if strings.Contains(p.Detail, "not probed") {
-			if p.Access != sdk.AccessUndetermined {
-				t.Errorf("%s = %s, want undetermined", p.Unit, p.Access)
-			}
-			_, subscription, _ := strings.Cut(string(p.Unit), "/")
-			notProbed[subscription] = true
-		}
-	}
-	// The fixture has two enabled subscriptions in the tenant, and the test
-	// adds more. Those past maxProbed are not probed.
-	if want := 2 + maxProbed + 5 - maxProbed; len(notProbed) != want {
-		t.Errorf("%d subscriptions not probed, want %d", len(notProbed), want)
 	}
 }
 

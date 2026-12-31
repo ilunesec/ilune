@@ -121,6 +121,13 @@ func (s *scan) vaultsOf(subscription string) ([]vault, error) {
 	if read, ok := s.vaultReads[subscription]; ok {
 		return read.vaults, read.err
 	}
+	list, err := s.readVaults(subscription)
+	s.vaultReads[subscription] = vaultRead{vaults: list, err: err}
+	return list, err
+}
+
+// readVaults reads a subscription's vault list, sorted by ID.
+func (s *scan) readVaults(subscription string) ([]vault, error) {
 	var list []vault
 	err := armList(s, "/subscriptions/"+subscription+
 		"/providers/Microsoft.KeyVault/vaults?api-version="+armAPIVersion,
@@ -132,18 +139,5 @@ func (s *scan) vaultsOf(subscription string) ([]vault, error) {
 		list = nil
 	}
 	slices.SortFunc(list, func(a, b vault) int { return strings.Compare(a.ID, b.ID) })
-	s.vaultReads[subscription] = vaultRead{vaults: list, err: err}
 	return list, err
-}
-
-// probe asks a vault for one item, to see whether Ilune has access.
-func (s *scan) probe(v vault, object string) error {
-	host, err := s.vaultHost(v)
-	if err != nil {
-		return err
-	}
-	var page struct{}
-	_, err = s.client.Get(s.Ctx,
-		"https://"+host+"/"+object+"?api-version="+vaultAPIVersion+"&maxresults=1", &page)
-	return err
 }

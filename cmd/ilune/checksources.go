@@ -32,9 +32,10 @@ func newCheckCmd() *cobra.Command {
 		Use:   "check",
 		Short: "Predict which areas each selected source's credential can read",
 		Long: "Predict, for each source --source selects, which coverage units its credential " +
-			"can read, with the missing permission where Ilune can tell. Exits with the worst " +
-			"result among the sources: 3 when one could not be set up, 1 when a check failed or " +
-			"could not determine access to any area of a source.",
+			"can read, with why and what to do where Ilune can tell. For Azure it asks every " +
+			"subscription and every key vault, so it takes longer in a large tenant. Exits with " +
+			"the worst result among the sources: 3 when one could not be set up, 1 when a check " +
+			"failed or could not determine access to any area of a source.",
 		Example: checkExample,
 		Args:    cli.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -96,7 +97,7 @@ func checkAll(
 			cli.WriteString(stderr, "ilune check: cancelled; the remaining sources were not checked\n")
 			return results, cli.ExitCancelled
 		}
-		result := checkSource(ctx, source)
+		result := checkSource(ctx, source, fullCheck)
 		if result.code == cli.ExitFailed && ctx.Err() != nil {
 			result.code = cli.ExitCancelled
 		}
@@ -114,9 +115,17 @@ func checkAll(
 	return results, worst
 }
 
-// checkSource predicts one source's access. A source that cannot be set up is a usage error (3). A
-// check that fails, or that determines no area, is a failure (1).
-func checkSource(ctx context.Context, source scanconfig.Source) checkResult {
+// checkFunc is a connector's Check, or a shorter one.
+type checkFunc func(context.Context, sdk.Request) ([]sdk.Prediction, error)
+
+// fullCheck is the check of every area of a source.
+func fullCheck(connector sdk.Connector) checkFunc { return connector.Check }
+
+// checkSource predicts one source's access with the check that choose picks. A source that cannot
+// be set up is a usage error (3). A check that fails, or that determines no area, is a failure (1).
+func checkSource(
+	ctx context.Context, source scanconfig.Source, choose func(sdk.Connector) checkFunc,
+) checkResult {
 	result := checkResult{
 		Source: source.Key, Integration: source.Integration,
 		Predictions: []prediction{},
@@ -134,7 +143,7 @@ func checkSource(ctx context.Context, source scanconfig.Source) checkResult {
 		Config: ready.config,
 		HTTP:   discovery.ReadOnly(client, meta.ReadOnlyPosts, meta.ReadOnlyTargets),
 	}
-	predictions, err := ready.connector.Check(ctx, request)
+	predictions, err := choose(ready.connector)(ctx, request)
 	if err != nil {
 		result.Error, result.code = err.Error(), cli.ExitFailed
 		result.signIn.result = watch.result(false)

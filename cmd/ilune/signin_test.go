@@ -14,6 +14,8 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/ilunesec/ilune/internal/cli"
 	"github.com/ilunesec/ilune/internal/scanconfig"
@@ -196,5 +198,45 @@ func TestPingWorksWithAnOlderControlPlane(t *testing.T) {
 		!strings.Contains(stdout, "Reported to Ilune as scanner ci") ||
 		!strings.Contains(stderr, "upgrade ilune-server") {
 		t.Errorf("exit %d after %d pings: %s%s", code, plane.pings, stdout, stderr)
+	}
+}
+
+// largeConnector takes longer than any sign-in test to check, like a source with
+// very many areas, and can test its sign-in with one request.
+type largeConnector struct{ probeConnector }
+
+func (largeConnector) Check(ctx context.Context, _ sdk.Request) ([]sdk.Prediction, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func (c largeConnector) CheckSignIn(
+	ctx context.Context, req sdk.Request,
+) ([]sdk.Prediction, error) {
+	return c.probeConnector.Check(ctx, req)
+}
+
+func TestSignInTestDoesNotWaitForAFullCheck(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		config := probeSources(t, "https://ilune.example.test",
+			map[string]roundTripper{"big": answers(200, 200)})
+		connectors["fake"] = func() sdk.Connector { return largeConnector{} }
+		file, err := loadConfig(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		got := testSignIn(t.Context(), file.Sources["big"])
+		if got.result != signedIn || time.Since(start) != 0 {
+			t.Errorf("result %q after %s, want %q at once", got.result, time.Since(start), signedIn)
+		}
+	})
+}
+
+// A full Azure check asks every vault, so ilune run must not use it to test a
+// sign-in.
+func TestAzureCanTestItsSignInAlone(t *testing.T) {
+	if _, ok := connectors["azure"]().(signInChecker); !ok {
+		t.Error("the Azure connector has no CheckSignIn")
 	}
 }

@@ -2,6 +2,7 @@ package azure
 
 import (
 	"strings"
+	"time"
 
 	"github.com/ilunesec/ilune/record"
 	"github.com/ilunesec/ilune/sdk/fetch"
@@ -57,6 +58,8 @@ type scan struct {
 	client      *fetch.Client
 	armBase     string
 	vaultSuffix string
+	// probeLimit limits one vault probe of Check.
+	probeLimit time.Duration
 
 	subscription string
 	// vaultReads keeps each subscription's vault list, which discovery and the
