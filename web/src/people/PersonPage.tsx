@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import { Link, useParams } from "react-router";
 
 import type { IdentitySummary } from "@/identities/queries";
-import { integrationOfKind, kindLabel } from "@/identities/vocabulary";
+import { NOT_ALL_RUN, integrationOfKind, kindLabel } from "@/identities/vocabulary";
+import { type CheckNotRun, useChecksNotRun } from "@/identity/checksNotRun";
 import { Lineage } from "@/identity/lineage/Lineage";
 import type { Graph, GraphGroup, GraphLink, GraphNode } from "@/identity/lineage/model";
 import { Card } from "@/identity/parts";
@@ -21,13 +22,23 @@ import { nameOf, type Ref } from "@/identities/format";
  */
 const REACH_THROUGH = 10;
 
-function identityNode(identity: IdentitySummary, n: number): GraphNode {
+function findingsSub(count: number, notRun: CheckNotRun[] | undefined): string {
+  if (count > 0) return `${count} ${count === 1 ? "finding" : "findings"}`;
+  if (notRun === undefined) return "…";
+  return notRun.length === 0 ? "Nothing flagged" : NOT_ALL_RUN;
+}
+
+function identityNode(
+  identity: IdentitySummary,
+  n: number,
+  notRun: CheckNotRun[] | undefined,
+): GraphNode {
   const { severity, count } = identity.issues;
   return {
     id: `i${n}`,
     kind: kindLabel(identity.kind),
     value: identity.display_name || identity.key,
-    sub: count === 0 ? "Nothing flagged" : `${count} ${count === 1 ? "finding" : "findings"}`,
+    sub: findingsSub(count, notRun),
     tone: severity === "high" ? "bad" : severity === "none" ? undefined : "warn",
     icon: <SourceMark integration={integrationOfKind(identity.kind)} />,
     details: <p>Select Open its page for its credentials, access and findings.</p>,
@@ -152,12 +163,13 @@ function personGraph(
   owned: IdentitySummary[],
   targets: Target[],
   reachState: ReachState,
+  checks: ReturnType<typeof useChecksNotRun>,
 ): Graph {
   const owns: GraphGroup = {
     id: "owns",
     title: "Owns",
     direction: "out",
-    nodes: owned.map(identityNode),
+    nodes: owned.map((identity, n) => identityNode(identity, n, checks([identity]))),
   };
   const reach: GraphGroup = {
     id: "reach",
@@ -232,6 +244,7 @@ function PersonView({ person }: { person: Person }) {
       ? "loading"
       : "ready";
   const { owns } = person;
+  const checks = useChecksNotRun();
   const gone = person.account_state === "disabled" || person.account_state === "deleted";
   useDocumentTitle(person.display_name);
   return (
@@ -263,7 +276,7 @@ function PersonView({ person }: { person: Person }) {
       ) : owned.isPending ? (
         <p className="nogap">Loading what they own…</p>
       ) : (
-        <Lineage graph={personGraph(person, shown, targets, reachState)} />
+        <Lineage graph={personGraph(person, shown, targets, reachState, checks)} />
       )}
       {identities.length > REACH_THROUGH ? (
         <p className="nogap">

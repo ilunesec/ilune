@@ -241,7 +241,7 @@ func toIdentity(row db.ListIdentitiesRow) (apiserver.IdentitySummary, error) {
 		Category: content.Category, DisplayName: content.DisplayName, Origin: content.Origin,
 		Agent: content.Agent, Presence: apiserver.IdentitySummaryPresence(row.Presence),
 		Unverified: row.Unverified, FirstSeenAt: optionalFirstSeen(row.FirstSeenAt),
-		LastSeenAt: row.LastSeenAt, Owners: []apiserver.Ref{},
+		LastSeenAt: row.LastSeenAt, Owners: []apiserver.OwnerRef{},
 		OwnerState: apiserver.IdentityOwnerState(row.OwnerState),
 		Use:        apiserver.IdentityUse(row.UseState),
 	}

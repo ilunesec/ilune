@@ -1,6 +1,7 @@
 import { formatDate } from "@/identities/format";
 import { CHECKS, EXPLAIN } from "@/identities/vocabulary";
-import { SeverityLabel } from "@/identity/parts";
+import type { CheckNotRun } from "@/identity/checksNotRun";
+import { Section, SeverityLabel } from "@/identity/parts";
 import type { ChangeEvent, Finding } from "@/identity/queries";
 
 /** The last part of a credential's key: its key ID or name, enough to find it. */
@@ -8,17 +9,59 @@ function shortKey(key: string): string {
   return key.split(/[:/]/).at(-1) ?? key;
 }
 
-/** Each open finding: what it means, why it fired and what to do. */
-export function IssuesTab(props: { findings: Finding[]; absent: boolean; objectKey: string }) {
-  if (props.findings.length === 0) {
-    return (
-      <section className="d-sec">
-        <p className="nogap">
-          {props.absent ? "Not checked while it is absent." : "Nothing flagged in the last scan."}
-        </p>
-      </section>
-    );
-  }
+function NothingFlagged(props: { absent: boolean; notRun: CheckNotRun[] | undefined }) {
+  if (props.absent) return "Not checked while it is absent.";
+  if (props.notRun === undefined) return "Loading…";
+  return props.notRun.length === 0
+    ? "Nothing flagged in the last scan."
+    : "Nothing flagged by the checks that ran.";
+}
+
+function NotRun({ checks }: { checks: CheckNotRun[] | undefined }) {
+  if (checks === undefined || checks.length === 0) return null;
+  return (
+    <Section title="Checks not run">
+      <ul className="notrun">
+        {checks.map((check) => (
+          <li key={check.label}>
+            <strong>{check.label}</strong>
+            <span>{check.reason}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+interface IssuesProps {
+  findings: Finding[];
+  absent: boolean;
+  objectKey: string;
+  notRun: CheckNotRun[] | undefined;
+}
+
+/**
+ * Each open finding: what it means, why it fired and what to do. Then the checks that did not
+ * run.
+ */
+export function IssuesTab(props: IssuesProps) {
+  return (
+    <>
+      {props.findings.length === 0 ? (
+        <section className="d-sec">
+          <p className="nogap">
+            <NothingFlagged absent={props.absent} notRun={props.notRun} />
+          </p>
+        </section>
+      ) : (
+        <Findings {...props} />
+      )}
+      <NotRun checks={props.notRun} />
+    </>
+  );
+}
+
+function Findings(props: IssuesProps) {
   return (
     <section className="d-sec">
       {props.findings.map((finding) => (
