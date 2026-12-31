@@ -97,7 +97,7 @@ func TestScannerEntryRefusesUnusableValues(t *testing.T) {
 	f := newInventoryFixture(t)
 	path := f.sourcePath() + "/scanner-entry?credential_type="
 	for _, query := range []string{
-		"client_secret&client_id=not-a-guid",
+		"client_secret&client_id=secret-marker",
 		"client_certificate&certificate_file=a.pem%0A%20%20hosts%3A%20x",
 		"client_certificate&certificate_file=%24%7BILUNE_TOKEN%7D",
 		"client_certificate&certificate_file=%3Csecret-marker%3E",

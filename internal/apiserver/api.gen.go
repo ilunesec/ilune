@@ -3038,8 +3038,8 @@ type GetScannerEntryParams struct {
 	// CredentialType The credential type; by default, the one the integration recommends, if any.
 	CredentialType *string `form:"credential_type,omitempty" json:"credential_type,omitempty"`
 
-	// ClientId The application (client) ID, for a credential type of Microsoft Entra ID that takes one.
-	ClientId *openapi_types.UUID `form:"client_id,omitempty" json:"client_id,omitempty"`
+	// ClientId The application (client) ID, for a credential type of Microsoft Entra ID that takes one. A GUID.
+	ClientId *string `form:"client_id,omitempty" json:"client_id,omitempty"`
 
 	// CertificateFile Where the scanner reads the certificate, for client_certificate.
 	CertificateFile *string `form:"certificate_file,omitempty" json:"certificate_file,omitempty"`
@@ -5448,7 +5448,7 @@ func (siw *ServerInterfaceWrapper) GetScannerEntry(w http.ResponseWriter, r *htt
 
 	// ------------- Optional query parameter "client_id" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "client_id", r.URL.Query(), &params.ClientId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "client_id", r.URL.Query(), &params.ClientId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {

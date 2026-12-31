@@ -58,7 +58,7 @@ func entrySource(
 		source.CredentialType = *given.CredentialType
 	}
 	if given.ClientId != nil {
-		source.ClientID = given.ClientId.String()
+		source.ClientID = *given.ClientId
 	}
 	if given.CertificateFile != nil {
 		source.CertificateFile = *given.CertificateFile

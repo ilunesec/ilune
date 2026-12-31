@@ -860,8 +860,10 @@ paths:
           in: query
           description: >-
             The application (client) ID, for a credential type of Microsoft Entra ID
-            that takes one.
-          schema: { type: string, format: uuid }
+            that takes one. A GUID.
+          schema:
+            type: string
+            pattern: "^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"
         - name: certificate_file
           in: query
           description: >-

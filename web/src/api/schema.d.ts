@@ -3501,7 +3501,7 @@ export interface operations {
             query?: {
                 /** @description The credential type; by default, the one the integration recommends, if any. */
                 credential_type?: string;
-                /** @description The application (client) ID, for a credential type of Microsoft Entra ID that takes one. */
+                /** @description The application (client) ID, for a credential type of Microsoft Entra ID that takes one. A GUID. */
                 client_id?: string;
                 /** @description Where the scanner reads the certificate, for client_certificate. */
                 certificate_file?: string;
