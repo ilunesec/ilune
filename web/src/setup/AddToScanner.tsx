@@ -1,7 +1,7 @@
 import { Link, useSearchParams, useLocation } from "react-router";
 
 import type { components } from "@/api/schema";
-import { useAddSourceToScanner } from "@/scans/queries";
+import { useAddSourceToScanner, useAddingSource } from "@/scans/queries";
 import { ExistingSteps } from "@/setup/ExistingSteps";
 import { Credential, Places, type Setup } from "@/setup/NewScanner";
 import { isGuid } from "@/setup/rules";
@@ -91,6 +91,7 @@ export function AddToScanner(props: {
 }) {
   const { source, scanner, setup } = props;
   const listed = scanner.sources.some((one) => one.id === source.id);
+  const adding = useAddingSource();
   return (
     <>
       {setup.asked ? (
@@ -107,6 +108,7 @@ export function AddToScanner(props: {
         integration={source.integration}
         federated={setup.federated}
         place={setup.place}
+        locked={adding}
         onChange={setup.pick}
       />
       <Listed {...props} listed={listed} />

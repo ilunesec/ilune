@@ -3,7 +3,7 @@ import { useParams, useSearchParams } from "react-router";
 
 import { useCan } from "@/access/access";
 import type { components } from "@/api/schema";
-import { useAddScanner } from "@/scans/queries";
+import { useAddScanner, useAddingSource } from "@/scans/queries";
 import { AddToScanner } from "@/setup/AddToScanner";
 import type { Outcome } from "@/setup/outcome";
 import { NewScanner, type Setup, useSetup } from "@/setup/NewScanner";
@@ -109,13 +109,14 @@ interface Flow {
 /** The choice of a scanner and its steps. */
 function Steps({ source, choice, setup, another }: Flow) {
   const { add, created, scanner } = choice;
+  const adding = useAddingSource();
   return (
     <>
       {another || choice.settled || choice.active.length === 0 ? null : (
         <Which
           scanners={choice.active}
           picked={choice.choice}
-          locked={add.isPending}
+          locked={add.isPending || adding}
           onPick={choice.setPicked}
         />
       )}

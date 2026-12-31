@@ -321,6 +321,27 @@ describe("adding the source", () => {
   });
 });
 
+/** A save that answers when the test says so. */
+function heldSave() {
+  let send: (() => void) | undefined;
+  const reply = new Promise<{ status: number; body: object }>((done) => {
+    send = () => done({ status: 200, body: scanner });
+  });
+  return { overrides: { [`PUT /scanners/${SCANNER}`]: () => reply }, answer: () => send?.() };
+}
+
+describe("while the source is being added", () => {
+  it("holds the choice of scanner, and the place", async () => {
+    const save = heldSave();
+    const { router } = open(world(), { overrides: save.overrides });
+    await userEvent.click(await add());
+    expect(screen.getByRole("radio", { name: "A new scanner" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "On another server" })).toBeDisabled();
+    save.answer();
+    await waitFor(() => expect(router.state.location.search).toContain("existing="));
+  });
+});
+
 describe("Connect another scanner", () => {
   it("goes straight to a new one with a credential of its own, on another server", async () => {
     open(second(), { search: "?another", method: "client_certificate" });

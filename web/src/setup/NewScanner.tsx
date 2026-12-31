@@ -38,10 +38,12 @@ export function Places(props: {
   integration: string;
   federated: boolean;
   place: Place;
+  /** Held while a request is under way, whose end writes the address that holds the place. */
+  locked: boolean;
   onChange: (place: Place) => void;
 }) {
   return (
-    <fieldset className="choose">
+    <fieldset className="choose" disabled={props.locked}>
       <legend>{props.legend}</legend>
       {PLACES.map((one) => (
         <label key={one.id}>
@@ -294,6 +296,7 @@ export function NewScanner(props: {
         integration={source.integration}
         federated={federated}
         place={place}
+        locked={props.add.isPending}
         onChange={pick}
       />
       {place === "docker" && props.ranBefore ? (

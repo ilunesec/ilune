@@ -1,4 +1,10 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { SHOWN_ONCE } from "@/access/queries";
 import { unwrap } from "@/api/client";
@@ -80,6 +86,11 @@ export function useAddScanner() {
   });
 }
 
+const ADD_SOURCE = ["add-source"];
+
+/** Whether a source is being added to a scanner's list. */
+export const useAddingSource = () => useIsMutating({ mutationKey: ADD_SOURCE }) > 0;
+
 /**
  * Adds one source to a scanner's list. The API replaces the whole list, so the other sources are
  * read just before, not taken from a page that may be old. `after` is the source's newest run at
@@ -89,6 +100,7 @@ export function useAddSourceToScanner(id: string) {
   const { api } = useServices();
   const client = useQueryClient();
   return useMutation({
+    mutationKey: ADD_SOURCE,
     mutationFn: async (source: string) => {
       const runs = unwrap(
         await api.GET("/runs", { params: { query: { source_id: source, limit: 1 } } }),

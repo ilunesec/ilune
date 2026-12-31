@@ -1,5 +1,3 @@
-import { type ReactNode, useEffect, useRef } from "react";
-
 import { plural } from "@/identities/format";
 import { useSheets } from "@/identities/queries";
 import type { ScannerSettings } from "@/scans/queries";
@@ -169,23 +167,14 @@ export function ScannerFields(props: {
   listed?: Choice[];
   locked: boolean;
   onChange: (draft: ScannerDraft) => void;
-  /** Puts the caret in Name when the form opens. */
-  focus?: boolean;
-  children?: ReactNode;
 }) {
   const { draft } = props;
-  const name = useRef<HTMLInputElement>(null);
-  const focus = props.focus ?? false;
-  useEffect(() => {
-    if (focus) name.current?.focus();
-  }, [focus]);
   return (
     <>
       <div className="form form-row">
         <label>
           Name
           <input
-            ref={name}
             value={draft.name}
             maxLength={200}
             autoComplete="off"
@@ -217,7 +206,6 @@ export function ScannerFields(props: {
           </select>
         </label>
         <IntervalField draft={draft} locked={props.locked} onChange={props.onChange} />
-        {props.children}
       </div>
       <fieldset className="scn-allow">
         <legend>Sources it may scan</legend>
