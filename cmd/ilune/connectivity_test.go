@@ -612,7 +612,8 @@ func hangingCheck(t *testing.T, ctx context.Context) (*liveOutput, chan struct{}
 
 func TestCheckShowsTheAddressesBeforeTheCheckEnds(t *testing.T) {
 	s, release, code := hangingCheck(t, context.Background())
-	first, _ := s.text()
+	first, log := s.text()
+	wantOrder(t, log, "now trying the addresses", "now checking what each source can read")
 	for _, want := range []string{
 		loginHost, armHost, serverHost,
 		"cloud: more addresses, under *.vault.azure.net, follow after the check",

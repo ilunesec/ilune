@@ -108,6 +108,10 @@ func checkAndReach(
 	ctx context.Context, file scanconfig.File, sources []scanconfig.Source, shown *printed,
 	stderr io.Writer,
 ) (results []checkResult, worst int) {
+	if shown != nil {
+		cli.WriteString(stderr, "ilune check: now trying the addresses; one that does not answer "+
+			"can take a minute\n")
+	}
 	addresses := startConnectivity(ctx, file.Server, sources)
 	held := &heldWriter{to: stderr}
 	var checks sync.WaitGroup
