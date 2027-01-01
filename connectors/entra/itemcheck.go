@@ -136,18 +136,19 @@ func (r *readResults) try(ctx context.Context, g *graph, reads pickedReads, list
 			missing = fmt.Sprintf("the first %d pages of the list held no %s",
 				maxPickPages, reads.noun)
 		}
-		r.notTried(missing, reads)
+		r.notTried(missing, reads.reads)
 		return
 	}
 	// The ID comes from the source, so it must not change the request's address.
 	id := guid(url.PathEscape(string(list.picked)))
-	for _, read := range reads.reads {
+	for i, read := range reads.reads {
 		name := "the " + read.what + " of " + reads.article + " " + reads.noun
 		err := read.read(ctx, g, id)
 		gone, err := (&scan{graph: g}).deleted(ctx, reads.pathOf(id), err)
 		switch {
 		case gone:
-			r.notTried("the "+reads.noun+" that was picked was deleted during the check", reads)
+			why := "the " + reads.noun + " that was picked was deleted during the check"
+			r.notTried(why, reads.reads[i:])
 			return
 		case fetch.HasStatus(err, http.StatusForbidden):
 			r.refused, r.permission = append(r.refused, name), read.permission
@@ -157,9 +158,9 @@ func (r *readResults) try(ctx context.Context, g *graph, reads pickedReads, list
 	}
 }
 
-func (r *readResults) notTried(why string, reads pickedReads) {
-	what := make([]string, len(reads.reads))
-	for i, read := range reads.reads {
+func (r *readResults) notTried(why string, reads []objectRead) {
+	what := make([]string, len(reads))
+	for i, read := range reads {
 		what[i] = read.what
 	}
 	r.untried = append(r.untried,

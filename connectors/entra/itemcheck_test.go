@@ -178,6 +178,15 @@ func TestCheckSaysWhenTheObjectWasDeleted(t *testing.T) {
 			"sponsors was not tried")
 }
 
+// The reads made before the object was deleted were tried.
+func TestCheckKeepsWhatItTriedBeforeTheObjectWasDeleted(t *testing.T) {
+	f := newFakeGraph(t)
+	f.fail(blueprintTrusts, failure{status: http.StatusNotFound})
+	wantPrediction(t, checkTenantAreas(t, f)[UnitAgentBlueprints], sdk.AccessSufficient,
+		"the agent identity blueprint that was picked was deleted during the check, so "+
+			"reading its federated credentials was not tried")
+}
+
 // A 404 for the sponsors of an object that is still there is a failure, as it
 // is in a scan.
 func TestCheckIsUndeterminedWhenTheObjectIsStillThere(t *testing.T) {
