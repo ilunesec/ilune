@@ -140,7 +140,9 @@ describe("a new scanner's token", () => {
     renderApp(setUpWith("client_certificate"), { controlPlane: plane() });
     await screen.findByLabelText("Scanner name");
     await createToken();
-    await waitFor(() => expect(document.activeElement).toHaveTextContent(/never shown again/));
+    const text = await screen.findByText(/^Copy this token/);
+    expect(text).toHaveTextContent(/never shown again/);
+    expect(text).toHaveFocus();
   });
 
   it("is in no address, storage or file", async () => {
