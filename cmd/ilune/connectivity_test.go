@@ -642,3 +642,32 @@ func TestCheckCancelledWhileAVaultIsTriedExitsCancelled(t *testing.T) {
 	}
 	wantRows(t, stdout, armHost+" connected")
 }
+
+// A token service on another port of the source's host is another address.
+func TestCheckTriesATokenServiceOnAnotherPortApart(t *testing.T) {
+	useFake(t, nil)
+	connectors["fake"] = func() sdk.Connector {
+		return hostsConnector{host: "source.example", authMethod: scanconfig.AuthMethodOAuth2}
+	}
+	file, err := loadConfig(writeConfig(t, "sources:\n  src:\n    integration: fake\n"+
+		"    credential: {type: oauth2_client_credentials, client_id: app, "+
+		"secret_env: ILUNE_TEST_SECRET, token_url: \"https://source.example:8443/token\"}\n"+
+		"    hosts: [source.example]\n    settings: {tenant_id: \"1111\"}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if targets := fixedTargets(nil, file.Sources["src"]); len(targets) != 2 {
+		t.Errorf("targets = %+v, want both ports", targets)
+	}
+}
+
+// Host names do not differ by case, and https means port 443.
+func TestCheckListsAFoundAddressThatIsAlreadyListedOnce(t *testing.T) {
+	found := &connectivity{Addresses: []address{{Address: "Source.Example:443", Status: connected}}}
+	(&prober{}).addFound(found, scanconfig.Source{Integration: "entra"}, checkResult{
+		seen: map[string]observation{"source.example": {status: http.StatusOK}},
+	})
+	if len(found.Addresses) != 1 {
+		t.Errorf("addresses = %+v, want one", found.Addresses)
+	}
+}

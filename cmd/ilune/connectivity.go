@@ -205,14 +205,21 @@ func fixedTargets(server *scanconfig.Server, source scanconfig.Source) []target 
 		targets = append(targets, sourceTarget(source, location, listed))
 	}
 	for _, host := range connectorHosts(source) {
-		// A token service can be on a host that the source is read from.
-		if strings.HasPrefix(host, "*.") || location != nil &&
-			strings.EqualFold(location.Hostname(), host) {
+		if strings.HasPrefix(host, "*.") {
 			continue
 		}
-		targets = append(targets, sourceTarget(source, settingAddress(source, host), true))
+		read := settingAddress(source, host)
+		// A token service can be at an address that the source is read from.
+		if location == nil || sameAddress(location.Host) != sameAddress(read.Host) {
+			targets = append(targets, sourceTarget(source, read, true))
+		}
 	}
 	return targets
+}
+
+// sameAddress is a host and port in the form in which two of one address are equal.
+func sameAddress(host string) string {
+	return strings.ToLower(strings.TrimSuffix(host, ":443"))
 }
 
 // settingAddress returns the address of a connector's host. Metadata.Hosts leaves out the port, so
@@ -319,11 +326,11 @@ func (p *prober) finish(results []checkResult) {
 func (p *prober) addFound(found *connectivity, source scanconfig.Source, result checkResult) {
 	known := map[string]bool{}
 	for _, a := range found.Addresses {
-		known[a.Address] = true
+		known[sameAddress(a.Address)] = true
 	}
 	var hosts []string
 	for host := range result.seen {
-		if !known[host] {
+		if !known[sameAddress(host)] {
 			hosts = append(hosts, host)
 		}
 	}
