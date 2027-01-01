@@ -170,6 +170,7 @@
   margin-top: 2px;
 }
 .copy {
+  min-height: 24px;
   background: none;
   border: 0;
   color: var(--active);
