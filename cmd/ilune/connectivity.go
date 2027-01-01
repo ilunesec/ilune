@@ -266,6 +266,36 @@ func connectorHosts(source scanconfig.Source) []string {
 	return nil
 }
 
+// known waits until the addresses that the configuration gives are tried, and returns them for
+// the first part of the text output. It says which sources may have more, which only their check
+// can learn of.
+func (p *prober) known() []checkResult {
+	p.done.Wait()
+	results := make([]checkResult, len(p.sources))
+	for i, source := range p.sources {
+		found := &connectivity{Addresses: p.fixed[i]}
+		if note := moreToCome(source); note != "" {
+			found.Notes = []string{note}
+		}
+		results[i] = checkResult{Source: source.Key, Connectivity: found}
+	}
+	noteDNS(results)
+	return results
+}
+
+// moreToCome says that the check of a source may learn of more addresses than are known before it.
+func moreToCome(source scanconfig.Source) string {
+	for _, host := range connectorHosts(source) {
+		if strings.HasPrefix(host, "*.") {
+			return source.Key + ": more addresses, under " + host + ", follow after the check"
+		}
+	}
+	if source.Integration == "entra" || source.Integration == "azure" {
+		return ""
+	}
+	return source.Key + ": more addresses may follow after the check"
+}
+
 // finish adds to each result the addresses of its source. results are in the order of the sources.
 // A cancelled run stops the requests, so they prove nothing and are left out.
 func (p *prober) finish(results []checkResult) {
@@ -403,80 +433,4 @@ func noNameFound(rows []address) bool {
 		}
 	}
 	return len(names) > 1
-}
-
-// row is an address as it is printed, with the sources that found it so.
-type row struct {
-	address
-	sources []string
-}
-
-// describeConnectivity lists every address once, for people. An address that sources found
-// differently names its sources.
-func describeConnectivity(results []checkResult) string {
-	var rows []*row
-	var notes []string
-	seen := map[string]*row{}
-	for _, result := range results {
-		if result.Connectivity == nil {
-			continue
-		}
-		for _, a := range result.Connectivity.Addresses {
-			key := a.Address + " " + a.text()
-			if seen[key] == nil {
-				seen[key] = &row{address: a}
-				rows = append(rows, seen[key])
-			}
-			seen[key].sources = append(seen[key].sources, result.Source)
-		}
-		for _, note := range result.Connectivity.Notes {
-			if !slices.Contains(notes, note) {
-				notes = append(notes, note)
-			}
-		}
-	}
-	if len(rows) == 0 {
-		return ""
-	}
-	return formatConnectivity(rows, notes)
-}
-
-func formatConnectivity(rows []*row, notes []string) string {
-	times := map[string]int{}
-	width := 0
-	for _, r := range rows {
-		times[r.Address]++
-		width = max(width, len(cli.EscapeControl(r.Address)))
-	}
-	var b strings.Builder
-	b.WriteString("Connectivity\n")
-	for _, r := range rows {
-		fmt.Fprintf(&b, "  %-*s  %s", width, cli.EscapeControl(r.Address), r.text())
-		if times[r.Address] > 1 {
-			fmt.Fprintf(&b, " (source %s)", strings.Join(r.sources, ", "))
-		}
-		b.WriteByte('\n')
-	}
-	if slices.ContainsFunc(rows, func(r *row) bool { return r.Proxied }) {
-		notes = append(notes, "The proxy looks up the names of the addresses marked "+
-			"\"through the proxy\", not this machine")
-	}
-	notes = append(notes, "Connected means only that the address answered. A key vault's "+
-		"firewall or a missing permission can still stop the scanner; the results below show it")
-	for _, note := range notes {
-		fmt.Fprintf(&b, "  %s.\n", cli.EscapeControl(note))
-	}
-	return b.String() + "\n"
-}
-
-// text is an address's state as ilune check prints it.
-func (a address) text() string {
-	text := strings.ReplaceAll(a.Status, "_", " ")
-	if a.Proxied {
-		text += " (through the proxy)"
-	}
-	if a.Detail != "" {
-		text += ": " + a.Detail
-	}
-	return text
 }

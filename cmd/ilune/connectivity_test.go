@@ -16,6 +16,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/ilunesec/ilune/internal/cli"
 	"github.com/ilunesec/ilune/internal/scanconfig"
@@ -137,18 +138,21 @@ func azureConfig(t *testing.T, credential string) string {
 
 const appSignIn = `{type: client_secret, client_id: app, secret_env: ILUNE_TEST_SECRET}`
 
-// connectivityRows returns the rows of the Connectivity section, with single spaces.
+// connectivityRows returns the rows of the Connectivity sections, with single spaces.
 func connectivityRows(t *testing.T, stdout string) []string {
 	t.Helper()
-	section, _, found := strings.Cut(stdout, "\n\n")
-	if !found || !strings.HasPrefix(section, "Connectivity\n") {
+	if !strings.HasPrefix(stdout, "Connectivity\n") {
 		t.Fatalf("stdout does not start with a Connectivity section:\n%s", stdout)
 	}
 	var rows []string
-	for line := range strings.Lines(section) {
-		rows = append(rows, strings.Join(strings.Fields(line), " "))
+	for section := range strings.SplitSeq(stdout, "\n\n") {
+		if strings.HasPrefix(section, "Connectivity") {
+			for line := range strings.Lines(section) {
+				rows = append(rows, strings.Join(strings.Fields(line), " "))
+			}
+		}
 	}
-	return rows[1:]
+	return rows
 }
 
 func wantRows(t *testing.T, stdout string, want ...string) {
@@ -454,25 +458,6 @@ func TestPingTriesNoAddress(t *testing.T) {
 	}
 }
 
-// A run that is cancelled while addresses are being tried reports none of them.
-func TestCheckLeavesConnectivityOutWhenCancelled(t *testing.T) {
-	network := newAzureNet()
-	network.checkDown[vaultA] = &fetch.SignInError{Err: errors.New("no token")}
-	ctx, cancel := context.WithCancel(context.Background())
-	useNetwork(t, roundTripper(func(r *http.Request) (*http.Response, error) {
-		// Only the vault that the check could not reach is tried after the check.
-		if r.URL.Host == vaultA {
-			cancel()
-			return nil, ctx.Err()
-		}
-		return network.probe(r)
-	}), roundTripper(network.check))
-	_, stdout, _ := runCommand(t, ctx, "check", "-c", azureConfig(t, appSignIn))
-	if strings.Contains(stdout, "Connectivity") {
-		t.Errorf("stdout:\n%s", stdout)
-	}
-}
-
 // An address is tried once, on the port that the configuration gives.
 func TestCheckTriesTheAddressThatASettingNames(t *testing.T) {
 	useFake(t, nil)
@@ -517,4 +502,143 @@ func TestNoNameFoundSkipsAddressesThatAreNotNames(t *testing.T) {
 	if !noNameFound(rows) {
 		t.Errorf("noNameFound(%+v) = false", rows)
 	}
+}
+
+// liveOutput collects what a command writes while it runs. shown is closed once stdout has the
+// first part of the connectivity.
+type liveOutput struct {
+	mu          sync.Mutex
+	out, errOut strings.Builder
+	shown       chan struct{}
+	once        sync.Once
+}
+
+type streamWriter struct {
+	s *liveOutput
+	b *strings.Builder
+}
+
+func (w streamWriter) Write(p []byte) (int, error) {
+	w.s.mu.Lock()
+	defer w.s.mu.Unlock()
+	w.b.Write(p)
+	if strings.HasPrefix(w.s.out.String(), "Connectivity\n") &&
+		strings.Contains(w.s.errOut.String(), "now checking") {
+		w.s.once.Do(func() { close(w.s.shown) })
+	}
+	return len(p), nil
+}
+
+func (s *liveOutput) text() (string, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.out.String(), s.errOut.String()
+}
+
+// hangingCheck starts ilune check on an Azure source whose check does not get past its first
+// request until released, and waits for the first part of the output.
+func hangingCheck(t *testing.T, ctx context.Context) (*liveOutput, chan struct{}, chan int) {
+	t.Helper()
+	network := newAzureNet()
+	release := make(chan struct{})
+	useNetwork(t, roundTripper(network.probe), roundTripper(
+		func(r *http.Request) (*http.Response, error) {
+			select {
+			case <-release:
+				return network.check(r)
+			case <-r.Context().Done():
+				return nil, r.Context().Err()
+			}
+		}))
+	config := azureConfig(t, appSignIn)
+	s := &liveOutput{shown: make(chan struct{})}
+	code := make(chan int, 1)
+	go func() {
+		code <- run(ctx, []string{"check", "-c", config},
+			streamWriter{s, &s.out}, streamWriter{s, &s.errOut})
+	}()
+	select {
+	case <-s.shown:
+	case <-time.After(20 * time.Second):
+		out, errOut := s.text()
+		t.Fatalf("no first part while the check hangs:\n%s\n%s", out, errOut)
+	}
+	return s, release, code
+}
+
+func TestCheckShowsTheAddressesBeforeTheCheckEnds(t *testing.T) {
+	s, release, code := hangingCheck(t, context.Background())
+	first, _ := s.text()
+	for _, want := range []string{
+		loginHost, armHost, serverHost,
+		"cloud: more addresses, under *.vault.azure.net, follow after the check",
+	} {
+		if !strings.Contains(first, want) {
+			t.Errorf("the first part lacks %q:\n%s", want, first)
+		}
+	}
+	if strings.Contains(first, "cloud (azure)") || strings.Contains(first, vaultA) {
+		t.Errorf("the first part is too much:\n%s", first)
+	}
+	close(release)
+	if got := <-code; got != cli.ExitOK {
+		t.Errorf("exit code = %d", got)
+	}
+	all, _ := s.text()
+	rest := strings.TrimPrefix(all, first)
+	wantOrder(t, rest, "Connectivity of the key vaults\n", vaultA, vaultB, "cloud (azure)")
+	for _, once := range []string{
+		loginHost, armHost, serverHost, vaultA, vaultB, "Connected means only",
+	} {
+		if got := strings.Count(all, once); got != 1 {
+			t.Errorf("%q is shown %d times:\n%s", once, got, all)
+		}
+	}
+}
+
+func wantOrder(t *testing.T, text string, parts ...string) {
+	t.Helper()
+	at := 0
+	for _, part := range parts {
+		i := strings.Index(text[at:], part)
+		if i < 0 {
+			t.Errorf("no %q after byte %d of:\n%s", part, at, text)
+			return
+		}
+		at += i + len(part)
+	}
+}
+
+func TestCheckCancelledKeepsTheFirstPart(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	s, _, code := hangingCheck(t, ctx)
+	first, _ := s.text()
+	cancel()
+	if got := <-code; got != cli.ExitCancelled {
+		t.Errorf("exit code = %d, want %d", got, cli.ExitCancelled)
+	}
+	all, _ := s.text()
+	if !strings.HasPrefix(all, first) || strings.Contains(all, "Connectivity of") {
+		t.Errorf("stdout:\n%s", all)
+	}
+}
+
+// A run that is cancelled after the checks, while a vault is tried, still exits as cancelled.
+func TestCheckCancelledWhileAVaultIsTriedExitsCancelled(t *testing.T) {
+	network := newAzureNet()
+	network.checkDown[vaultA] = &fetch.SignInError{Err: errors.New("no token")}
+	network.vaults = []string{vaultA}
+	ctx, cancel := context.WithCancel(context.Background())
+	useNetwork(t, roundTripper(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == vaultA {
+			cancel()
+			return nil, ctx.Err()
+		}
+		return network.probe(r)
+	}), roundTripper(network.check))
+	code, stdout, _ := runCommand(t, ctx, "check", "-c", azureConfig(t, appSignIn))
+	if code != cli.ExitCancelled {
+		t.Errorf("exit code = %d, want %d", code, cli.ExitCancelled)
+	}
+	wantRows(t, stdout, armHost+" connected")
 }

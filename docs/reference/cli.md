@@ -41,7 +41,7 @@ Use "ilune [command] --help" for more information about a command.
 
 ## ilune check
 
-First try every address that a scan of the selected sources calls, and the server if the file names one, with no credential or token. "Connected" means only that the address answered: a key vault's firewall or a missing permission can still stop the scanner, and the results show it. Then predict, for each source --source selects, which coverage units its credential can read, with why and what to do where Ilune can tell. For Azure it asks every subscription and every key vault, so it takes longer in a large tenant. Exits with the worst result among the sources: 3 when one could not be set up, 1 when a check failed or could not determine access to any area of a source.
+First try every address that a scan of the selected sources calls, and the server if the file names one, with no credential or token. "Connected" means only that the address answered: a key vault's firewall or a missing permission can still stop the scanner, and the results show it. The addresses that the configuration gives are shown first, and key vaults after the check, which can take minutes if an address does not answer. Then predict, for each source --source selects, which coverage units its credential can read, with why and what to do where Ilune can tell. For Azure it asks every subscription and every key vault, so it takes longer in a large tenant. Exits with the worst result among the sources: 3 when one could not be set up, 1 when a check failed or could not determine access to any area of a source.
 
 ```text
 Usage:

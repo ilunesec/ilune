@@ -43,6 +43,7 @@ curl -s http://127.0.0.1:8080/api/v1/runs/<run_id> -H "Authorization: Bearer $to
 To test credential permissions interactively before running another full scan, run `ilune check` on
 the scanner host. Its output starts with a `Connectivity` section that lists each address that a
 scan calls as `connected`, `not connected` with the reason, or `not tested` with the reason.
+The addresses that the configuration gives are shown first, and the key vaults after the check.
 `connected` means only that the address answered, not that the scanner has permission.
 
 ## Inspect run warnings

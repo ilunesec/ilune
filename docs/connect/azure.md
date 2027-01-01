@@ -269,16 +269,23 @@ secrets, keys and certificates. It also reads the details of one key and one cer
 does, and never asks for a secret's value. It makes 16 requests at a time and waits up to 30
 seconds for each question to a vault, so it takes longer in a tenant with many vaults.
 
-The output starts with a `Connectivity` section. It lists every address that a scan calls, and the
-server if the file names one:
+The output starts with a `Connectivity` section, which lists the addresses that the configuration
+gives: the server if the file names one, the sign-in service and the APIs. It appears as soon as
+they are tried. The key vaults follow after the check, which can take several minutes if an address
+does not answer:
 
 ```text
 Connectivity
-  ilune.example.com            connected
-  login.microsoftonline.com    connected
-  management.azure.com         connected
+  ilune.example.com          connected
+  login.microsoftonline.com  connected
+  management.azure.com       connected
+  my-azure: more addresses, under *.vault.azure.net, follow after the check.
+
+Connectivity of the key vaults
   kv-payments.vault.azure.net  not connected: timed out; check the firewall or proxy
 ```
+
+With `--json`, the results are written once, after the check.
 
 `connected` means only that the address answered. A key vault's firewall or a missing permission
 can still stop the scanner, and the lines for each area show that.
