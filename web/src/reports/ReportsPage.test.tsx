@@ -819,10 +819,10 @@ describe("a report row's record and source", () => {
     );
   });
 
-  it("matches a source's logo by its ID, whatever name the row gives", async () => {
+  it("matches a source's logo by its ID, whatever name the report gives it", async () => {
     const renamed = {
       ...stale,
-      rows: stale.rows.map((row) => ["contoso (old name)", ...row.slice(1)]),
+      row_sources: [{ source_id: SOURCE, source: "contoso (old name)" }],
     };
     renderApp("/reports", {
       controlPlane: controlPlane({

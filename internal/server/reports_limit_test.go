@@ -138,18 +138,31 @@ func (a reportAnswer) names() []string {
 }
 
 // The sources of a limited report are those of all its rows, also of rows that
-// the limit leaves out. A source that only recorded a grant comes last.
+// the limit leaves out. A source that only recorded a grant comes last, also
+// after a source whose rows come later.
 func TestReportLimitSources(t *testing.T) {
 	f := newInventoryFixture(t)
-	directory := f.source
+	first := f.source
 	f.upload(f.stream([]record.Line{app(1, "Vendor")}, record.StatusComplete, "tenant-1"),
 		http.StatusCreated)
 	f.useSecondSource()
-	cloud := f.source
-	f.upload(f.stream([]record.Line{app(5, "Other"), grant(1, true)}, record.StatusComplete,
-		"tenant-2"), http.StatusCreated)
-	want := []reportSource{{directory, "tenant-one"}, {cloud, "tenant-two"}}
-	for _, name := range []string{"privileged", "stale_and_orphaned"} {
+	grants := f.source
+	f.upload(f.stream([]record.Line{grant(1, true)}, record.StatusComplete, "tenant-2"),
+		http.StatusCreated)
+	created := f.expect(http.StatusCreated, http.MethodPost, "/api/v1/sources", aliceToken,
+		map[string]any{
+			"name": "tenant-zulu", "integration": "fake",
+			"config": map[string]string{"tenant_id": "tenant-3"},
+		})
+	f.source, _ = created.body["id"].(string)
+	later := f.source
+	f.upload(f.stream([]record.Line{app(2, "Own"), grant(2, true)}, record.StatusComplete,
+		"tenant-3"), http.StatusCreated)
+	rows := []reportSource{{first, "tenant-one"}, {later, "tenant-zulu"}}
+	for name, want := range map[string][]reportSource{
+		"stale_and_orphaned": rows,
+		"privileged":         append(slices.Clone(rows), reportSource{grants, "tenant-two"}),
+	} {
 		if got := f.answer(name + "?limit=0").RowSources; !slices.Equal(got, want) {
 			t.Errorf("%s: row_sources = %v, want %v", name, got, want)
 		}
