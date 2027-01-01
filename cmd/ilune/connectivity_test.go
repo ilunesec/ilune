@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -470,6 +471,49 @@ func TestCheckTriesTheAddressThatASettingNames(t *testing.T) {
 	targets := fixedTargets(nil, source)
 	if len(targets) != 1 || targets[0].url == nil || targets[0].url.Host != "Source.Example:8200" {
 		t.Errorf("targets = %+v, want one for port 8200", targets)
+	}
+}
+
+// The limit on requests at the same time holds for all sources together.
+func TestCheckTriesAFewAddressesAtATimeForManySources(t *testing.T) {
+	useFake(t, nil)
+	var sources []scanconfig.Source
+	for i := range 3 * scanConcurrency {
+		host := fmt.Sprintf("source-%d.example", i)
+		name := "fake-" + host
+		connectors[name] = func() sdk.Connector { return hostsConnector{host: host} }
+		t.Cleanup(func() { delete(connectors, name) })
+		sources = append(sources, scanconfig.Source{
+			Key: name, Integration: name, Hosts: []string{host},
+			Credential: scanconfig.Credential{Type: "vault_token"},
+		})
+	}
+	var mu sync.Mutex
+	var now, most int
+	count := func(change int) {
+		mu.Lock()
+		defer mu.Unlock()
+		now += change
+		most = max(most, now)
+	}
+	original := probeBase
+	probeBase = roundTripper(func(r *http.Request) (*http.Response, error) {
+		count(1)
+		defer count(-1)
+		time.Sleep(10 * time.Millisecond)
+		return answer(r, http.StatusOK, ""), nil
+	})
+	t.Cleanup(func() { probeBase = original })
+
+	results := startConnectivity(t.Context(), nil, sources).known()
+	if most > scanConcurrency {
+		t.Errorf("%d addresses were tried at the same time, want at most %d", most, scanConcurrency)
+	}
+	for i, result := range results {
+		rows := result.Connectivity.Addresses
+		if len(rows) != 1 || rows[0].Address != sources[i].Hosts[0] || rows[0].Status != connected {
+			t.Errorf("source %d has %+v, want its own address", i, rows)
+		}
 	}
 }
 

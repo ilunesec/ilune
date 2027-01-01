@@ -87,10 +87,20 @@ func startConnectivity(
 		ctx: ctx, sources: sources, fixed: make([][]address, len(sources)),
 		probes: map[string]func() address{},
 	}
+	// One list for all sources, so that the limit of tryAll holds for all of them together.
+	var targets []target
+	ends := make([]int, len(sources))
 	for i, source := range sources {
-		targets := fixedTargets(server, source)
-		p.done.Go(func() { p.fixed[i] = p.tryAll(targets) })
+		targets = append(targets, fixedTargets(server, source)...)
+		ends[i] = len(targets)
 	}
+	p.done.Go(func() {
+		found, start := p.tryAll(targets), 0
+		for i, end := range ends {
+			p.fixed[i] = slices.Clip(found[start:end])
+			start = end
+		}
+	})
 	return p
 }
 
