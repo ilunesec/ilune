@@ -140,13 +140,14 @@ func TestCheckSendsEachRequestOnce(t *testing.T) {
 	checkTenantAreas(t, f)
 	sent := slices.Clone(f.requests)
 	slices.Sort(sent)
-	if unique := slices.Compact(slices.Clone(sent)); len(unique) != len(sent) || len(sent) != 11 {
-		t.Errorf("Check sent %d requests, %d different, want 11 different:\n%s",
+	// 11 lists, and 4 reads of single agent objects.
+	if unique := slices.Compact(slices.Clone(sent)); len(unique) != len(sent) || len(sent) != 15 {
+		t.Errorf("Check sent %d requests, %d different, want 15 different:\n%s",
 			len(sent), len(unique), strings.Join(sent, "\n"))
 	}
 }
 
-// The API shows an area's permissions, so they must be the ones Check asks for.
+// The API shows an area's permissions, so they must be the ones Check tries.
 func TestUnitsListThePermissionsTheirProbesNeed(t *testing.T) {
 	listed := map[string][]string{}
 	for _, unit := range units() {
@@ -157,9 +158,16 @@ func TestUnitsListThePermissionsTheirProbesNeed(t *testing.T) {
 		for _, p := range step.probes {
 			needed = append(needed, p.permission)
 		}
+		for _, picked := range objectReads[step.id] {
+			for _, read := range picked.reads {
+				if read.permission != "" {
+					needed = append(needed, read.permission)
+				}
+			}
+		}
 		slices.Sort(needed)
 		if needed = slices.Compact(needed); !slices.Equal(listed[step.id], needed) {
-			t.Errorf("%s lists %v, but its probes need %v", step.id, listed[step.id], needed)
+			t.Errorf("%s lists %v, but its requests need %v", step.id, listed[step.id], needed)
 		}
 	}
 }
