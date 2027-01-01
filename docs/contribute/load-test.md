@@ -72,8 +72,10 @@ ILUNE_TOKEN_FILE=~/ilune-load/token ~/ilune-load/loadtest run | tee ~/ilune-load
 `loadtest run` creates the `loadtest-entra` source, disables its automatic schedule, streams both
 550 MB scans from temporary files, and outputs a Markdown table reporting ingest durations, change
 counts, and p50, p95, and maximum query latencies (after 2 untimed warm-up calls per endpoint). On
-a 4-core laptop with Compose's default 1-CPU container caps, each 1.1M-record upload takes 10 to 15
-minutes.
+a 4-core laptop with Compose's default 1-CPU container caps, each 1.1M-record upload takes 8 to 15
+minutes, and the whole run about 50 minutes. Ilune stops an upload after 30 minutes. At this size,
+use the PostgreSQL memory settings for more than 20,000 identities from
+[Configure](../operate/configure.md), by adding them to `load.env`.
 
 | Flag | Default | Description |
 | --- | --- | --- |

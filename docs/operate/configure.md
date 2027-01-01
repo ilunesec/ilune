@@ -217,12 +217,15 @@ to benchmark your own hardware).
 | 20,000 (220,000 records) | 2 GB (default) | Identity summary (1.1 s), privileged report (1.5 to 2.2 s), and occasionally 500-row pages (1.2 s) |
 | 20,000 (220,000 records) | 1 GB | Seven queries up to 2.4 s (privileged filter, facets, summary, 500-row page, privileged grants, and reports) |
 | 100,000 (1,100,000 records) | 1 GB | Most list queries (3 to 30 s); privileged filter and stale and orphaned report time out |
+| 100,000 (1,100,000 records) | 4 GB | Most identity and people lists (2 to 6 s) and the reports (1.5 to 4.5 s, privileged report up to 10 s); none time out |
 
 | Records in scan | First upload duration | Subsequent upload duration |
 | --- | --- | --- |
 | 55,000 (5,000 identities) | 2 to 3 minutes | 0.5 to 1.5 minutes |
 | 220,000 (20,000 identities) | 8 minutes | 1.5 to 2 minutes |
-| 1,100,000 (100,000 identities) | 15 minutes | 11 minutes |
+| 1,100,000 (100,000 identities), 4 GB for PostgreSQL | 12 minutes | 8 minutes |
+
+Ilune stops an upload that takes longer than 30 minutes.
 
 For inventories exceeding 20,000 identities, increase PostgreSQL's memory settings in
 `deploy/.env`, then re-create `postgres` and restart dependent services:
@@ -238,7 +241,7 @@ docker compose -f deploy/compose.yaml restart ilune-server dex
 ```
 
 At 100,000 identities on a 1-CPU container limit, raising PostgreSQL memory to 4 GB reduces the
-main identity list query from roughly 10 seconds to 4 to 7 seconds. The effect of more CPU cores
+main identity list query from roughly 10 seconds to 4 to 6 seconds. The effect of more CPU cores
 has not been measured.
 
 ## Change the connection pool
