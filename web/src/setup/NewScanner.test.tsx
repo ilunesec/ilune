@@ -136,6 +136,13 @@ describe("a new scanner's token", () => {
     });
   });
 
+  it("takes the focus, so that a screen reader says that it is shown only once", async () => {
+    renderApp(setUpWith("client_certificate"), { controlPlane: plane() });
+    await screen.findByLabelText("Scanner name");
+    await createToken();
+    await waitFor(() => expect(document.activeElement).toHaveTextContent(/never shown again/));
+  });
+
   it("is in no address, storage or file", async () => {
     const control = plane();
     const { router } = renderApp(setUpWith("client_certificate"), { controlPlane: control });

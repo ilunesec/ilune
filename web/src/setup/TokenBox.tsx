@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
 import type { components } from "@/api/schema";
@@ -19,9 +19,12 @@ const TOKEN_DAYS = 90;
 /** The token, hidden until asked for. It is only ever in this page's memory. */
 function Token({ token }: { token: CreatedToken }) {
   const [shown, setShown] = useState(false);
+  // It replaces the button that was pressed. Without this, a screen reader says nothing about it.
+  const text = useRef<HTMLParagraphElement>(null);
+  useEffect(() => text.current?.focus(), []);
   return (
     <>
-      <p>
+      <p ref={text} tabIndex={-1}>
         Copy this token. The scanner needs it to connect to Ilune.{" "}
         <strong>It is never shown again after you leave this page.</strong>
       </p>
