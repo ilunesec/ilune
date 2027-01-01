@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -31,7 +33,13 @@ func newCheckCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check",
 		Short: "Predict which areas each selected source's credential can read",
-		Long: "Predict, for each source --source selects, which coverage units its credential " +
+		Long: "First try every address that a scan of the selected sources calls, and the " +
+			"server if the file names one, with no credential or token. \"Connected\" means " +
+			"only that the address answered: a key vault's firewall or a missing permission " +
+			"can still stop the scanner, and the results show it. The addresses that the " +
+			"configuration gives are shown first, and key vaults after the check, which can " +
+			"take minutes if an address does not answer. Then predict, for each " +
+			"source --source selects, which coverage units its credential " +
 			"can read, with why and what to do where Ilune can tell. For Azure it asks every " +
 			"subscription and every key vault, so it takes longer in a large tenant. Exits with " +
 			"the worst result among the sources: 3 when one could not be set up, 1 when a check " +
@@ -44,7 +52,7 @@ func newCheckCmd() *cobra.Command {
 		},
 	}
 	flags.add(cmd)
-	cmd.Flags().BoolVar(&asJSON, "json", false, "write the predictions as JSON")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "write the results as JSON")
 	return cmd
 }
 
@@ -54,8 +62,12 @@ type checkResult struct {
 	Integration string       `json:"integration"`
 	Predictions []prediction `json:"predictions"`
 	Error       string       `json:"error,omitempty"`
-	code        int
-	signIn      signInTest
+	// Connectivity is set only by ilune check.
+	Connectivity *connectivity `json:"connectivity,omitempty"`
+	code         int
+	signIn       signInTest
+	// seen is how the check's requests ended, by host.
+	seen map[string]observation
 }
 
 // prediction is one coverage unit's predicted access.
@@ -67,13 +79,17 @@ type prediction struct {
 
 // runCheck checks each selected source in turn and returns the worst exit code.
 func runCheck(ctx context.Context, flags sourceFlags, asJSON bool, stdout, stderr io.Writer) int {
-	sources, err := flags.selected()
+	file, sources, err := flags.load()
 	if err != nil {
 		return usageError(stderr, fmt.Errorf("ilune check: %w", err))
 	}
-	results, worst := checkAll(ctx, sources, stderr)
+	var shown *printed
 	if !asJSON {
-		cli.WriteString(stdout, describeChecks(results))
+		shown = newPrinted(stdout)
+	}
+	results, worst := checkAndReach(ctx, file, sources, shown, stderr)
+	if !asJSON {
+		cli.WriteString(stdout, shown.section(results)+describeChecks(results))
 		return worst
 	}
 	encoder := json.NewEncoder(stdout)
@@ -83,6 +99,63 @@ func runCheck(ctx context.Context, flags sourceFlags, asJSON bool, stdout, stder
 		return cli.ExitFailed
 	}
 	return worst
+}
+
+// checkAndReach checks the sources while their addresses are tried. The checks can take minutes
+// if an address does not answer, so if shown is set, the addresses that are known before them are
+// printed as soon as they are tried. Errors of the checks wait until then.
+func checkAndReach(
+	ctx context.Context, file scanconfig.File, sources []scanconfig.Source, shown *printed,
+	stderr io.Writer,
+) (results []checkResult, worst int) {
+	if shown != nil {
+		cli.WriteString(stderr, "ilune check: now trying the addresses; one that does not answer "+
+			"can take a minute\n")
+	}
+	addresses := startConnectivity(ctx, file.Server, sources)
+	held := &heldWriter{to: stderr}
+	var checks sync.WaitGroup
+	checks.Go(func() { results, worst = checkAll(ctx, sources, held) })
+	if shown != nil {
+		known := addresses.known()
+		// A cancelled run stops the requests, so they prove nothing.
+		if ctx.Err() == nil {
+			cli.WriteString(shown.to, shown.section(known))
+			cli.WriteString(stderr, "ilune check: now checking what each source can read; this "+
+				"can take several minutes if an address does not answer\n")
+		}
+	}
+	held.release()
+	checks.Wait()
+	addresses.finish(results)
+	if ctx.Err() != nil {
+		worst = cli.ExitCancelled
+	}
+	return results, worst
+}
+
+// heldWriter keeps what is written to it until it is released.
+type heldWriter struct {
+	mu       sync.Mutex
+	held     bytes.Buffer
+	to       io.Writer
+	released bool
+}
+
+func (w *heldWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.released {
+		return w.to.Write(p)
+	}
+	return w.held.Write(p)
+}
+
+func (w *heldWriter) release() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.released = true
+	cli.WriteString(w.to, w.held.String())
 }
 
 // checkAll checks the sources one after another until the context is
@@ -144,6 +217,7 @@ func checkSource(
 		HTTP:   discovery.ReadOnly(client, meta.ReadOnlyPosts, meta.ReadOnlyTargets),
 	}
 	predictions, err := choose(ready.connector)(ctx, request)
+	result.seen = watch.hosts()
 	if err != nil {
 		result.Error, result.code = err.Error(), cli.ExitFailed
 		result.signIn.result = watch.result(false)

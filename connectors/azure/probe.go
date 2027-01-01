@@ -13,9 +13,12 @@ import (
 
 // The inner error codes of a refused Key Vault request that Ilune knows. A vault
 // with access policies answers AccessDenied, and an Azure RBAC vault
-// ForbiddenByRbac. Microsoft lists the first and the last here, and shows
-// ForbiddenByRbac in its Key Vault examples for role conditions:
+// ForbiddenByRbac.
+//
+// Microsoft lists AccessDenied and ForbiddenByFirewall here:
 // https://learn.microsoft.com/azure/key-vault/general/common-error-codes
+// It shows ForbiddenByRbac in its examples for role conditions:
+// https://learn.microsoft.com/azure/key-vault/general/rbac-abac#condition-examples
 const (
 	codeFirewall     = "ForbiddenByFirewall"
 	codeByRBAC       = "ForbiddenByRbac"

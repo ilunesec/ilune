@@ -36,12 +36,6 @@ func (f *sourceFlags) add(cmd *cobra.Command) {
 	_ = cmd.RegisterFlagCompletionFunc("source", f.complete)
 }
 
-// selected returns the sources --source names, sorted by key.
-func (f sourceFlags) selected() ([]scanconfig.Source, error) {
-	_, sources, err := f.load()
-	return sources, err
-}
-
 // load loads the configuration file, and returns it with the sources --source names, sorted by key.
 func (f sourceFlags) load() (scanconfig.File, []scanconfig.Source, error) {
 	if f.set != nil && f.set.Changed("source") && len(f.sources) == 0 {
