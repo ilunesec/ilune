@@ -505,3 +505,16 @@ func TestCheckTriesATokenServiceOnTheSourceOnce(t *testing.T) {
 		t.Errorf("targets = %+v, want only the token address", targets)
 	}
 }
+
+// An IP address needs no lookup, so it does not hide that every name failed.
+func TestNoNameFoundSkipsAddressesThatAreNotNames(t *testing.T) {
+	rows := []address{
+		{Address: "[::1]", Status: connected},
+		{Address: "127.0.0.1:8080", Status: connected},
+		{Address: loginHost, Status: notConnected, Reason: "dns"},
+		{Address: armHost, Status: notConnected, Reason: "dns"},
+	}
+	if !noNameFound(rows) {
+		t.Errorf("noNameFound(%+v) = false", rows)
+	}
+}

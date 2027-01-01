@@ -393,10 +393,7 @@ func noteDNS(results []checkResult) {
 func noNameFound(rows []address) bool {
 	names := map[string]bool{}
 	for _, a := range rows {
-		host, _, err := net.SplitHostPort(a.Address)
-		if err != nil {
-			host = a.Address
-		}
+		host := (&url.URL{Host: a.Address}).Hostname()
 		switch {
 		case a.Status == notTested || a.Proxied || net.ParseIP(host) != nil:
 		case a.Reason != string(record.CauseDNS):
