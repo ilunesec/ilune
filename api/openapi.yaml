@@ -1578,6 +1578,13 @@ paths:
         - { $ref: "#/components/parameters/Since" }
         - { $ref: "#/components/parameters/Until" }
         - { $ref: "#/components/parameters/WindowDays" }
+        - name: limit
+          in: query
+          description: >-
+            The most rows to return for each table of the report, as listed in sections. The
+            answer then has sections and row_sources, which count every row. Without it the
+            answer holds every row and neither field.
+          schema: { type: integer, minimum: 0 }
       responses:
         "200":
           description: The report
@@ -3087,6 +3094,40 @@ components:
             the rows. For a source that is not complete, rows may be missing or show what was
             there when last read.
           items: { $ref: "#/components/schemas/ReportCoverage" }
+        sections:
+          type: array
+          description: >-
+            Only with limit. Each table of the report, also one without rows, with the number
+            of all its rows. The report's rows are their sum.
+          items: { $ref: "#/components/schemas/ReportSection" }
+        row_sources:
+          type: array
+          description: >-
+            Only with limit. The sources of all rows, also of rows that the limit leaves out,
+            then the sources that only recorded a grant.
+          items: { $ref: "#/components/schemas/ReportSource" }
+
+    ReportSection:
+      type: object
+      required: [name, total]
+      properties:
+        name:
+          type: string
+          enum: [main, usage_not_measured, earlier_read, coverage]
+          description: >-
+            main has the rows that no other table has. usage_not_measured has the
+            stale_and_orphaned rows with that issue, earlier_read the privileged rows whose
+            earlier_read is true, and coverage the changes_and_coverage rows of that section.
+        total:
+          type: integer
+          description: The number of rows of this table, whatever the limit.
+
+    ReportSource:
+      type: object
+      required: [source_id, source]
+      properties:
+        source_id: { type: string, format: uuid }
+        source: { type: string, description: The source's name. }
 
     ReportRowRef:
       type: object

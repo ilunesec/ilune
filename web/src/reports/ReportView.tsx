@@ -9,7 +9,6 @@ import {
   type Period,
   type Report,
   type ReportName,
-  SHOWN_ROWS,
   type Section,
   refOf,
   rowCount,
@@ -77,7 +76,6 @@ function rowKeys(rows: string[][]): [string, string[]][] {
 
 function SectionTable(props: { section: Section; integrations: Integrations; report: Report }) {
   const { section } = props;
-  const shown = section.rows.slice(0, SHOWN_ROWS);
   return (
     <>
       <div className="dt-wrap">
@@ -92,7 +90,7 @@ function SectionTable(props: { section: Section; integrations: Integrations; rep
             </tr>
           </thead>
           <tbody>
-            {rowKeys(shown).map(([key, row]) => (
+            {rowKeys(section.rows).map(([key, row]) => (
               <tr key={key}>
                 {section.columns.map((column) => (
                   <td key={column.name}>
@@ -112,7 +110,7 @@ function SectionTable(props: { section: Section; integrations: Integrations; rep
                 ))}
               </tr>
             ))}
-            {shown.length === 0 ? (
+            {section.total === 0 ? (
               <tr>
                 <td colSpan={Math.max(section.columns.length, 1)} className="empty">
                   <strong>{section.empty ?? "Nothing to report"}</strong>
@@ -122,10 +120,10 @@ function SectionTable(props: { section: Section; integrations: Integrations; rep
           </tbody>
         </table>
       </div>
-      {section.rows.length > SHOWN_ROWS ? (
+      {section.total > section.rows.length ? (
         <p className="muted fineprint">
-          Showing {SHOWN_ROWS} of {section.rows.length.toLocaleString("en-GB")}. The CSV holds every
-          row.
+          Showing {section.rows.length} of {section.total.toLocaleString("en-GB")}. The CSV holds
+          every row.
         </p>
       ) : null}
     </>
@@ -170,7 +168,8 @@ export function ReportView(props: {
             className={section.unread === true ? "report-section unread" : "report-section"}
           >
             <h3>
-              {section.title} <span className="muted count">{section.rows.length}</span>
+              {section.title}{" "}
+              <span className="muted count">{section.total.toLocaleString("en-GB")}</span>
             </h3>
             {section.text === undefined ? null : <p className="muted">{section.text}</p>}
             {table(section)}

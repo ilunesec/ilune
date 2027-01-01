@@ -237,7 +237,8 @@ func (q *Queries) ReportCredentialExpiry(ctx context.Context, arg ReportCredenti
 
 const reportPrivileged = `-- name: ReportPrivileged :many
 SELECT s.name::text AS source, p.key, p.name, p.origin, p.grant_name, p.target, p.target_name,
-       p.earlier_read, gs.name::text AS grant_source, s.id AS source_id, o.id AS object_id
+       p.earlier_read, gs.name::text AS grant_source, gs.id AS grant_source_id,
+       s.id AS source_id, o.id AS object_id
 FROM (
     SELECT DISTINCT ON (g.from_key, g.key)
            g.workspace_id, g.source_id AS grant_source_id, i.source_id AS identity_source_id,
@@ -267,17 +268,18 @@ ORDER BY s.name, p.key, p.target, p.grant_key
 `
 
 type ReportPrivilegedRow struct {
-	Source      string
-	Key         string
-	Name        string
-	Origin      string
-	GrantName   string
-	Target      string
-	TargetName  string
-	EarlierRead bool
-	GrantSource string
-	SourceID    uuid.UUID
-	ObjectID    pgtype.UUID
+	Source        string
+	Key           string
+	Name          string
+	Origin        string
+	GrantName     string
+	Target        string
+	TargetName    string
+	EarlierRead   bool
+	GrantSource   string
+	GrantSourceID uuid.UUID
+	SourceID      uuid.UUID
+	ObjectID      pgtype.UUID
 }
 
 // Present identities with their present privileged grants from any source, such
@@ -312,6 +314,7 @@ func (q *Queries) ReportPrivileged(ctx context.Context) ([]ReportPrivilegedRow, 
 			&i.TargetName,
 			&i.EarlierRead,
 			&i.GrantSource,
+			&i.GrantSourceID,
 			&i.SourceID,
 			&i.ObjectID,
 		); err != nil {

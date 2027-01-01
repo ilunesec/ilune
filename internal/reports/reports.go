@@ -56,6 +56,8 @@ type Table struct {
 	Columns []string   `json:"columns"`
 	Rows    [][]string `json:"rows"`
 	Refs    []RowRef   `json:"-"`
+	// info has one entry for each row, in the same order.
+	info []rowInfo
 }
 
 // RowRef says what a row is about. ObjectID is nil if there is no page to link
@@ -65,14 +67,15 @@ type RowRef struct {
 	ObjectID *uuid.UUID
 }
 
-func (t *Table) addRow(cells []string, source uuid.UUID, object pgtype.UUID) {
-	ref := RowRef{SourceID: source}
+func (t *Table) addRow(cells []string, object pgtype.UUID, info rowInfo) {
+	ref := RowRef{SourceID: info.source.ID}
 	if object.Valid {
 		id := uuid.UUID(object.Bytes)
 		ref.ObjectID = &id
 	}
 	t.Rows = append(t.Rows, cells)
 	t.Refs = append(t.Refs, ref)
+	t.info = append(t.info, info)
 }
 
 // Request says which report to build.
@@ -132,7 +135,7 @@ func credentialExpiry(ctx context.Context, q *db.Queries, request Request, table
 		table.addRow([]string{
 			row.Source, row.RecordType, row.Key, row.Kind, row.Name, row.Holder, row.Expiry,
 			row.CreatedAt, expiryStatus(row, now),
-		}, row.SourceID, row.ObjectID)
+		}, row.ObjectID, rowInfo{table: MainTable, source: Source{row.SourceID, row.Source}})
 	}
 	return err
 }
@@ -167,8 +170,12 @@ func staleAndOrphaned(ctx context.Context, q *db.Queries, table *Table) error {
 	table.Columns = []string{"source", "key", "name", "issue", "last_used_at"}
 	rows, err := q.ReportStaleAndOrphaned(ctx)
 	for _, row := range rows {
+		info := rowInfo{table: MainTable, source: Source{row.SourceID, row.Source}}
+		if row.Issue == "usage_not_measured" {
+			info.table = UsageNotMeasuredTable
+		}
 		table.addRow([]string{row.Source, row.Key, row.Name, row.Issue, row.LastUsedAt},
-			row.SourceID, pgtype.UUID{Bytes: row.ObjectID, Valid: true})
+			pgtype.UUID{Bytes: row.ObjectID, Valid: true}, info)
 	}
 	return err
 }
@@ -184,10 +191,17 @@ func privileged(ctx context.Context, q *db.Queries, table *Table) error {
 	}
 	rows, err := q.ReportPrivileged(ctx)
 	for _, row := range rows {
+		info := rowInfo{
+			table: MainTable, source: Source{row.SourceID, row.Source},
+			grant: Source{row.GrantSourceID, row.GrantSource},
+		}
+		if row.EarlierRead {
+			info.table = EarlierReadTable
+		}
 		table.addRow([]string{
 			row.Source, row.Key, row.Name, row.Origin, row.GrantName, row.Target, row.TargetName,
 			strconv.FormatBool(row.EarlierRead), row.GrantSource,
-		}, row.SourceID, row.ObjectID)
+		}, row.ObjectID, info)
 	}
 	return err
 }
@@ -206,7 +220,7 @@ func changesAndCoverage(ctx context.Context, q *db.Queries, request Request, tab
 		table.addRow([]string{
 			"change", row.Source, row.OccurredAt.UTC().Format(time.RFC3339), row.Event,
 			row.RecordType, row.Key, row.ChangedFields,
-		}, row.SourceID, row.ObjectID)
+		}, row.ObjectID, rowInfo{table: MainTable, source: Source{row.SourceID, row.Source}})
 	}
 	return coverageRows(ctx, q, table)
 }
@@ -246,7 +260,8 @@ func incompleteUnits(run db.LatestRunsRow, source string, table *Table) error {
 			table.addRow([]string{
 				"coverage", source, timeText(run.FinishedAt.Time, run.FinishedAt.Valid),
 				unit.Status, "", unit.Unit, unit.Reason,
-			}, run.SourceID, pgtype.UUID{})
+			}, pgtype.UUID{},
+				rowInfo{table: CoverageTable, source: Source{run.SourceID, source}})
 		}
 	}
 	return nil
