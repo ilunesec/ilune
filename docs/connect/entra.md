@@ -70,10 +70,11 @@ To keep permissions narrow:
 
 ??? info "Microsoft Graph permissions for AI agent sponsors"
 
-    Although Microsoft's reference documentation lists `AgentIdentity.ReadWrite.All` on sponsor
-    endpoints, Graph serves sponsor reads under the read-only permissions in the table. Ilune never
-    requests write scopes; if Graph refuses a sponsor lookup, Ilune marks `agent_identities`
-    incomplete rather than falsely reporting zero sponsors.
+    To read the sponsors of an agent identity, Microsoft's reference asks for
+    `AgentIdentity.ReadWrite.All`. In a test in a real tenant in January 2027, Microsoft Graph
+    returned the sponsors with only the read permissions in the table. Ilune never asks for a write
+    permission. If Graph refuses the read in your tenant, `ilune check` says so, and a scan marks
+    the area incomplete instead of showing no sponsors.
 
 ## Supported authentication methods
 
