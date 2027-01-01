@@ -229,7 +229,12 @@ func startAccess(
 	var signIn *signin.Service
 	if dex != nil {
 		signIn = &signin.Service{Dex: dex, Issuer: config.oidc.Issuer}
-		go warnStaleCallbacks(ctx, logger, signIn, callbackCheck)
+		stopCheck := startCallbackCheck(ctx, logger, signIn, callbackCheck)
+		closeDex := closeAccounts
+		closeAccounts = func() {
+			stopCheck()
+			closeDex()
+		}
 	}
 	return service, signIn, closeAccounts, nil
 }

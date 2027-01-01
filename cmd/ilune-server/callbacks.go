@@ -19,6 +19,23 @@ type callbackRetry struct {
 
 var callbackCheck = callbackRetry{attempts: 24, every: 5 * time.Second, timeout: 10 * time.Second}
 
+// startCallbackCheck runs warnStaleCallbacks in the background and returns a
+// function that cancels it and waits for it to stop.
+func startCallbackCheck(
+	ctx context.Context, logger *slog.Logger, signIn *signin.Service, retry callbackRetry,
+) func() {
+	checkCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		warnStaleCallbacks(checkCtx, logger, signIn, retry)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
 // warnStaleCallbacks logs a warning for each sign-in provider with a redirect URI that was built
 // from another issuer. That happens when the address of the stack changes. Sign-in through the
 // provider fails until you register the new redirect URI there and save the provider again on the

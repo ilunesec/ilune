@@ -134,3 +134,29 @@ func TestWarnStaleCallbacksStopsWithTheServer(t *testing.T) {
 		}
 	}
 }
+
+// Stopping the background callback check cancels an in-flight Dex read and waits
+// for the goroutine to exit before returning.
+func TestStartCallbackCheckStopsBeforeClose(t *testing.T) {
+	dex := &startingDex{refusals: 10, hang: true}
+	savedUnder(t, dex, oldIssuer, "Old GitHub")
+	var log bytes.Buffer
+	stop := startCallbackCheck(t.Context(), slog.New(slog.NewJSONHandler(&log, nil)),
+		&signin.Service{Dex: dex, Issuer: newIssuer},
+		callbackRetry{attempts: 10, every: time.Hour, timeout: time.Hour})
+
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		stop()
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("startCallbackCheck stop did not return promptly")
+	}
+	if dex.lists > 1 || log.Len() != 0 {
+		t.Errorf("after %d reads, log = %s; want at most 1 read and no log", dex.lists,
+			log.String())
+	}
+}

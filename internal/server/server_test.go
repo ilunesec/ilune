@@ -182,6 +182,9 @@ func TestHealthReadinessAndContractNeedNoToken(t *testing.T) {
 	if !strings.Contains(contract.raw, "openapi: 3") {
 		t.Error("the contract was not served")
 	}
+	if got := contract.header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options = %q, want nosniff", got)
+	}
 }
 
 func TestEveryOtherAPICallNeedsAToken(t *testing.T) {
