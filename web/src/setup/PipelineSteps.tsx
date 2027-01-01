@@ -275,6 +275,11 @@ export function PipelineSteps(props: PipelineProps) {
           </label>
         ))}
       </fieldset>
+      <p className="note">
+        <strong>Use a private repository.</strong> In a public one, anyone can read the
+        scanner&apos;s file and the job&apos;s log. They hold no secrets, but they can show your
+        tenant ID, application ID, subscriptions and key vaults.
+      </p>
       <ol className="do">
         {props.existing ? (
           <>

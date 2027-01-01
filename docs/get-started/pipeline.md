@@ -9,6 +9,13 @@ stream.
 CI job: ilune scan --upload ──HTTPS + scanner token──> control plane ──> PostgreSQL
 ```
 
+!!! warning "Use a private repository"
+
+    In a public repository, anyone can read `ilune.yaml` and the job's log. They hold no secrets,
+    but they can show your tenant ID, application ID, subscriptions, key vault names and the areas
+    that Ilune cannot read. A scan file (`.ndjson`) holds your whole inventory, so never keep one
+    as an artifact that others can download.
+
 `ilune scan --upload` writes each `.ndjson` stream locally before uploading it. When the network
 that reaches a private source cannot reach the control plane directly, run `ilune scan` in one stage
 and pass the artifact to `ilune upload -c ilune.yaml <file_or_directory>` in a second stage (where
