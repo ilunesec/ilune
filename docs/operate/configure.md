@@ -217,7 +217,7 @@ to benchmark your own hardware).
 | 20,000 (220,000 records) | 2 GB (default) | Identity summary (1.1 s), privileged report (1.5 to 2.2 s), and occasionally 500-row pages (1.2 s) |
 | 20,000 (220,000 records) | 1 GB | Seven queries up to 2.4 s (privileged filter, facets, summary, 500-row page, privileged grants, and reports) |
 | 100,000 (1,100,000 records) | 1 GB | Most list queries (3 to 30 s); privileged filter and stale and orphaned report time out |
-| 100,000 (1,100,000 records) | 4 GB | Most identity and people lists (2 to 6 s) and the reports (1.5 to 4 s, privileged report up to 10 s); none time out |
+| 100,000 (1,100,000 records) | 4 GB | Most identity and people lists (2 to 6 s) and the reports (1.5 to 4.5 s, privileged report up to 10 s); none time out |
 
 | Records in scan | First upload duration | Subsequent upload duration |
 | --- | --- | --- |
