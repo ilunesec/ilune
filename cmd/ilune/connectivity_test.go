@@ -411,7 +411,7 @@ func TestCheckWritesConnectivityAsJSON(t *testing.T) {
 // An integration that Ilune does not know the whole of says that the list may be short.
 func TestCheckSaysWhenTheListMayNotBeComplete(t *testing.T) {
 	useFake(t, nil)
-	connectors["fake"] = func() sdk.Connector { return hostsConnector{} }
+	connectors["fake"] = func() sdk.Connector { return hostsConnector{host: "source.example"} }
 	network := newAzureNet()
 	probeOriginal := probeBase
 	probeBase = roundTripper(network.probe)
@@ -425,11 +425,17 @@ func TestCheckSaysWhenTheListMayNotBeComplete(t *testing.T) {
 		"src: only the addresses that the configuration names were tried")
 }
 
-type hostsConnector struct{ fakeConnector }
+type hostsConnector struct {
+	fakeConnector
+	host, authMethod string
+}
 
 func (c hostsConnector) Metadata() sdk.Metadata {
 	meta := c.fakeConnector.Metadata()
-	meta.Hosts = func(map[string]string) []string { return []string{"source.example"} }
+	meta.Hosts = func(map[string]string) []string { return []string{c.host} }
+	if c.authMethod != "" {
+		meta.SignIn.AuthMethods = []string{c.authMethod}
+	}
 	return meta
 }
 
@@ -445,5 +451,57 @@ func TestPingTriesNoAddress(t *testing.T) {
 	_, stdout, _ := runCommand(t, context.Background(), "ping", "-c", config)
 	if len(network.probes) != 0 || strings.Contains(stdout, "Connectivity") {
 		t.Errorf("ping tried %v:\n%s", network.probed(), stdout)
+	}
+}
+
+// A run that is cancelled while addresses are being tried reports none of them.
+func TestCheckLeavesConnectivityOutWhenCancelled(t *testing.T) {
+	network := newAzureNet()
+	network.checkDown[vaultA] = &fetch.SignInError{Err: errors.New("no token")}
+	ctx, cancel := context.WithCancel(context.Background())
+	useNetwork(t, roundTripper(func(r *http.Request) (*http.Response, error) {
+		// Only the vault that the check could not reach is tried after the check.
+		if r.URL.Host == vaultA {
+			cancel()
+			return nil, ctx.Err()
+		}
+		return network.probe(r)
+	}), roundTripper(network.check))
+	_, stdout, _ := runCommand(t, ctx, "check", "-c", azureConfig(t, appSignIn))
+	if strings.Contains(stdout, "Connectivity") {
+		t.Errorf("stdout:\n%s", stdout)
+	}
+}
+
+// An address is tried once, on the port that the configuration gives.
+func TestCheckTriesTheAddressThatASettingNames(t *testing.T) {
+	useFake(t, nil)
+	connectors["fake"] = func() sdk.Connector { return hostsConnector{host: "source.example"} }
+	source := scanconfig.Source{
+		Key: "src", Integration: "fake", Hosts: []string{"source.example"},
+		Settings:   map[string]string{"address": "https://Source.Example:8200/v1"},
+		Credential: scanconfig.Credential{Type: "vault_token"},
+	}
+	targets := fixedTargets(nil, source)
+	if len(targets) != 1 || targets[0].url == nil || targets[0].url.Host != "Source.Example:8200" {
+		t.Errorf("targets = %+v, want one for port 8200", targets)
+	}
+}
+
+func TestCheckTriesATokenServiceOnTheSourceOnce(t *testing.T) {
+	useFake(t, nil)
+	connectors["fake"] = func() sdk.Connector {
+		return hostsConnector{host: "source.example", authMethod: scanconfig.AuthMethodOAuth2}
+	}
+	file, err := loadConfig(writeConfig(t, "sources:\n  src:\n    integration: fake\n"+
+		"    credential: {type: oauth2_client_credentials, client_id: app, "+
+		"secret_env: ILUNE_TEST_SECRET, token_url: \"https://source.example/token\"}\n"+
+		"    hosts: [source.example]\n    settings: {tenant_id: \"1111\"}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets := fixedTargets(nil, file.Sources["src"])
+	if len(targets) != 1 || targets[0].url == nil || targets[0].url.Path != "/token" {
+		t.Errorf("targets = %+v, want only the token address", targets)
 	}
 }

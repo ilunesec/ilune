@@ -205,12 +205,26 @@ func fixedTargets(server *scanconfig.Server, source scanconfig.Source) []target 
 		targets = append(targets, sourceTarget(source, location, listed))
 	}
 	for _, host := range connectorHosts(source) {
-		if !strings.HasPrefix(host, "*.") {
-			location := &url.URL{Scheme: "https", Host: host, Path: "/"}
-			targets = append(targets, sourceTarget(source, location, true))
+		// A token service can be on a host that the source is read from.
+		if strings.HasPrefix(host, "*.") || location != nil &&
+			strings.EqualFold(location.Hostname(), host) {
+			continue
 		}
+		targets = append(targets, sourceTarget(source, settingAddress(source, host), true))
 	}
 	return targets
+}
+
+// settingAddress returns the address of a connector's host. Metadata.Hosts leaves out the port, so
+// it is taken from the setting that names the host, if one does.
+func settingAddress(source scanconfig.Source, host string) *url.URL {
+	for _, value := range source.Settings {
+		address, err := url.Parse(value)
+		if err == nil && address.Scheme == "https" && strings.EqualFold(address.Hostname(), host) {
+			return &url.URL{Scheme: "https", Host: address.Host, Path: "/"}
+		}
+	}
+	return &url.URL{Scheme: "https", Host: host, Path: "/"}
 }
 
 // serverTarget tries the control plane as an upload reaches it, but without the token.
@@ -256,13 +270,16 @@ func connectorHosts(source scanconfig.Source) []string {
 // A cancelled run stops the requests, so they prove nothing and are left out.
 func (p *prober) finish(results []checkResult) {
 	p.done.Wait()
-	if p.ctx.Err() != nil {
-		return
-	}
 	for i := range results {
 		found := &connectivity{Addresses: p.fixed[i]}
 		p.addFound(found, p.sources[i], results[i])
 		results[i].Connectivity = found
+	}
+	if p.ctx.Err() != nil {
+		for i := range results {
+			results[i].Connectivity = nil
+		}
+		return
 	}
 	noteDNS(results)
 }
