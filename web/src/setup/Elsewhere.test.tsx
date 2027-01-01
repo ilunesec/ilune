@@ -185,6 +185,13 @@ describe("a scanner on another server", () => {
 });
 
 describe("a scanner in a pipeline", () => {
+  it("says to use a private repository, whatever the platform", async () => {
+    await at("In a CI/CD pipeline");
+    expect(screen.getByText("Use a private repository.")).toBeVisible();
+    await userEvent.click(screen.getByRole("radio", { name: "GitLab CI/CD" }));
+    expect(screen.getByText("Use a private repository.")).toBeVisible();
+  });
+
   it("writes a GitHub workflow that needs no GitHub CLI", async () => {
     await at("In a CI/CD pipeline");
     const workflow = await command(/^name: Ilune scan/);
