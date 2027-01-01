@@ -664,7 +664,8 @@ func TestCheckTriesATokenServiceOnAnotherPortApart(t *testing.T) {
 // Host names do not differ by case, and https means port 443.
 func TestCheckListsAFoundAddressThatIsAlreadyListedOnce(t *testing.T) {
 	found := &connectivity{Addresses: []address{{Address: "Source.Example:443", Status: connected}}}
-	(&prober{}).addFound(found, scanconfig.Source{Integration: "entra"}, checkResult{
+	p := &prober{ctx: context.Background()}
+	p.addFound(found, scanconfig.Source{Integration: "entra"}, checkResult{
 		seen: map[string]observation{"source.example": {status: http.StatusOK}},
 	})
 	if len(found.Addresses) != 1 {
