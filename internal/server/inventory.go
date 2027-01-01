@@ -272,7 +272,7 @@ func (h *handlers) ListRuns(
 	}
 	page := apiserver.ListRuns200JSONResponse{Runs: []apiserver.Run{}}
 	err = h.inWorkspace(ctx, func(q *db.Queries) error {
-		rows, err := listRuns(ctx, q, request.Params.SourceId, after, fetchSize(limit))
+		rows, err := listRuns(ctx, q, request.Params, after, fetchSize(limit))
 		if err != nil {
 			return err
 		}
@@ -291,42 +291,6 @@ func (h *handlers) ListRuns(
 		return nil
 	})
 	return page, err
-}
-
-func listRuns(
-	ctx context.Context, q *db.Queries, source *uuid.UUID, after runCursor, size int32,
-) ([]db.ScanRun, error) {
-	if source != nil {
-		return q.ListSourceRuns(ctx, db.ListSourceRunsParams{
-			SourceID: *source, Before: after.Created, BeforeID: after.ID, PageSize: size,
-		})
-	}
-	return q.ListRuns(ctx, db.ListRunsParams{
-		Before: after.Created, BeforeID: after.ID, PageSize: size,
-	})
-}
-
-// A cursor before the newest run.
-func firstRunsPage() runCursor {
-	return runCursor{Created: time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC), ID: uuid.Max}
-}
-
-// No cursor means the newest run.
-func runsAfter(value *string) (runCursor, error) {
-	if value == nil || *value == "" {
-		return firstRunsPage(), nil
-	}
-	cursor, err := decodeCursor[runCursor](value)
-	if err == nil && (cursor.Created.IsZero() || cursor.ID == uuid.Nil) {
-		err = badRequestError{message: "after is not a cursor from a previous page"}
-	}
-	return cursor, err
-}
-
-// Runs are listed newest first, then by ID.
-type runCursor struct {
-	Created time.Time `json:"t"`
-	ID      uuid.UUID `json:"i"`
 }
 
 func optionalUUID(id *uuid.UUID) pgtype.UUID {

@@ -2,4 +2,4 @@
 # say why in the pull request.
 suppressions 80
 file connectors/entra/units.go 647
-file internal/server/inventory.go 699
+file internal/server/inventory.go 663

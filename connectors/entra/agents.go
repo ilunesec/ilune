@@ -18,6 +18,10 @@ const (
 	agentUsersPath          = "/v1.0/users/microsoft.graph.agentUser"
 )
 
+func (g *graph) sponsors(ctx context.Context, objectPath string) ([]owner, error) {
+	return collect[owner](ctx, g, relatedPath(objectPath, "sponsors"))
+}
+
 type accountable struct {
 	owners   []owner
 	sponsors []owner
@@ -30,7 +34,7 @@ func (s *scan) readAccountable(ctx context.Context, objectPath string) (accounta
 	if err != nil {
 		return accountable{}, err
 	}
-	sponsors, err := collect[owner](ctx, s.graph, relatedPath(objectPath, "sponsors"))
+	sponsors, err := s.graph.sponsors(ctx, objectPath)
 	return accountable{owners: owners, sponsors: sponsors}, err
 }
 
@@ -96,8 +100,7 @@ func (s *scan) blueprintDetails(
 	if err != nil {
 		return blueprintDetails{}, err
 	}
-	path := "/v1.0/applications/" + string(blueprint.ID) + "/federatedIdentityCredentials"
-	trusts, err := collect[federatedCredential](ctx, s.graph, path)
+	trusts, err := s.graph.federatedCredentials(ctx, applicationPath(blueprint))
 	return blueprintDetails{people: people, trusts: trusts}, err
 }
 
@@ -242,7 +245,7 @@ func (s *scan) agentUsers() error {
 			return err
 		}
 		sponsors := func(ctx context.Context, user agentUser) ([]owner, error) {
-			return collect[owner](ctx, s.graph, relatedPath(agentUserPath(user), "sponsors"))
+			return s.graph.sponsors(ctx, agentUserPath(user))
 		}
 		return inListed(s, listing[agentUser]{UnitAgentUsers, users, agentUserPath},
 			sponsors, s.agentUser)

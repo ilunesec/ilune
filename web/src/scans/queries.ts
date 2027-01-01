@@ -93,8 +93,9 @@ export const useAddingSource = () => useIsMutating({ mutationKey: ADD_SOURCE }) 
 
 /**
  * Adds one source to a scanner's list. The API replaces the whole list, so the other sources are
- * read just before, not taken from a page that may be old. `after` is the source's newest run at
- * that moment, or "none": only later runs can be this scanner's result.
+ * read just before, not taken from a page that may be old. `after` is the scanner's newest run of
+ * the source at that moment, or "none". The scanner may have had the source before, and that run
+ * is not the result of adding it again.
  */
 export function useAddSourceToScanner(id: string) {
   const { api } = useServices();
@@ -102,9 +103,8 @@ export function useAddSourceToScanner(id: string) {
   return useMutation({
     mutationKey: ADD_SOURCE,
     mutationFn: async (source: string) => {
-      const runs = unwrap(
-        await api.GET("/runs", { params: { query: { source_id: source, limit: 1 } } }),
-      );
+      const query = { source_id: source, scanner_id: id, limit: 1 };
+      const runs = unwrap(await api.GET("/runs", { params: { query } }));
       const now = unwrap(await api.GET("/scanners/{id}", { params: { path: { id } } }));
       const draft = draftOf(now);
       const body = settingsOf({ ...draft, sources: [...new Set([...draft.sources, source])] });

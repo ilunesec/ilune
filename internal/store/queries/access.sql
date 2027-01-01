@@ -198,8 +198,8 @@ FROM api_tokens;
 
 -- name: TokenNames :many
 -- Names of the given tokens, including revoked ones, to show who did a run or an
--- event.
-SELECT id, name FROM api_tokens WHERE id = ANY(sqlc.arg(ids)::uuid[]);
+-- event. A scanner token also has its scanner.
+SELECT id, name, scanner_id FROM api_tokens WHERE id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: UserNames :many
 -- Names of the users given by issuer and subject, which are matched by position.

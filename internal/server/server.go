@@ -128,6 +128,7 @@ func newHandler(config Config, contract []byte) (http.Handler, error) {
 	})
 	mux.HandleFunc("GET "+apiBase+"/openapi.yaml", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		_, _ = w.Write(api.OpenAPI)
 	})
 

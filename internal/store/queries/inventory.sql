@@ -3,9 +3,13 @@ SELECT * FROM sources WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
 
 -- name: ListRuns :many
 -- Newest first. The cursor uses the time and ID, so that runs created at the same
--- moment are not skipped or repeated.
+-- moment are not skipped or repeated. With a scanner, only the runs that one of
+-- its tokens uploaded, also a revoked or expired one.
 SELECT * FROM scan_runs
 WHERE (created_at, id) < (sqlc.arg(before)::timestamptz, sqlc.arg(before_id)::uuid)
+  AND (sqlc.narg(scanner_id)::uuid IS NULL
+       OR actor IN (SELECT 'api_token:' || t.id::text FROM api_tokens t
+                    WHERE t.scanner_id = sqlc.narg(scanner_id)))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(page_size);
 
@@ -15,6 +19,9 @@ LIMIT sqlc.arg(page_size);
 SELECT * FROM scan_runs
 WHERE source_id = sqlc.arg(source_id)
   AND (created_at, id) < (sqlc.arg(before)::timestamptz, sqlc.arg(before_id)::uuid)
+  AND (sqlc.narg(scanner_id)::uuid IS NULL
+       OR actor IN (SELECT 'api_token:' || t.id::text FROM api_tokens t
+                    WHERE t.scanner_id = sqlc.narg(scanner_id)))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(page_size);
 
