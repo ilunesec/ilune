@@ -25,7 +25,8 @@ sources:
        notice at the top of the page naming unread or held scan areas.
     3. Select **View** on a report row to inspect its table below the list. For **Credential
        expiry** or **Changes and coverage**, use the window or period selector to adjust the time
-       range. Selecting any row linked to an object opens its detail page.
+       range. Selecting any row linked to an object opens its detail page. Each table shows its
+       first 25 rows and, if it has more, how many it has in total.
     4. Select **Download CSV** to export the full report table.
 
 === "API (`curl`)"
@@ -42,6 +43,12 @@ sources:
       "http://127.0.0.1:8080/api/v1/reports/<report_name>/download" \
       -o "<report_name>.csv"
     ```
+
+    The JSON answer holds every row. With `limit`, it holds at most that many rows of each table
+    of the report, and adds `sections`, with the total number of rows of each table, and
+    `row_sources`, with the sources of all rows. The tables are `main`, and also
+    `usage_not_measured` in the stale and orphaned report, `earlier_read` in the privileged report
+    and `coverage` in the changes and coverage report. The CSV download takes no limit.
 
 ## Audit guarantees on CSV exports
 

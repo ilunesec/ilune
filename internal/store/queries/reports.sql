@@ -85,7 +85,8 @@ ORDER BY 1, 4, 2;
 -- again, for example because the run was partial or the deletion threshold held
 -- it. It is also true if the unit was retired.
 SELECT s.name::text AS source, p.key, p.name, p.origin, p.grant_name, p.target, p.target_name,
-       p.earlier_read, gs.name::text AS grant_source, s.id AS source_id, o.id AS object_id
+       p.earlier_read, gs.name::text AS grant_source, gs.id AS grant_source_id,
+       s.id AS source_id, o.id AS object_id
 FROM (
     SELECT DISTINCT ON (g.from_key, g.key)
            g.workspace_id, g.source_id AS grant_source_id, i.source_id AS identity_source_id,

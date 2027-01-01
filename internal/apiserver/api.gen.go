@@ -561,6 +561,30 @@ func (e ReportName) Valid() bool {
 	}
 }
 
+// Defines values for ReportSectionName.
+const (
+	Coverage         ReportSectionName = "coverage"
+	EarlierRead      ReportSectionName = "earlier_read"
+	Main             ReportSectionName = "main"
+	UsageNotMeasured ReportSectionName = "usage_not_measured"
+)
+
+// Valid indicates whether the value is a known member of the ReportSectionName enum.
+func (e ReportSectionName) Valid() bool {
+	switch e {
+	case Coverage:
+		return true
+	case EarlierRead:
+		return true
+	case Main:
+		return true
+	case UsageNotMeasured:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Role.
 const (
 	Administrator Role = "administrator"
@@ -2117,8 +2141,14 @@ type Report struct {
 
 	// RowRefs For each row, in the same order, the source and object it is about. The CSV keeps its columns and leaves these out.
 	RowRefs *[]ReportRowRef `json:"row_refs,omitempty"`
-	Rows    [][]string      `json:"rows"`
-	Title   string          `json:"title"`
+
+	// RowSources Only with limit. The sources of all rows, also of rows that the limit leaves out, then the sources that only recorded a grant.
+	RowSources *[]ReportSource `json:"row_sources,omitempty"`
+	Rows       [][]string      `json:"rows"`
+
+	// Sections Only with limit. Each table of the report, also one without rows, with the number of all its rows. The report's rows are their sum.
+	Sections *[]ReportSection `json:"sections,omitempty"`
+	Title    string           `json:"title"`
 }
 
 // ReportCoverage defines model for ReportCoverage.
@@ -2160,6 +2190,25 @@ type ReportRowRef struct {
 	ObjectId *openapi_types.UUID `json:"object_id,omitempty"`
 
 	// SourceId The row's source.
+	SourceId openapi_types.UUID `json:"source_id"`
+}
+
+// ReportSection defines model for ReportSection.
+type ReportSection struct {
+	// Name main has the rows that no other table has. usage_not_measured has the stale_and_orphaned rows with that issue, earlier_read the privileged rows whose earlier_read is true, and coverage the changes_and_coverage rows of that section.
+	Name ReportSectionName `json:"name"`
+
+	// Total The number of rows of this table, whatever the limit.
+	Total int `json:"total"`
+}
+
+// ReportSectionName main has the rows that no other table has. usage_not_measured has the stale_and_orphaned rows with that issue, earlier_read the privileged rows whose earlier_read is true, and coverage the changes_and_coverage rows of that section.
+type ReportSectionName string
+
+// ReportSource defines model for ReportSource.
+type ReportSource struct {
+	// Source The source's name.
+	Source   string             `json:"source"`
 	SourceId openapi_types.UUID `json:"source_id"`
 }
 
@@ -3066,6 +3115,9 @@ type GetReportParams struct {
 
 	// WindowDays For the credential expiry report: how many days ahead it looks for expiry, by the control plane's clock; 90 when absent. Keys not rotated in 90 days, and what never expires, are listed whatever the window. Other reports ignore it.
 	WindowDays *GetReportParamsWindowDays `form:"window_days,omitempty" json:"window_days,omitempty"`
+
+	// Limit The most rows to return for each table of the report, as listed in sections. The answer then has sections and row_sources, which count every row. Without it the answer holds every row and neither field.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // GetReportParamsWindowDays defines parameters for GetReport.
@@ -4899,6 +4951,19 @@ func (siw *ServerInterfaceWrapper) GetReport(w http.ResponseWriter, r *http.Requ
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "window_days"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "window_days", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
 		}
 		return
 	}

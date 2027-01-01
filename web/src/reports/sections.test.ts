@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type Report, rowCount, sectionsOf, sinceOf, sourcesOf } from "@/reports/sections";
+import { type Report, rowCount, sectionsOf, sinceOf } from "@/reports/sections";
 
 const NOW = new Date("2026-11-19T15:30:00Z");
 
@@ -16,7 +16,7 @@ describe("sinceOf", () => {
 });
 
 describe("rowCount", () => {
-  it("counts the rows of every section, the coverage rows too", () => {
+  it("adds up every table's total, the coverage rows too, whatever rows it holds", () => {
     const report: Report = {
       name: "changes_and_coverage",
       title: "Changes and coverage",
@@ -26,10 +26,15 @@ describe("rowCount", () => {
         ["coverage", "b"],
         ["coverage", "c"],
       ],
+      sections: [
+        { name: "main", total: 40 },
+        { name: "coverage", total: 2 },
+      ],
+      row_sources: [],
     };
     const sections = sectionsOf(report);
     expect(sections.map((section) => section.rows.length)).toEqual([1, 2]);
-    expect(rowCount(sections)).toBe(3);
+    expect(rowCount(sections)).toBe(42);
   });
 });
 
@@ -42,6 +47,11 @@ describe("the privileged report", () => {
       ["a", "sp-1", "billing", "Owner", "false"],
       ["a", "sp-2", "export", "Contributor", "true"],
     ],
+    sections: [
+      { name: "main", total: 1 },
+      { name: "earlier_read", total: 1 },
+    ],
+    row_sources: [],
   };
 
   it("puts grants known only from an earlier read apart, without the flag as a column", () => {
@@ -57,48 +67,15 @@ describe("the privileged report", () => {
     const allEarlier: Report = {
       ...report,
       rows: report.rows.map((row) => [...row.slice(0, 4), "true"]),
+      sections: [
+        { name: "main", total: 0 },
+        { name: "earlier_read", total: 2 },
+      ],
     };
     const [current] = sectionsOf(allEarlier);
     expect(current?.rows).toHaveLength(0);
     expect(current?.empty).toMatch(/from an earlier read; see below/);
-    const [none] = sectionsOf({ ...report, rows: [] });
+    const [none] = sectionsOf({ ...report, rows: [], sections: [] });
     expect(none?.empty).toBeUndefined();
-  });
-
-  it("counts a source that only recorded a grant among the report's sources, once", () => {
-    const granted: Report = {
-      ...report,
-      columns: [...report.columns, "grant_source"],
-      rows: [
-        ["entra", "sp-1", "billing", "Owner", "false", "azure"],
-        ["entra", "sp-2", "export", "Contributor", "true", "azure"],
-        ["entra", "sp-3", "audit", "Reader", "false", "entra"],
-      ],
-      row_refs: [{ source_id: "id-1" }, { source_id: "id-1" }, { source_id: "id-1" }],
-      coverage: [
-        {
-          source_id: "id-1",
-          source: "entra",
-          integration: "entra",
-          complete: true,
-          areas_known: true,
-          areas_not_read: [],
-          held_units: [],
-        },
-        {
-          source_id: "id-2",
-          source: "azure",
-          integration: "azure",
-          complete: true,
-          areas_known: true,
-          areas_not_read: [],
-          held_units: [],
-        },
-      ],
-    };
-    expect(sourcesOf(granted, sectionsOf(granted))).toEqual([
-      { id: "id-1", name: "entra" },
-      { id: "id-2", name: "azure" },
-    ]);
   });
 });

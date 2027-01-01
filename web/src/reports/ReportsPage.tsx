@@ -22,12 +22,10 @@ import {
   type Period,
   type Report,
   type ReportName,
-  type RowSource,
   type Section,
   rowCount,
   sectionsOf,
   sinceOf,
-  sourcesOf,
 } from "@/reports/sections";
 import { useDocumentTitle } from "@/screens/Screen";
 import { SourceMark } from "@/shell/SourceMark";
@@ -75,15 +73,15 @@ function sectionsFor(query: Loaded): Section[] | undefined {
   return sectionsOf(query.data);
 }
 
-function SourceMarks(props: { sources: RowSource[]; integrations: Integrations }) {
+function SourceMarks(props: { sources: Report["row_sources"]; integrations: Integrations }) {
   if (props.sources.length === 0) return <span className="muted">None</span>;
-  const names = props.sources.map((source) => source.name).join(", ");
+  const names = props.sources.map((source) => source.source).join(", ");
   return (
     <span className="report-marks" title={names}>
       {props.sources.map((source) => (
         <SourceMark
-          key={source.id ?? source.name}
-          integration={props.integrations.get(source.id ?? "") ?? ""}
+          key={source.source_id}
+          integration={props.integrations.get(source.source_id) ?? ""}
           className="mark"
         />
       ))}
@@ -133,10 +131,7 @@ function ReportRow(props: {
         {current === undefined ? (
           unknown
         ) : (
-          <SourceMarks
-            sources={sourcesOf(current.report, current.sections)}
-            integrations={props.integrations}
-          />
+          <SourceMarks sources={current.report.row_sources} integrations={props.integrations} />
         )}
       </td>
       <td className="r report-actions">

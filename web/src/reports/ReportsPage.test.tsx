@@ -58,6 +58,8 @@ const expiry = {
       "expires within 90 days; not rotated",
     ],
   ],
+  sections: [{ name: "main", total: 4 }],
+  row_sources: [{ source_id: SOURCE, source: "contoso" }],
   // Each credential links to its holder, app-1.
   row_refs: Array.from({ length: 4 }, () => ({ source_id: SOURCE, object_id: APP_1 })),
 };
@@ -71,6 +73,11 @@ const stale = {
     ["contoso", "sp-2", "nightly-export", "usage_not_measured", ""],
   ],
   row_refs: [{ source_id: SOURCE, object_id: SP_1 }, { source_id: SOURCE }],
+  sections: [
+    { name: "main", total: 1 },
+    { name: "usage_not_measured", total: 1 },
+  ],
+  row_sources: [{ source_id: SOURCE, source: "contoso" }],
 };
 
 const privileged = {
@@ -78,6 +85,11 @@ const privileged = {
   title: "Privileged NHIs",
   columns: ["source", "key", "name", "origin", "grant", "target", "target_name", "earlier_read"],
   rows: [],
+  sections: [
+    { name: "main", total: 0 },
+    { name: "earlier_read", total: 0 },
+  ],
+  row_sources: [],
 };
 
 const changes = {
@@ -89,6 +101,14 @@ const changes = {
     ["coverage", "contoso-azure", inDays(-1), "partial", "", "secrets/sub-1", "permission_missing"],
   ],
   row_refs: [{ source_id: SOURCE, object_id: SP_9 }, { source_id: AZURE }],
+  sections: [
+    { name: "main", total: 1 },
+    { name: "coverage", total: 1 },
+  ],
+  row_sources: [
+    { source_id: SOURCE, source: "contoso" },
+    { source_id: AZURE, source: "contoso-azure" },
+  ],
 };
 
 type Coverage = components["schemas"]["ReportCoverage"];
@@ -142,9 +162,10 @@ function reportsWith(coverage: Coverage[]): Handlers {
     const rows = expiryWithin(request);
     // app-1 holds every expiry row, so the refs of the kept rows are the first ones.
     const refs = expiry.row_refs.slice(0, rows.length);
+    const sections = [{ name: "main", total: rows.length }];
     return {
       status: 200,
-      body: { ...expiry, rows, row_refs: refs, built_at: inDays(0), coverage },
+      body: { ...expiry, rows, row_refs: refs, sections, built_at: inDays(0), coverage },
     };
   };
   return handlers;
@@ -466,7 +487,14 @@ describe("a report view's tables", () => {
   });
 
   it("says no latest scan left an area unread when the report has no coverage rows", async () => {
-    const onlyChanges = { ...changes, rows: changes.rows.slice(0, 1) };
+    const onlyChanges = {
+      ...changes,
+      rows: changes.rows.slice(0, 1),
+      sections: [
+        { name: "main", total: 1 },
+        { name: "coverage", total: 0 },
+      ],
+    };
     renderApp("/reports?view=changes_and_coverage", {
       controlPlane: controlPlane({
         "GET /reports/changes_and_coverage": { status: 200, body: onlyChanges },
@@ -498,31 +526,6 @@ describe("a report view's tables", () => {
     const view = await screen.findByRole("region", { name: "Privileged NHIs" });
     expect(await within(view).findByText("Nothing to report")).toBeVisible();
     expect(within(view).getByText("0 rows")).toBeVisible();
-  });
-
-  it("shows the first 25 rows and says the CSV holds the rest", async () => {
-    const many = {
-      ...privileged,
-      rows: Array.from({ length: 30 }, (_, index) => [
-        "contoso",
-        `sp-${index}`,
-        `app-${index}`,
-        "internal",
-        "Global Administrator",
-        "role-1",
-        "Directory",
-        "false",
-      ]),
-    };
-    renderApp("/reports?view=privileged", {
-      controlPlane: controlPlane({ "GET /reports/privileged": { status: 200, body: many } }),
-    });
-    const view = await screen.findByRole("region", { name: "Privileged NHIs" });
-    expect(await within(view).findByText("app-24")).toBeVisible();
-    expect(within(view).queryByText("app-25")).not.toBeInTheDocument();
-    const [current] = within(view).getAllByRole("table");
-    expect(within(current as HTMLElement).getAllByRole("row")).toHaveLength(26);
-    expect(within(view).getByText("Showing 25 of 30. The CSV holds every row.")).toBeVisible();
   });
 
   it("drops the window note while the rows shown are the earlier window's", async () => {
@@ -561,7 +564,11 @@ describe("a report view's cells", () => {
       controlPlane: controlPlane({
         "GET /reports/stale_and_orphaned": {
           status: 200,
-          body: { ...stale, rows: [neverUsed, unowned] },
+          body: {
+            ...stale,
+            rows: [neverUsed, unowned],
+            sections: [{ name: "main", total: 2 }],
+          },
         },
       }),
     });
@@ -581,6 +588,8 @@ describe("a report view's cells", () => {
       title: "Dormant keys",
       columns: ["source", "key"],
       rows: [["contoso", "key-7"]],
+      sections: [{ name: "main", total: 1 }],
+      row_sources: [{ source_id: SOURCE, source: "contoso" }],
     };
     renderApp("/reports?view=dormant_keys", {
       controlPlane: controlPlane({
@@ -764,6 +773,10 @@ describe("a report view's earlier reads", () => {
     const marked = {
       ...privileged,
       rows: [privilegedGrant("current", "false"), privilegedGrant("kept", "true")],
+      sections: [
+        { name: "main", total: 1 },
+        { name: "earlier_read", total: 1 },
+      ],
     };
     renderApp("/reports?view=privileged", {
       controlPlane: controlPlane({ "GET /reports/privileged": { status: 200, body: marked } }),
@@ -806,10 +819,10 @@ describe("a report row's record and source", () => {
     );
   });
 
-  it("matches a source's logo by its ID, whatever name the row gives", async () => {
+  it("matches a source's logo by its ID, whatever name the report gives it", async () => {
     const renamed = {
       ...stale,
-      rows: stale.rows.map((row) => ["contoso (old name)", ...row.slice(1)]),
+      row_sources: [{ source_id: SOURCE, source: "contoso (old name)" }],
     };
     renderApp("/reports", {
       controlPlane: controlPlane({
@@ -833,5 +846,64 @@ describe("a report on a source that did not read whether owners' accounts are en
     expect(
       await screen.findByText(/did not read whether owners' accounts are enabled/),
     ).toBeInTheDocument();
+  });
+});
+
+/** This many privileged grant rows. */
+function privilegedGrants(count: number, earlier: string): string[][] {
+  return Array.from({ length: count }, (_, index) =>
+    privilegedGrant(`app-${earlier}-${index}`, earlier),
+  );
+}
+
+describe("a report that holds only its first rows", () => {
+  it("says how many rows each table has when it shows only the first", async () => {
+    // As the control plane answers with a limit of 25: the first rows and every total.
+    const many = {
+      ...privileged,
+      rows: [...privilegedGrants(25, "false"), ...privilegedGrants(25, "true")],
+      sections: [
+        { name: "main", total: 1234 },
+        { name: "earlier_read", total: 26 },
+      ],
+      row_sources: [{ source_id: SOURCE, source: "contoso" }],
+    };
+    const plane = controlPlane({ "GET /reports/privileged": { status: 200, body: many } });
+    renderApp("/reports?view=privileged", { controlPlane: plane });
+    const view = await screen.findByRole("region", { name: "Privileged NHIs" });
+    expect(await within(view).findByText("1,260 rows")).toBeVisible();
+    expect(within(rowOf("Privileged NHIs")).getByText("1,260")).toBeVisible();
+    const [current] = within(view).getAllByRole("table");
+    expect(within(current as HTMLElement).getAllByRole("row")).toHaveLength(26);
+    expect(within(view).getByText("Showing 25 of 1,234. The CSV holds every row.")).toBeVisible();
+    expect(within(view).getByText("Showing 25 of 26. The CSV holds every row.")).toBeVisible();
+  });
+
+  it("asks each report for the rows it shows, and the download for every row", async () => {
+    const plane = controlPlane();
+    renderApp("/reports", { controlPlane: plane });
+    await userEvent.click(await rowButton("Credential expiry", "Download CSV"));
+    await waitFor(() =>
+      expect(requestsTo(plane, "/reports/credential_expiry/download")).toHaveLength(1),
+    );
+    const limits = list.map(({ name }) =>
+      requestsTo(plane, `/reports/${name}`)[0]?.searchParams.get("limit"),
+    );
+    expect(limits).toEqual(["25", "25", "25", "25"]);
+    const [download] = requestsTo(plane, "/reports/credential_expiry/download");
+    expect(download?.searchParams.has("limit")).toBe(false);
+  });
+
+  it("calls a count unknown when the answer has no totals", async () => {
+    const { sections: _, ...bare } = stale;
+    renderApp("/reports?view=stale_and_orphaned", {
+      controlPlane: controlPlane({
+        "GET /reports/stale_and_orphaned": { status: 200, body: bare },
+      }),
+    });
+    const view = await screen.findByRole("region", { name: "Stale and orphaned NHIs" });
+    expect(await within(view).findByText(/did not say how many rows/)).toBeVisible();
+    expect(within(rowOf("Stale and orphaned NHIs")).getAllByText("Unknown")).toHaveLength(2);
+    expect(within(view).queryByText("billing-sync")).not.toBeInTheDocument();
   });
 });

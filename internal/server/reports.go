@@ -30,12 +30,21 @@ func (h *handlers) ListReports(
 func (h *handlers) GetReport(
 	ctx context.Context, request apiserver.GetReportRequestObject,
 ) (apiserver.GetReportResponseObject, error) {
+	limit := request.Params.Limit
+	if limit != nil && *limit < 0 {
+		return nil, badRequestError{message: "limit must be 0 or more"}
+	}
 	built, err := h.report(ctx, request.Name, request.Params.Since, request.Params.Until,
 		(*int)(request.Params.WindowDays))
 	if err != nil {
 		return nil, err
 	}
 	table := built.table
+	var sections *[]apiserver.ReportSection
+	var rowSources *[]apiserver.ReportSource
+	if limit != nil {
+		table, sections, rowSources = limitedReport(table, *limit)
+	}
 	refs := make([]apiserver.ReportRowRef, 0, len(table.Refs))
 	for _, ref := range table.Refs {
 		refs = append(refs, apiserver.ReportRowRef{SourceId: ref.SourceID, ObjectId: ref.ObjectID})
@@ -43,7 +52,27 @@ func (h *handlers) GetReport(
 	return apiserver.GetReport200JSONResponse{
 		Name: request.Name, Title: table.Title, Columns: table.Columns, Rows: table.Rows,
 		RowRefs: &refs, BuiltAt: &built.at, Coverage: &built.coverage,
+		Sections: sections, RowSources: rowSources,
 	}, nil
+}
+
+// limitedReport is reports.Limit with the totals and sources as the API gives
+// them.
+func limitedReport(
+	whole reports.Table, limit int,
+) (reports.Table, *[]apiserver.ReportSection, *[]apiserver.ReportSource) {
+	table, sections, sources := reports.Limit(whole, limit)
+	totals := make([]apiserver.ReportSection, 0, len(sections))
+	for _, section := range sections {
+		totals = append(totals, apiserver.ReportSection{
+			Name: apiserver.ReportSectionName(section.Name), Total: section.Total,
+		})
+	}
+	named := make([]apiserver.ReportSource, 0, len(sources))
+	for _, source := range sources {
+		named = append(named, apiserver.ReportSource{SourceId: source.ID, Source: source.Name})
+	}
+	return table, &totals, &named
 }
 
 // DownloadReport implements apiserver.StrictServerInterface.

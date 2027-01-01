@@ -50,10 +50,11 @@ func queries(sourceID string, base time.Time) []query {
 		{"finding summary", "/findings/summary"},
 		{"people", "/people"},
 		{"people, search q=smith", "/people?q=smith"},
-		{"report, credential expiry", "/reports/credential_expiry"},
-		{"report, stale and orphaned", "/reports/stale_and_orphaned"},
-		{"report, privileged", "/reports/privileged"},
-		{"report, changes and coverage", "/reports/changes_and_coverage"},
+		// The limit is the one the Reports page sends.
+		{"report, credential expiry", "/reports/credential_expiry?limit=25"},
+		{"report, stale and orphaned", "/reports/stale_and_orphaned?limit=25"},
+		{"report, privileged", "/reports/privileged?limit=25"},
+		{"report, changes and coverage", "/reports/changes_and_coverage?limit=25"},
 	}
 }
 

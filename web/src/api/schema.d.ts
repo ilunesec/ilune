@@ -2037,6 +2037,25 @@ export interface components {
             built_at?: string;
             /** @description Each source, with what its latest scan read, from the same database snapshot as the rows. For a source that is not complete, rows may be missing or show what was there when last read. */
             coverage?: components["schemas"]["ReportCoverage"][];
+            /** @description Only with limit. Each table of the report, also one without rows, with the number of all its rows. The report's rows are their sum. */
+            sections?: components["schemas"]["ReportSection"][];
+            /** @description Only with limit. The sources of all rows, also of rows that the limit leaves out, then the sources that only recorded a grant. */
+            row_sources?: components["schemas"]["ReportSource"][];
+        };
+        ReportSection: {
+            /**
+             * @description main has the rows that no other table has. usage_not_measured has the stale_and_orphaned rows with that issue, earlier_read the privileged rows whose earlier_read is true, and coverage the changes_and_coverage rows of that section.
+             * @enum {string}
+             */
+            name: "main" | "usage_not_measured" | "earlier_read" | "coverage";
+            /** @description The number of rows of this table, whatever the limit. */
+            total: number;
+        };
+        ReportSource: {
+            /** Format: uuid */
+            source_id: string;
+            /** @description The source's name. */
+            source: string;
         };
         ReportRowRef: {
             /**
@@ -4277,6 +4296,8 @@ export interface operations {
                 until?: components["parameters"]["Until"];
                 /** @description For the credential expiry report: how many days ahead it looks for expiry, by the control plane's clock; 90 when absent. Keys not rotated in 90 days, and what never expires, are listed whatever the window. Other reports ignore it. */
                 window_days?: components["parameters"]["WindowDays"];
+                /** @description The most rows to return for each table of the report, as listed in sections. The answer then has sections and row_sources, which count every row. Without it the answer holds every row and neither field. */
+                limit?: number;
             };
             header?: never;
             path: {

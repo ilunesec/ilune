@@ -3,7 +3,7 @@ import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { unwrap } from "@/api/client";
 import { useServices } from "@/app/context";
 import { saveFile } from "@/app/saveFile";
-import type { ExpiryWindow, ReportName } from "@/reports/sections";
+import { type ExpiryWindow, type Report, type ReportName, SHOWN_ROWS } from "@/reports/sections";
 
 /**
  * `since` is where the changes report's period starts. `window_days` is how far ahead the
@@ -22,17 +22,25 @@ export function useReports() {
 
 /**
  * Each report as a table, built by the control plane from the current inventory. The list needs
- * all of them for its counts, and the view shows one from the same cache.
+ * all of them for its counts, and the view shows one from the same cache. Each one holds only the
+ * rows shown, with the totals of all of them.
  */
 export function useReportTables(names: ReportName[], paramsOf: (name: ReportName) => ReportParams) {
   const { api } = useServices();
   return useQueries({
     queries: names.map((name) => ({
       queryKey: ["reports", name, paramsOf(name)],
-      queryFn: async () =>
-        unwrap(
-          await api.GET("/reports/{name}", { params: { path: { name }, query: paramsOf(name) } }),
-        ),
+      queryFn: async (): Promise<Report> => {
+        const query = { ...paramsOf(name), limit: SHOWN_ROWS };
+        const { sections, row_sources, ...report } = unwrap(
+          await api.GET("/reports/{name}", { params: { path: { name }, query } }),
+        );
+        // Without them, the rows shown could pass for every row.
+        if (sections === undefined || row_sources === undefined) {
+          throw new Error("The control plane did not say how many rows the report has.");
+        }
+        return { ...report, sections, row_sources };
+      },
     })),
   });
 }

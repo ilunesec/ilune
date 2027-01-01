@@ -3,9 +3,12 @@ import { DAY_MS } from "@/identities/format";
 import { LAST_USE_UNKNOWN } from "@/identities/vocabulary";
 
 export type ReportName = components["schemas"]["ReportName"];
-export type Report = components["schemas"]["Report"];
+/** A report asked for with a limit, so that it says how many rows it has and from where. */
+export type Report = components["schemas"]["Report"] &
+  Required<Pick<components["schemas"]["Report"], "sections" | "row_sources">>;
+type TableName = components["schemas"]["ReportSection"]["name"];
 
-/** A report view shows this many rows. The CSV has the rest. */
+/** A report view shows this many rows of each table. The CSV has every row. */
 export const SHOWN_ROWS = 25;
 
 /** The windows the credential expiry report offers. Each one is sent as window_days. */
@@ -50,7 +53,14 @@ export interface Section {
   /** True for a list of what was not read or not measured. Ilune marks it with stipple. */
   unread?: boolean;
   columns: Column[];
+  /** The rows to show. The report holds only the first ones. */
   rows: string[][];
+  /** The number of all the table's rows. */
+  total: number;
+}
+
+function totalOf(report: Report, table: TableName): number {
+  return report.sections.find((each) => each.name === table)?.total ?? 0;
 }
 
 function columnsOf(report: Report, names: string[]): Column[] {
@@ -89,6 +99,7 @@ function staleAndOrphaned(report: Report): Section[] {
       id: "main",
       columns: allColumns(report),
       rows: report.rows.filter((row) => !notMeasured(row)),
+      total: totalOf(report, "main"),
     },
     {
       id: "not-measured",
@@ -97,6 +108,7 @@ function staleAndOrphaned(report: Report): Section[] {
       unread: true,
       columns: allColumns(report, ["issue", "last_used_at"]),
       rows: report.rows.filter(notMeasured),
+      total: totalOf(report, "usage_not_measured"),
     },
   ];
 }
@@ -108,13 +120,14 @@ function staleAndOrphaned(report: Report): Section[] {
 function privileged(report: Report): Section[] {
   const earlier = (row: string[]) => cell(report, row, "earlier_read") === "true";
   const columns = allColumns(report, ["earlier_read"]);
-  const current = report.rows.filter((row) => !earlier(row));
+  const earlierTotal = totalOf(report, "earlier_read");
   return [
     {
       id: "main",
       columns,
-      rows: current,
-      ...(current.length < report.rows.length
+      rows: report.rows.filter((row) => !earlier(row)),
+      total: totalOf(report, "main"),
+      ...(earlierTotal > 0
         ? { empty: "Every privileged grant here is from an earlier read; see below." }
         : {}),
     },
@@ -128,6 +141,7 @@ function privileged(report: Report): Section[] {
       unread: true,
       columns,
       rows: report.rows.filter(earlier),
+      total: earlierTotal,
     },
   ];
 }
@@ -142,6 +156,7 @@ function changesAndCoverage(report: Report): Section[] {
       id: "main",
       columns: allColumns(report, ["section"]),
       rows: report.rows.filter(inSection("change")),
+      total: totalOf(report, "main"),
     },
     {
       id: "coverage",
@@ -151,6 +166,7 @@ function changesAndCoverage(report: Report): Section[] {
       unread: true,
       columns: coverage,
       rows: report.rows.filter(inSection("coverage")),
+      total: totalOf(report, "coverage"),
     },
   ];
 }
@@ -166,12 +182,19 @@ export function sectionsOf(report: Report): Section[] {
       return changesAndCoverage(report);
     // A report this release does not know yet, from a newer control plane, shows as it comes.
     default:
-      return [{ id: "main", columns: allColumns(report), rows: report.rows }];
+      return [
+        {
+          id: "main",
+          columns: allColumns(report),
+          rows: report.rows,
+          total: report.sections.reduce((sum, each) => sum + each.total, 0),
+        },
+      ];
   }
 }
 
 export function rowCount(sections: Section[]): number {
-  return sections.reduce((total, section) => total + section.rows.length, 0);
+  return sections.reduce((total, section) => total + section.total, 0);
 }
 
 /**
@@ -194,28 +217,4 @@ export function refOf(report: Report, row: string[]): RowRef {
     refsByReport.set(report, refs);
   }
   return refs.get(row) ?? {};
-}
-
-export interface RowSource {
-  id: string | undefined;
-  name: string;
-}
-
-/**
- * The sources of a report's rows, in the order they first appear. Sources that only recorded a
- * grant come last. The rows name them, and the report's coverage gives their IDs.
- */
-export function sourcesOf(report: Report, sections: Section[]): RowSource[] {
-  const rows = sections.flatMap((section) => section.rows);
-  const sources = new Map<string, RowSource>();
-  const add = (id: string | undefined, name: string) => {
-    if (name !== "" && !sources.has(id ?? name)) sources.set(id ?? name, { id, name });
-  };
-  for (const row of rows) add(refOf(report, row).source_id, cell(report, row, "source"));
-  const ids = new Map(report.coverage?.map((each) => [each.source, each.source_id]));
-  for (const row of rows) {
-    const name = cell(report, row, "grant_source");
-    add(ids.get(name), name);
-  }
-  return [...sources.values()];
 }
