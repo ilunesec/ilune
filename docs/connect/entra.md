@@ -46,7 +46,7 @@ optional permission causes Ilune to report that area `skipped` without marking e
 | `app_permissions` | required | `Application.Read.All` | Application permissions (app roles) granted to service principals |
 | `directory_roles` | optional | `RoleManagement.Read.Directory`, and the required `Application.Read.All` | Active Entra directory role assignments, such as Global Administrator |
 | `delegated_grants` | optional | `DelegatedPermissionGrant.Read.All` (`Directory.Read.All` also covers it), and the required `Application.Read.All` | OAuth2 delegated permission grants (`oauth2PermissionGrants`) |
-| `agent_blueprints` | optional | `AgentIdentityBlueprint.Read.All` and `AgentIdentityBlueprintPrincipal.Read.All` | AI agent identity blueprints and blueprint principals |
+| `agent_blueprints` | optional | `AgentIdentityBlueprint.Read.All` and `AgentIdentityBlueprintPrincipal.Read.All`, and the required `Application.Read.All` | AI agent identity blueprints and blueprint principals |
 | `agent_identities` | optional | `AgentIdentity.Read.All` | AI agent identities and their human sponsors |
 | `agent_users` | optional | `User.Read.All` | AI agent users, parent agent identity links, and sponsors |
 | `sign_in_activity` | optional | `AuditLog.Read.All` (requires Entra ID P1 or P2 license), and the required `Application.Read.All` | Last sign-in timestamp per service principal |
@@ -266,6 +266,12 @@ my-tenant (entra)
   sign_in_activity/tenant          sufficient
   credential_activity/tenant       sufficient
 ```
+
+For AI agents, a scan also reads the sponsors of each blueprint, blueprint principal and agent
+identity, and the federated credentials of each blueprint. `ilune check` tries these reads on one
+object from each list, because a permission applies to the whole tenant. If Microsoft Graph refuses
+one, the area is `insufficient`. If a list has no object, the line says that the read was not tried,
+so `sufficient` does not cover it.
 
 `insufficient` is expected on optional areas whose permissions you chose to omit. Run the scan and
 upload the resulting `.ndjson` stream as shown in
@@ -496,6 +502,9 @@ docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml \
 | Message or symptom | Cause | Resolution |
 | --- | --- | --- |
 | `insufficient: grant the application permission ...` | Permission is missing or added without admin consent | Grant and run `admin-consent` as shown in [Grant Microsoft Graph permissions](#2-grant-microsoft-graph-permissions) (allow a few minutes for propagation) |
+| `the sponsors of an agent identity cannot be read` | Microsoft Graph refused the read. Microsoft's reference names only a write permission for it, which Ilune does not ask for | A scan marks `agent_identities` incomplete. Do not grant write access for Ilune |
+| `... of an agent identity blueprint cannot be read` or `... of a blueprint principal cannot be read` | Microsoft Graph refused the read, for which Microsoft's reference names `Application.Read.All` | Grant it with admin consent. If the line says that the application list could be read, it is already granted, and a scan marks `agent_blueprints` incomplete |
+| `there is no ..., so reading its sponsors ... was not tried` | The tenant has no such agent object yet | Run `ilune check` again after the first one is created |
 | `insufficient: Microsoft Graph did not accept the access token ...` | Graph returned HTTP 401 for the presented token | Verify that `settings.tenant_id` matches the credential's target tenant |
 | `undetermined: the permission is granted but the sign-in activity report holds no data` | Tenant has no Entra ID P1 or P2 license (`sign_in_activity` and `credential_activity` skip with `licence_required`) | No fix required; Ilune shows **Last use unknown** and skips staleness checks |
 | `the managed identity signs in to tenant ..., but the source's tenant_id is ...` | Managed identities authenticate only to their home tenant | Set `settings.tenant_id` to the managed identity's tenant UUID or switch to `workload_identity` or `client_certificate` |

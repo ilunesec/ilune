@@ -99,9 +99,15 @@ func (s *scan) applicationDetails(
 	if err != nil {
 		return applicationDetails{}, err
 	}
-	path := "/v1.0/" + applicationPath(app) + "/federatedIdentityCredentials"
-	trusts, err := collect[federatedCredential](ctx, s.graph, path)
+	trusts, err := s.graph.federatedCredentials(ctx, applicationPath(app))
 	return applicationDetails{owners: owners, trusts: trusts}, err
+}
+
+func (g *graph) federatedCredentials(
+	ctx context.Context, applicationPath string,
+) ([]federatedCredential, error) {
+	path := "/v1.0/" + applicationPath + "/federatedIdentityCredentials"
+	return collect[federatedCredential](ctx, g, path)
 }
 
 func (s *scan) application(app application, details applicationDetails) error {

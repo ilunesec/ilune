@@ -5,6 +5,8 @@ package entra
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -191,7 +193,7 @@ func units() []sdk.UnitKind {
 			permissionDelegatedGrants, permissionApplications),
 		unit(UnitAgentBlueprints, false, directoryTypes,
 			[]record.Rel{record.RelOwnedBy, record.RelFederatedWith, record.RelInstanceOf},
-			permissionBlueprints, permissionBlueprintPrincipal),
+			permissionBlueprints, permissionBlueprintPrincipal, permissionApplications),
 		unit(UnitAgentIdentities, false, agentTypes,
 			[]record.Rel{record.RelInstanceOf, record.RelOwnedBy}, permissionAgentIdentities),
 		unit(UnitAgentUsers, false, agentTypes,
@@ -204,37 +206,53 @@ func units() []sdk.UnitKind {
 
 // probe is a request that Check sends, and the application permission that the
 // request needs.
-type probe struct{ path, permission string }
+type probe struct {
+	path, permission string
+	// pick says that Check also reads details of one object from the list.
+	pick bool
+}
 
 // Check reads one item where Microsoft Graph documents $top for the list. The
 // role and delegated grant lists do not document it.
 var (
-	probeApplications = probe{"/v1.0/applications?$select=id&$top=1", permissionApplications}
-	probePrincipals   = probe{
-		"/v1.0/servicePrincipals?$select=id&$top=1", permissionApplications,
+	probeApplications = probe{
+		path: "/v1.0/applications?$select=id&$top=1", permission: permissionApplications,
+	}
+	probePrincipals = probe{
+		path:       "/v1.0/servicePrincipals?$select=id&$top=1",
+		permission: permissionApplications,
 	}
 	probeRoleDefinitions = probe{
-		"/beta/roleManagement/directory/roleDefinitions", permissionRoles,
+		path: "/beta/roleManagement/directory/roleDefinitions", permission: permissionRoles,
 	}
 	probeRoleAssignments = probe{
-		"/v1.0/roleManagement/directory/roleAssignments", permissionRoles,
+		path: "/v1.0/roleManagement/directory/roleAssignments", permission: permissionRoles,
 	}
-	probeDelegatedGrants = probe{"/v1.0/oauth2PermissionGrants", permissionDelegatedGrants}
-	probeBlueprints      = probe{
-		agentBlueprintsPath + "?$select=id&$top=1", permissionBlueprints,
+	probeDelegatedGrants = probe{
+		path: "/v1.0/oauth2PermissionGrants", permission: permissionDelegatedGrants,
+	}
+	probeBlueprints = probe{
+		path: agentBlueprintsPath + "?$select=id&$top=1", permission: permissionBlueprints,
+		pick: true,
 	}
 	probeBlueprintPrincipals = probe{
-		blueprintPrincipalsPath + "?$select=id&$top=1", permissionBlueprintPrincipal,
+		path:       blueprintPrincipalsPath + "?$select=id&$top=1",
+		permission: permissionBlueprintPrincipal, pick: true,
 	}
 	probeAgentIdentities = probe{
-		agentIdentitiesPath + "?$select=id&$top=1", permissionAgentIdentities,
+		path:       agentIdentitiesPath + "?$select=id&$top=1",
+		permission: permissionAgentIdentities, pick: true,
 	}
 	probeAgentUsers = probe{
-		agentUsersPath + "?$select=id,identityParentId&$top=1", permissionUsers,
+		path:       agentUsersPath + "?$select=id,identityParentId&$top=1",
+		permission: permissionUsers,
 	}
-	probePrincipalActivity = probe{principalActivityPath + "?$top=1", permissionAuditLog}
-	probeCredentialReport  = probe{
-		"/beta/reports/appCredentialSignInActivities?$top=1", permissionAuditLog,
+	probePrincipalActivity = probe{
+		path: principalActivityPath + "?$top=1", permission: permissionAuditLog,
+	}
+	probeCredentialReport = probe{
+		path:       "/beta/reports/appCredentialSignInActivities?$top=1",
+		permission: permissionAuditLog,
 	}
 )
 
@@ -310,7 +328,8 @@ func (c *Connector) Discover(ctx context.Context, req sdk.Request, emit sdk.Emit
 }
 
 // Check implements sdk.Connector. It reads the first page of each list that a
-// unit needs and reports whether Graph allowed it.
+// unit needs and, for AI agents, what a scan reads of one object in a list. It
+// reports whether Graph allowed it.
 func (c *Connector) Check(ctx context.Context, req sdk.Request) ([]sdk.Prediction, error) {
 	if err := checkTenant(req.Config); err != nil {
 		return nil, err
@@ -324,6 +343,71 @@ type answer struct {
 	empty bool
 	// withheld says that Graph served the list but left out what a scan needs.
 	withheld bool
+	// picked is an object from the list, for a probe that picks one.
+	picked guid
+	// cutShort says that Check stopped looking for an object before the list ended.
+	cutShort bool
+}
+
+// maxPickPages limits how far Check looks for an object, as Graph may send an
+// empty page before a full one.
+const maxPickPages = 5
+
+var errSeenEnough = errors.New("seen enough of the list")
+
+type listedObject struct {
+	ID               guid `json:"id"`
+	IdentityParentID guid `json:"identityParentId"`
+}
+
+// pickable returns the ID of the first object whose own address can be built,
+// or "". "." and ".." would change the address even when escaped.
+func pickable(objects []listedObject) guid {
+	for _, object := range objects {
+		if object.ID != "" && object.ID != "." && object.ID != ".." {
+			return object.ID
+		}
+	}
+	return ""
+}
+
+func ask(ctx context.Context, g *graph, p probe) answer {
+	var a answer
+	number := 0
+	err := g.pages(ctx, p.path, func(page []json.RawMessage) error {
+		number++
+		return a.take(p, page, number)
+	})
+	if !errors.Is(err, errSeenEnough) {
+		a.err = err
+	}
+	return a
+}
+
+// take notes what one page of a probe's list shows. It returns errSeenEnough
+// when Check needs no further page.
+func (a *answer) take(p probe, page []json.RawMessage, number int) error {
+	objects, err := decodeAll[listedObject](page)
+	if err != nil {
+		return err
+	}
+	if number == 1 {
+		a.takeFirst(p, objects)
+	}
+	if p.pick {
+		a.picked = pickable(objects)
+		a.cutShort = a.picked == "" && number == maxPickPages
+		if a.picked == "" && !a.cutShort {
+			return nil
+		}
+	}
+	return errSeenEnough
+}
+
+func (a *answer) takeFirst(p probe, objects []listedObject) {
+	a.empty = len(objects) == 0
+	// Without User.Read.All, Graph lists agent users without their parent.
+	a.withheld = p == probeAgentUsers && !a.empty && objects[0].IdentityParentID == ""
 }
 
 func (c *Connector) check(ctx context.Context, req sdk.Request) ([]sdk.Prediction, error) {
@@ -333,26 +417,16 @@ func (c *Connector) check(ctx context.Context, req sdk.Request) ([]sdk.Predictio
 	predictions := make([]sdk.Prediction, 0, len(unitPlan))
 	for _, step := range unitPlan {
 		for _, p := range step.probes {
-			if _, sent := answers[p]; sent {
-				continue
-			}
-			var page struct {
-				Value []struct {
-					IdentityParentID guid `json:"identityParentId"`
-				} `json:"value"`
-			}
-			err := g.object(ctx, p.path, &page)
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			answers[p] = answer{
-				err: err, empty: len(page.Value) == 0,
-				// Without User.Read.All, Graph lists agent users without their parent.
-				withheld: err == nil && p == probeAgentUsers && len(page.Value) > 0 &&
-					page.Value[0].IdentityParentID == "",
+			if _, sent := answers[p]; !sent {
+				answers[p] = ask(ctx, g, p)
 			}
 		}
-		predictions = append(predictions, predict(instance(step.id), step.probes, answers))
+		prediction := predict(instance(step.id), step.probes, answers)
+		prediction = tryReads(ctx, g, prediction, objectReads[step.id], answers)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		predictions = append(predictions, prediction)
 	}
 	return predictions, nil
 }
