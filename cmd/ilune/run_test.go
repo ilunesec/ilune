@@ -195,9 +195,7 @@ func TestRunDoesNotPingWithoutItsSources(t *testing.T) {
 // settings of another source, it is refused before it is scanned. It is never sent to that source
 // with this request's override.
 func TestRunUploadsOnlyToTheRequestedSource(t *testing.T) {
-	// The timeout ends the run after the first cycle. If the refusal had not stopped the scan, it
-	// would have run by then.
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second) // fails rather than hangs
 	sources := fakeSource(fakeSourceID, "other", "1111") + "," +
 		fakeSource("00000000-0000-0000-0000-000000000002", "test", "2222")
 	plane, address := startRunPlane(t, cancel, sources, `"test"`,
@@ -208,7 +206,10 @@ func TestRunUploadsOnlyToTheRequestedSource(t *testing.T) {
 		return completeScan()(ctx, e)
 	})
 	var refused atomic.Bool
-	stderr := &cancellingWriter{cancel: func() {}, after: "; not scanned", seen: &refused}
+	// The run ends a second after the refusal. If the refusal had not stopped the scan, it would
+	// have run by then.
+	endSoon := func() { time.AfterFunc(time.Second, cancel) }
+	stderr := &cancellingWriter{cancel: endSoon, after: "; not scanned", seen: &refused}
 	code := run(ctx, []string{"run", "-c", config}, io.Discard, stderr)
 	if code != cli.ExitOK || !refused.Load() || plane.uploads.Load() != 0 || scans.Load() != 0 {
 		t.Errorf("exit %d, refused %v, %d scans, %d uploads (to %v); want it refused, never "+
