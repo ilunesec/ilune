@@ -350,8 +350,8 @@ func TestRefusedSubscriptionListSkipsDiscovery(t *testing.T) {
 	}
 }
 
-// A vault unit that is missing from the run must not be taken to be a deleted
-// vault.
+// A vault unit that is missing from the run must count as not read, and not as no
+// longer listed.
 func TestVaultListFailureLeavesDiscoveryPartial(t *testing.T) {
 	f := newFakeAzure(t)
 	f.fail("arm-vaults", http.StatusForbidden)
@@ -814,13 +814,12 @@ func TestAllowListedSubscriptionAzureDoesNotListIsWarned(t *testing.T) {
 	}
 }
 
-// A vault missing from the list was deleted. A missing subscription may only
-// mean that Ilune lost its role.
-func TestOnlyVaultAreasAreAbsentWhenUnlisted(t *testing.T) {
-	vaultAreas := []string{UnitSecrets, UnitKeys, UnitCertificates}
+// Azure leaves out a vault or subscription that Ilune lost access to, without an
+// error, so a missing one proves nothing.
+func TestNoAreaIsAbsentWhenUnlisted(t *testing.T) {
 	for _, kind := range (&Connector{}).Metadata().Units {
-		if want := slices.Contains(vaultAreas, kind.ID); kind.AbsentWhenUnlisted != want {
-			t.Errorf("%s: AbsentWhenUnlisted = %v, want %v", kind.ID, kind.AbsentWhenUnlisted, want)
+		if kind.AbsentWhenUnlisted {
+			t.Errorf("%s: AbsentWhenUnlisted is set, want it unset", kind.ID)
 		}
 	}
 }
