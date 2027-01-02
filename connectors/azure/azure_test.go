@@ -350,8 +350,8 @@ func TestRefusedSubscriptionListSkipsDiscovery(t *testing.T) {
 	}
 }
 
-// A vault unit that is missing from the run must not be taken to be a deleted
-// vault.
+// A vault unit that is missing from the run must count as not read, and not as no
+// longer listed.
 func TestVaultListFailureLeavesDiscoveryPartial(t *testing.T) {
 	f := newFakeAzure(t)
 	f.fail("arm-vaults", http.StatusForbidden)

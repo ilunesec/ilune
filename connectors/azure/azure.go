@@ -423,8 +423,9 @@ func (s *scan) warnUnlisted(listed []subscription, unit record.Unit) error {
 }
 
 // listAllVaults lists the vaults of every subscription before any is scanned,
-// if the scan needs them. If one list fails, discovery ends with that error. A
-// vault that is missing from the run is then not taken to be deleted.
+// if the scan needs them. If one list fails, discovery ends with that error. The
+// areas of a vault that is missing from the run then count as not read, and not
+// as no longer listed.
 func (s *scan) listAllVaults(subscriptions []subscription) error {
 	if !s.contentsRequested {
 		return nil

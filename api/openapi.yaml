@@ -2878,7 +2878,7 @@ components:
           description: >-
             Only in the answer to an upload. The unseen instances retired with their records marked
             absent, because their connector says an instance of their kind leaves its discovery's
-            listing only when it is deleted, such as an Azure vault. Not stored with the run.
+            listing only when it is deleted. Not stored with the run.
         unseen_held:
           type: array
           items: { type: string }
