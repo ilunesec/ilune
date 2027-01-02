@@ -2271,11 +2271,8 @@ type Run struct {
 	// Trigger Why the scanner uploaded it: the source's schedule, a person's request, or neither (upload), such as a pipeline that scans on its own.
 	Trigger RunTrigger `json:"trigger"`
 
-	// Unseen Only in the answer to an upload. Fan-out instances, such as one subscription's units, that this run's complete discovery no longer lists. Their records are kept as they were, not marked absent: the instance may be deleted or Ilune may have lost access to it. The exception is those listed in unseen_absent. When the run could be reconciled, they are retired from area coverage, except those listed in unseen_held.
+	// Unseen Only in the answer to an upload. Fan-out instances, such as one subscription's units, that this run's complete discovery no longer lists. Their records are kept as they were, not marked absent: the instance may be deleted or Ilune may have lost access to it. When the run could be reconciled, they are retired from area coverage, except those listed in unseen_held.
 	Unseen *[]string `json:"unseen,omitempty"`
-
-	// UnseenAbsent Only in the answer to an upload. The unseen instances retired with their records marked absent, because their connector says an instance of their kind leaves its discovery's listing only when it is deleted. Not stored with the run.
-	UnseenAbsent *[]string `json:"unseen_absent,omitempty"`
 
 	// UnseenHeld Only in the answer to an upload. The unseen instances whose retirement the deletion threshold held: retiring them would have removed every instance of their kind, or at least 20 and more than a quarter of them. They still count in their areas. Empty when the upload overrides the deletion threshold, and not stored with the run. Until a later run retires an instance or lists it again, held_units in GET /health and in a report's coverage name it.
 	UnseenHeld *[]string `json:"unseen_held,omitempty"`

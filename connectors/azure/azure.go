@@ -208,9 +208,9 @@ var (
 // enough for each, and the access policy permission for vaults that still use
 // access policies.
 //
-// No unit sets AbsentWhenUnlisted. Azure leaves out what the scanner may not see,
-// without an error. So a vault or subscription missing from the list may have been
-// deleted or moved, or Ilune may have lost access to it.
+// Azure leaves out what the scanner may not see, without an error. So a vault or
+// subscription missing from the list may have been deleted or moved, or Ilune may
+// have lost access to it.
 func units() []sdk.UnitKind {
 	dataPlane := func(id, policy string) sdk.UnitKind {
 		return sdk.UnitKind{

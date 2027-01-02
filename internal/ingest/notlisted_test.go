@@ -160,22 +160,6 @@ func (h *harness) refuseSkipping() {
 	})
 }
 
-// A run that only marked a vault as not listed did not list it. So a subscription
-// that left after the last real listing still keeps the vault's entries.
-func TestANotListedRunDoesNotCountAsListingTheVault(t *testing.T) {
-	h := newHarness(t)
-	h.mustUpload(withSubB(vaultScan(everyVault, record.StatusComplete, "vault-a", "vault-b")))
-	perSubscription := []record.Unit{"secrets/*", "keys/*", "subscriptions/tenant"}
-	h.mustUpload(vaultScan(perSubscription, record.StatusComplete))
-	h.mustUpload(vaultScan(everyVault, record.StatusPartial, "vault-b"))
-	result := h.mustUpload(vaultScan(everyVault, record.StatusComplete, "vault-b"))
-	if !slices.Contains(result.Unseen, "entries/vault-a") || len(result.UnseenAbsent) != 0 {
-		t.Errorf("unseen = %v, absent = %v, want vault-a unseen and none absent",
-			result.Unseen, result.UnseenAbsent)
-	}
-	h.wantEntry("present", "open")
-}
-
 // A run that only marked a vault as not listed applied nothing, so an earlier
 // hold stays.
 func TestANotListedRunKeepsAHeldReconciliationOutstanding(t *testing.T) {

@@ -626,13 +626,13 @@ func TestConnectorsAndKeyLookup(t *testing.T) {
 }
 
 // The upload's response is the run as GET /runs/{id} shows it. It also has the
-// instances that the run no longer lists, both those that the deletion
-// threshold kept and those marked absent.
+// instances that the run no longer lists, and those of them that the deletion
+// threshold held.
 func TestUploadAnswersWithTheRunAndUnseenInstances(t *testing.T) {
 	f := newInventoryFixture(t)
 	uploaded := f.upload(f.stream([]record.Line{app(1, "Billing")}, record.StatusComplete,
 		"tenant-1"), http.StatusCreated)
-	for _, field := range []string{"unseen", "unseen_held", "unseen_absent"} {
+	for _, field := range []string{"unseen", "unseen_held"} {
 		list, ok := uploaded.body[field].([]any)
 		if !ok || len(list) != 0 {
 			t.Errorf("%s = %v, want an empty list", field, uploaded.body[field])

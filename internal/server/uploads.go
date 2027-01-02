@@ -55,8 +55,7 @@ func (h *handlers) UploadScan(
 		return nil, err
 	}
 	unseen, held := unitNames(result.Unseen), unitNames(result.UnseenHeld)
-	absent := unitNames(result.UnseenAbsent)
-	run.Unseen, run.UnseenHeld, run.UnseenAbsent = &unseen, &held, &absent
+	run.Unseen, run.UnseenHeld = &unseen, &held
 	run.ScanRequests = pending
 	return apiserver.UploadScan201JSONResponse(run), nil
 }

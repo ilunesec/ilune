@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -124,13 +123,8 @@ func describeImport(result ingest.Result) string {
 	fmt.Fprintf(&b, "Changes: %d appeared, %d changed, %d absent, %d reappeared.\n",
 		result.Events[ingest.EventAppeared], result.Events[ingest.EventChanged],
 		result.Events[ingest.EventAbsent], result.Events[ingest.EventReappeared])
-	kept := slices.DeleteFunc(slices.Clone(result.Unseen), func(unit record.Unit) bool {
-		return slices.Contains(result.UnseenAbsent, unit)
-	})
 	writeImportUnits(&b, "Not listed by the source this time (deleted, or Ilune lost access); "+
-		"their records were kept:\n", kept)
-	writeImportUnits(&b, "No longer listed, by a source that lists these until they are deleted "+
-		"or moved out of view; their records were marked absent:\n", result.UnseenAbsent)
+		"their records were kept:\n", result.Unseen)
 	writeImportUnits(&b, "Still counted in their areas, held by the deletion threshold; "+
 		"a new scan imported with --override-deletion-threshold retires them:\n", result.UnseenHeld)
 	return b.String()

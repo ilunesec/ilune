@@ -813,13 +813,3 @@ func TestAllowListedSubscriptionAzureDoesNotListIsWarned(t *testing.T) {
 		t.Errorf("warnings = %+v, want one naming %s", warnings, missing)
 	}
 }
-
-// Azure leaves out a vault or subscription that Ilune lost access to, without an
-// error, so a missing one proves nothing.
-func TestNoAreaIsAbsentWhenUnlisted(t *testing.T) {
-	for _, kind := range (&Connector{}).Metadata().Units {
-		if kind.AbsentWhenUnlisted {
-			t.Errorf("%s: AbsentWhenUnlisted is set, want it unset", kind.ID)
-		}
-	}
-}

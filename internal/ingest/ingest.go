@@ -151,15 +151,11 @@ type Result struct {
 	// not list, such as a subscription's units. They were deleted, or Ilune lost
 	// access. They are listed only if the discovery unit was complete. If the run
 	// could be reconciled, they are retired and left out of area coverage, except
-	// those in UnseenHeld. Their records are kept, except those in UnseenAbsent.
+	// those in UnseenHeld. Their records are kept.
 	Unseen []record.Unit
 	// UnseenHeld lists the unseen instances that the deletion threshold did not
 	// let the run retire. Their areas still count them.
 	UnseenHeld []record.Unit
-	// UnseenAbsent lists the retired instances whose records were also marked
-	// absent. Their kind says that an instance that is not listed no longer
-	// exists (sdk.UnitKind.AbsentWhenUnlisted).
-	UnseenAbsent []record.Unit
 	// Warnings holds the first 1,000 warning lines. Statistics counts all of
 	// them.
 	Statistics Statistics

@@ -78,9 +78,8 @@ func TestAnAzureVaultThatIsNoLongerListedKeepsItsSecrets(t *testing.T) {
 			h.wantEntry("present", "open")
 
 			result := h.mustUpload(onlyB)
-			if !slices.Contains(result.Unseen, "secrets/vault-a") || len(result.UnseenAbsent) != 0 {
-				t.Errorf("unseen = %v, absent = %v, want vault-a unseen and none absent",
-					result.Unseen, result.UnseenAbsent)
+			if !slices.Contains(result.Unseen, "secrets/vault-a") {
+				t.Errorf("unseen = %v, want vault-a in it", result.Unseen)
 			}
 			h.wantEntry("present", "open")
 

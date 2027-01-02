@@ -2870,15 +2870,8 @@ components:
             Only in the answer to an upload. Fan-out instances, such as one subscription's units,
             that this run's complete discovery no longer lists. Their records are kept as they
             were, not marked absent: the instance may be deleted or Ilune may have lost access to
-            it. The exception is those listed in unseen_absent. When the run could be reconciled,
-            they are retired from area coverage, except those listed in unseen_held.
-        unseen_absent:
-          type: array
-          items: { type: string }
-          description: >-
-            Only in the answer to an upload. The unseen instances retired with their records marked
-            absent, because their connector says an instance of their kind leaves its discovery's
-            listing only when it is deleted. Not stored with the run.
+            it. When the run could be reconciled, they are retired from area coverage, except those
+            listed in unseen_held.
         unseen_held:
           type: array
           items: { type: string }
