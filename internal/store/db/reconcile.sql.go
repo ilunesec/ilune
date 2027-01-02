@@ -77,26 +77,18 @@ func (q *Queries) HoldRetirements(ctx context.Context, arg HoldRetirementsParams
 }
 
 const listSourceUnits = `-- name: ListSourceUnits :many
-SELECT us.unit, (us.retired_run IS NOT NULL)::boolean AS retired,
-       coalesce(lr.sequence, 0)::bigint AS last_sequence,
-       coalesce(rr.sequence, 0)::bigint AS retired_sequence
-FROM unit_status us
-LEFT JOIN scan_runs lr ON lr.workspace_id = us.workspace_id AND lr.id = us.asserted_run
-LEFT JOIN scan_runs rr ON rr.workspace_id = us.workspace_id AND rr.id = us.retired_run
-WHERE us.source_id = $1 ORDER BY us.unit
+SELECT unit, (retired_run IS NOT NULL)::boolean AS retired
+FROM unit_status
+WHERE source_id = $1 ORDER BY unit
 `
 
 type ListSourceUnitsRow struct {
-	Unit            string
-	Retired         bool
-	LastSequence    int64
-	RetiredSequence int64
+	Unit    string
+	Retired bool
 }
 
-// Every coverage unit instance that the source has had. It returns whether the
-// instance is retired, and the numbers of the runs that last asserted it and
-// retired it (0 if not retired). Marking it as not listed does not count as
-// asserting it.
+// Every coverage unit instance that the source has had, and whether it is
+// retired.
 func (q *Queries) ListSourceUnits(ctx context.Context, sourceID uuid.UUID) ([]ListSourceUnitsRow, error) {
 	rows, err := q.db.Query(ctx, listSourceUnits, sourceID)
 	if err != nil {
@@ -106,12 +98,7 @@ func (q *Queries) ListSourceUnits(ctx context.Context, sourceID uuid.UUID) ([]Li
 	items := []ListSourceUnitsRow{}
 	for rows.Next() {
 		var i ListSourceUnitsRow
-		if err := rows.Scan(
-			&i.Unit,
-			&i.Retired,
-			&i.LastSequence,
-			&i.RetiredSequence,
-		); err != nil {
+		if err := rows.Scan(&i.Unit, &i.Retired); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

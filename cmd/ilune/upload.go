@@ -62,9 +62,8 @@ type uploadedRun struct {
 		Reappeared int `json:"reappeared"`
 		Warnings   int `json:"warnings"`
 	} `json:"statistics"`
-	Unseen       []string `json:"unseen"`
-	UnseenHeld   []string `json:"unseen_held"`
-	UnseenAbsent []string `json:"unseen_absent"`
+	Unseen     []string `json:"unseen"`
+	UnseenHeld []string `json:"unseen_held"`
 }
 
 // iluneSource is a source as the API lists it. ilune upload matches each stream to one.
@@ -544,11 +543,7 @@ func describeUpload(run uploadedRun) string {
 		fmt.Fprintf(&b, "Changes: %d appeared, %d changed, %d absent, %d reappeared; %d warnings.\n",
 			s.Appeared, s.Changed, s.Absent, s.Reappeared, s.Warnings)
 	}
-	kept := slices.DeleteFunc(slices.Clone(run.Unseen), func(unit string) bool {
-		return slices.Contains(run.UnseenAbsent, unit)
-	})
-	writeUnits(&b, unseenNotice, kept)
-	writeUnits(&b, absentNotice, run.UnseenAbsent)
+	writeUnits(&b, unseenNotice, run.Unseen)
 	writeUnits(&b, heldNotice, run.UnseenHeld)
 	return b.String()
 }
@@ -557,10 +552,6 @@ const (
 	// unseenNotice is the heading for the fan-out instances that the source did not list.
 	unseenNotice = "Not listed by the source this time (deleted, or Ilune lost access); " +
 		"their records were kept:\n"
-	// absentNotice heads the unseen instances that the source lists until they
-	// are deleted or moved out of view, so their records were marked absent.
-	absentNotice = "No longer listed, by a source that lists these until they are deleted " +
-		"or moved out of view; their records were marked absent:\n"
 	// heldNotice heads the unseen instances that still count in their areas, held by the deletion
 	// threshold.
 	heldNotice = "Still counted in their areas, held by the deletion threshold; a new scan " +

@@ -480,18 +480,15 @@ func TestDescribeUploadListsHeldInstances(t *testing.T) {
 	}
 }
 
-// An unseen instance with records marked absent is listed as deleted, not under the notice that
-// says its records were kept.
-func TestDescribeUploadListsAbsentInstances(t *testing.T) {
+// A control plane from before the first release also sent unseen_absent.
+func TestDescribeUploadIgnoresAFieldItDoesNotKnow(t *testing.T) {
 	var run uploadedRun
 	if err := json.Unmarshal([]byte(`{"id": "r", "state": "complete", "coverage": [],
-		"unseen": ["secrets/sub-b", "secrets/vault-a"],
-		"unseen_absent": ["secrets/vault-a"]}`), &run); err != nil {
+		"unseen": ["secrets/sub-b"], "unseen_absent": []}`), &run); err != nil {
 		t.Fatal(err)
 	}
-	got := describeUpload(run)
-	if !strings.Contains(got, unseenNotice+"  secrets/sub-b\n"+absentNotice+"  secrets/vault-a\n") {
-		t.Errorf("description = %q, want sub-b kept and vault-a marked absent", got)
+	if got := describeUpload(run); !strings.Contains(got, unseenNotice+"  secrets/sub-b\n") {
+		t.Errorf("description = %q, want sub-b under the notice that its records were kept", got)
 	}
 }
 

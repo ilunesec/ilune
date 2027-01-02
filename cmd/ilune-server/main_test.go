@@ -128,20 +128,6 @@ func TestImportReportsUnseenInstances(t *testing.T) {
 	}
 }
 
-// If the records of an unseen instance were marked absent, the import lists it under that heading,
-// not with the kept ones.
-func TestImportReportsAbsentInstances(t *testing.T) {
-	out := describeImport(ingest.Result{
-		Outcome: record.OutcomeComplete, Unseen: []record.Unit{"secrets/sub-b", "secrets/vault-a"},
-		UnseenAbsent: []record.Unit{"secrets/vault-a"},
-	})
-	want := "kept:\n  secrets/sub-b\nNo longer listed, by a source that lists these until they " +
-		"are deleted or moved out of view; their records were marked absent:\n  secrets/vault-a\n"
-	if !strings.Contains(out, want) {
-		t.Errorf("describeImport = %q, want sub-b kept and vault-a marked absent", out)
-	}
-}
-
 // An import lists the unseen instances that the deletion threshold held, and the flag that retires
 // them.
 func TestImportReportsHeldInstances(t *testing.T) {

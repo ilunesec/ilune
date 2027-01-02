@@ -58,17 +58,11 @@ SELECT (SELECT count(*) FROM marked) AS absent, (SELECT count(*) FROM events) AS
            AS subjects;
 
 -- name: ListSourceUnits :many
--- Every coverage unit instance that the source has had. It returns whether the
--- instance is retired, and the numbers of the runs that last asserted it and
--- retired it (0 if not retired). Marking it as not listed does not count as
--- asserting it.
-SELECT us.unit, (us.retired_run IS NOT NULL)::boolean AS retired,
-       coalesce(lr.sequence, 0)::bigint AS last_sequence,
-       coalesce(rr.sequence, 0)::bigint AS retired_sequence
-FROM unit_status us
-LEFT JOIN scan_runs lr ON lr.workspace_id = us.workspace_id AND lr.id = us.asserted_run
-LEFT JOIN scan_runs rr ON rr.workspace_id = us.workspace_id AND rr.id = us.retired_run
-WHERE us.source_id = sqlc.arg(source_id) ORDER BY us.unit;
+-- Every coverage unit instance that the source has had, and whether it is
+-- retired.
+SELECT unit, (retired_run IS NOT NULL)::boolean AS retired
+FROM unit_status
+WHERE source_id = sqlc.arg(source_id) ORDER BY unit;
 
 -- name: RetireUnits :exec
 -- Retires fan-out instances that a complete discovery no longer lists, so they

@@ -91,7 +91,9 @@ CI rejects pull requests containing unsigned commits.
   and the runtime's read-only guard enforces it).
 - Source secrets, private keys, and tokens are never read, logged, stored, hashed, or emitted.
 - Coverage stays honest: an area asserts `complete` only when every page succeeded without
-  throttling or truncation.
+  throttling or truncation, and the scan covered everything in that area. Ilune then marks missing
+  records `absent`. If permissions, a filter or a narrower scope could have hidden records, emit
+  what was read and assert another status.
 - Connector code and setup documentation request the same minimum permissions
   (`go test ./internal/docscheck/...`).
 - All automated tests run against fake sources without live cloud credentials.

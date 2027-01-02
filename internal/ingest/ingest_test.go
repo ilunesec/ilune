@@ -64,7 +64,7 @@ func testMetadata() sdk.Metadata {
 			},
 			{
 				ID: "entries", SubScope: "vault", Fanout: true, DiscoveredBy: "subscriptions",
-				AbsentWhenUnlisted: true, Produces: []record.Type{record.TypeSecretEntry},
+				Produces: []record.Type{record.TypeSecretEntry},
 			},
 		},
 	}

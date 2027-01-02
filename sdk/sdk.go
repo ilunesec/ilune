@@ -63,7 +63,13 @@ type Emitter interface {
 	Usage(record.Usage) error
 	// Coverage says how completely one unit instance was read. Assert
 	// record.StatusComplete only if every page was read, with no error, and
-	// nothing was cut short or filtered out.
+	// nothing was cut short or filtered out. Ilune then takes an earlier record
+	// that is missing as gone. An answer without an error is not enough if
+	// permissions, a filter or a narrower scope could have hidden records. Emit
+	// what was read, and assert another status.
+	//
+	// An instance that the scan does not list proves nothing about its records,
+	// so Ilune keeps them.
 	//
 	// Some reads only add detail to records already read, such as a key's
 	// details, or role assignments that add access scopes. If such a read is
@@ -164,35 +170,6 @@ type UnitKind struct {
 	// DiscoveredBy is the unit kind that lists a fan-out kind's instances.
 	// Requesting a fan-out kind requests that unit too.
 	DiscoveredBy string
-	// AbsentWhenUnlisted means that if the discovery unit reads its whole list
-	// and an instance is not in it, that instance no longer exists in the
-	// source. Set it only if the source still lists an instance that the
-	// connector can no longer access. Otherwise losing access would look like
-	// deletion. If it is false, a retired instance keeps its records as last
-	// read.
-	//
-	// If it is true, Ilune can mark the records of a retired instance as absent,
-	// if the conditions below are met. The deletion threshold stops Ilune from
-	// retiring too many instances at once. An instance that it holds back keeps
-	// its records too.
-	//
-	// An instance can also disappear together with its parent, such as a vault
-	// in a subscription that the connector can no longer see. So Ilune marks the
-	// records absent only if every other fan-out kind with the same discovery
-	// unit, and without this field, meets all of these:
-	//
-	//   - it was requested as a whole in the run
-	//   - it lost no instance in the run, whether retired or held back
-	//   - it has no instance that was retired after this instance was last
-	//     listed and is still retired (once such an instance is listed
-	//     again, it no longer counts, because what it holds is visible
-	//     again)
-	//
-	// Otherwise the records stay. An instance retired in an earlier run is not
-	// marked later. If there is no other such kind, Ilune cannot tell a deleted
-	// instance from one whose parent was lost. So set this field only if the
-	// listing has no parent level.
-	AbsentWhenUnlisted bool
 }
 
 // Instance returns the unit's name, such as "applications/tenant". For a
@@ -435,10 +412,6 @@ func (u UnitKind) problems() []string {
 	var problems []string
 	if !idPattern.MatchString(u.ID) || !subScopePattern.MatchString(u.SubScope) {
 		problems = append(problems, fmt.Sprintf("unit %q needs a valid id and a sub-scope", u.ID))
-	}
-	if u.AbsentWhenUnlisted && !u.Fanout {
-		problems = append(problems, fmt.Sprintf(
-			"unit %q is absent when unlisted, which only a fan-out unit can be", u.ID))
 	}
 	for _, produced := range u.Produces {
 		if !slices.Contains(dataTypes, produced) {

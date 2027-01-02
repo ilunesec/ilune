@@ -198,19 +198,6 @@ func TestADiscoveryUnitMayProduceNothing(t *testing.T) {
 	}
 }
 
-// Only a fan-out instance can leave its discovery unit's listing.
-func TestOnlyAFanoutUnitIsAbsentWhenUnlisted(t *testing.T) {
-	meta := fanoutMetadata()
-	meta.Units[1].AbsentWhenUnlisted = true
-	if err := meta.Validate(); err != nil {
-		t.Errorf("Validate rejected a fan-out unit that is absent when unlisted: %v", err)
-	}
-	meta.Units[0].AbsentWhenUnlisted = true
-	if err := meta.Validate(); err == nil || !strings.Contains(err.Error(), "absent when unlisted") {
-		t.Errorf("Validate error = %v, want one about a unit that is not fan-out", err)
-	}
-}
-
 func TestFanoutInstances(t *testing.T) {
 	secrets := fanoutMetadata().Units[1]
 	if got := secrets.Instance(); got != "secrets/*" {

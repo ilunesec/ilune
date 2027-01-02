@@ -82,7 +82,7 @@ func (s *Service) finalise(ctx context.Context, r *run, f finalisation) (Result,
 	if err != nil {
 		return s.failSettling(ctx, r, f, result, err)
 	}
-	result.Unseen, result.UnseenHeld, result.UnseenAbsent = unseen.units, unseen.held, unseen.absent
+	result.Unseen, result.UnseenHeld = unseen.units, unseen.held
 	result.Events = r.eventCounts()
 	result.Statistics = statistics(f.received, r.events)
 	result.Statistics.OwnerStatesUnread = f.received.owners.unread(result.Outcome)
