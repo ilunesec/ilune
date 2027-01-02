@@ -208,15 +208,14 @@ var (
 // enough for each, and the access policy permission for vaults that still use
 // access policies.
 //
-// A vault's units are marked as gone when the vault is not listed. The Reader
-// role lists all vaults in a subscription, even ones Ilune cannot read. So a
-// vault missing from a complete list was deleted, or moved to a subscription
-// that Ilune does not list.
+// No unit sets AbsentWhenUnlisted. Azure leaves out what the scanner may not see,
+// without an error. So a vault or subscription missing from the list may have been
+// deleted or moved, or Ilune may have lost access to it.
 func units() []sdk.UnitKind {
 	dataPlane := func(id, policy string) sdk.UnitKind {
 		return sdk.UnitKind{
 			ID: id, SubScope: subScopeVault, Fanout: true, DiscoveredBy: UnitSubscriptions,
-			AbsentWhenUnlisted: true, Produces: entryTypes,
+			Produces: entryTypes,
 			Permissions: []string{
 				"Key Vault Reader (RBAC vaults)",
 				policy + " in an access policy (access policy vaults)",

@@ -814,13 +814,12 @@ func TestAllowListedSubscriptionAzureDoesNotListIsWarned(t *testing.T) {
 	}
 }
 
-// A vault missing from the list was deleted. A missing subscription may only
-// mean that Ilune lost its role.
-func TestOnlyVaultAreasAreAbsentWhenUnlisted(t *testing.T) {
-	vaultAreas := []string{UnitSecrets, UnitKeys, UnitCertificates}
+// Azure leaves out a vault or subscription that Ilune lost access to, without an
+// error, so a missing one proves nothing.
+func TestNoAreaIsAbsentWhenUnlisted(t *testing.T) {
 	for _, kind := range (&Connector{}).Metadata().Units {
-		if want := slices.Contains(vaultAreas, kind.ID); kind.AbsentWhenUnlisted != want {
-			t.Errorf("%s: AbsentWhenUnlisted = %v, want %v", kind.ID, kind.AbsentWhenUnlisted, want)
+		if kind.AbsentWhenUnlisted {
+			t.Errorf("%s: AbsentWhenUnlisted is set, want it unset", kind.ID)
 		}
 	}
 }

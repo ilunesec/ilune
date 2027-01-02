@@ -439,17 +439,13 @@ assignments remain bound to the service principal and require no changes during 
   `kubelet` identity.
 - Storage accounts with `allowSharedKeyAccess=false` record zero shared keys because shared-key
   authentication is disabled on the account.
-- Deleted Key Vault entries reconcile to `absent` automatically when `Reader` is assigned at
-  subscription scope or higher and the parent subscription remains visible:
-    - When a vault disappears from a subscription that Ilune still lists, Ilune retires the vault's
-      areas, marks its entries `absent`, and resolves their open findings (subject to the deletion
-      threshold). If `Reader` was assigned only on individual resource groups, revoking `Reader` on
-      a resource group or moving a vault to a subscription that Ilune does not list also causes the
-      vault to leave the listing and mark its entries `absent`.
-    - When a whole subscription disappears from discovery (where deletion and revoked `Reader` access
-      are indistinguishable), or on partial `--area` scans, or when vault listing fails on any
-      subscription (`vaults_unlisted`), Ilune holds back vault retirement and keeps existing vault
-      entries `present` with their findings open.
+- A secret, key or certificate becomes `absent` when a `complete` read of its own vault no longer
+  lists it (subject to the deletion threshold). A missing vault or subscription is not enough,
+  because Azure leaves out what the scanner may not see and returns no error:
+    - When a vault or subscription is no longer listed, it may have been deleted or moved, or Ilune
+      may have lost access to it. Ilune keeps its entries `present` as last read, with their
+      findings open, and no longer counts its areas. This also applies to a vault that really was
+      deleted.
     - When vault listing fails on a subscription, the scan cannot name that subscription's vaults.
       Their areas show as not read in that scan (`skipped`, reason `not_listed`) instead of keeping
       an earlier scan's status. Vaults the scan lists in the other subscriptions are read as usual.

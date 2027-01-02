@@ -141,8 +141,8 @@ access:
 | --- | --- | --- | --- |
 | Discovery not `complete`, kind requested whole (`/*`) | Not retired; shown as not read in that run (`skipped`, reason `not_listed`) | Kept `present` as last seen | Listed in `coverage` as `skipped` |
 | Discovery `complete` but run `failed` or `cancelled`, or kind not requested whole | Not retired | Kept `present` as last seen | None, except that a `cancelled` run reports them as unseen |
-| Unseen instance of a standard fan-out kind (deleted container and lost access look identical, such as an Azure subscription) | Retired from active coverage until seen again | Kept `present` as last seen | Reported as unseen |
-| Unseen instance of a kind declared `AbsentWhenUnlisted` in `sdk.UnitKind` (such as an Azure Key Vault inside a subscription Ilune still lists with `Reader`) | Retired from active coverage | Marked `absent` and open findings resolved (unless a parent subscription without `AbsentWhenUnlisted` also left visibility) | `unseen_absent` |
+| Unseen instance of a standard fan-out kind (deleted container and lost access look identical, such as an Azure subscription or Key Vault) | Retired from active coverage until seen again | Kept `present` as last seen | Reported as unseen |
+| Unseen instance of a kind declared `AbsentWhenUnlisted` in `sdk.UnitKind`; no built-in connector sets it | Retired from active coverage | Marked `absent` and open findings resolved (unless a parent subscription without `AbsentWhenUnlisted` also left visibility) | `unseen_absent` |
 | Retirement would remove 100% of a kind's instances, or at least 20 instances and over 25% of the kind | Held back (`held_units` in `/health`; source marked incomplete) | Kept `present` until an Operator overrides `--override-deletion-threshold` or a subsequent scan lists them | `unseen_held` |
 
 The same deletion-threshold rule (100% of records, or at least 20 records and more than 25% of an

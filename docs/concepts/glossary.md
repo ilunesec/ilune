@@ -46,7 +46,7 @@ NDJSON record schema, and the `ilune` CLI.
 | Term | Definition | API and schema identifier |
 | --- | --- | --- |
 | Coverage: complete, partial, failed, skipped | Completeness assertion for one area in a scan. Ilune marks missing records `absent` only for `complete` areas | `complete`, `partial`, `failed`, `skipped` |
-| Present, absent | Lifecycle presence state of a record. A record stays `present` until a reconciled `complete` scan of its area omits it (or a complete discovery omits a deleted Azure Key Vault; see [Azure](../connect/azure.md#limitations)), at which point it becomes `absent`. Failed or `cancelled` runs never mark records `absent`, and `absent` does not distinguish deletion from hidden visibility | `present`, `absent` |
+| Present, absent | Lifecycle presence state of a record. A record stays `present` until a reconciled `complete` scan of its area omits it, at which point it becomes `absent`. Failed or `cancelled` runs never mark records `absent`, and `absent` does not distinguish deletion from hidden visibility | `present`, `absent` |
 | Unverified | Marker applied to `present` records whose area was not `complete` in the source's latest run | `unverified` |
 | Reconciliation | Ingest step comparing a verified `complete` area stream against stored state to update records and mark omitted records `absent` | `reconciliation` |
 | Deletion threshold | Circuit breaker that holds back reconciliation for an area (or retirement of fan-out instances) when a scan would mark 100% of present records `absent`, or at least 20 records and more than 25% of the area, until an Operator explicitly overrides it | `held_by_deletion_threshold`, `unseen_held`, `override_deletion_threshold`, `--override-deletion-threshold` |
